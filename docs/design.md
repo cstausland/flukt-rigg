@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Nothing is built yet. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Part 1 of the plan (section 12) is built; section 13 records what was decided while building it.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -177,7 +177,7 @@ Decided on 27 November 2026: all as recommended.
 
 ## 12. Plan
 
-**Part 1:** the core: template and extension formats, opening files and checking whether they fit, editing JSONC in place, the command-line program.
+**Part 1:** the core: template and extension formats, opening files and checking whether they fit, editing JSONC in place, the command-line program. *Done on 27 November 2026, with a first draft of the rocket template.*
 
 **Part 2:** the first template with tables given directly: importing tables with their conventions, phases that switch tables, the starting scenario and the RocketPy check case.
 
@@ -186,3 +186,17 @@ Decided on 27 November 2026: all as recommended.
 **Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated.
 
 **Later:** more templates, and the GUI.
+
+## 13. Decided while building part 1
+
+Decided on 27 November 2026. The first three were questions to the user, answered as recommended; the rest follow from the design.
+
+- **Flukt is pinned to a commit.** Flukt has no release yet, so Rigg's CMake fetches a fixed commit of Flukt's main branch (`cmake/Flukt.cmake`), and the automated builds can also build against Flukt's main branch when started by hand. Rigg will name a release once Flukt tags one. Flukt's repository is private, so the automated builds fetch it with a token (`docs/building.md`).
+- **The rocket template came in part 1, as a first draft.** The template format is tried on the real case: its slots, its layout and its starting files, which pass Flukt's checks and fly. Part 2 completes it.
+- **Rules are Rigg's own,** a few kinds (exists, equals, one of, type) at JSON pointers, not JSON Schema: no new library, and messages that say what the template needs at the place and why.
+- **A template is a folder**: `template.jsonc`, and the starting files beside it as ordinary Flukt files, which can be checked and run with Flukt as they are. The built-in templates are compiled into the library, so the program needs no files beside it, also in WebAssembly later.
+- **Slots are variables.** A slot is a variable of the vehicle file named after it (or another place, such as the reference area), which names the table that fills it, by the table's ID among the variables. Modes and phases fill a slot differently by changing the variable at the same place. The template's rules hold the layout that reads the slots, so a file whose layout was changed by hand no longer fits.
+- **Checking a vehicle file sets up the template's scenarios.** A vehicle file alone cannot be set up without a world to fly in, so Flukt's check of it finds only some mistakes. Rigg also sets up the template's starting scenarios flying the vehicle, which finds the rest, such as an expression with a mistake.
+- **Files written by hand can be adopted.** `rigg adopt` adds the extension to a vehicle file that fits a template, and changes nothing else.
+- **The JSONC editor is stricter than JSON readers in one way:** a key given twice in one object is an error, since an edit could not know which of the two is meant. Flukt's reader takes the last.
+- **Every operation goes through a set of files** (`rigg::Files`): the disk, or memory for the tests and for WebAssembly later.

@@ -1,0 +1,16 @@
+# Made-up mass [kg] of the template's example rocket against the time since
+# ignition: Flukt's example rocket, a 21.9 kg structure and a 3.1 kg grain that burns
+# from its bore outwards.
+time,mass
+0,25.0000
+0.1,24.9439
+0.25,24.7793
+0.5,24.5219
+1,24.0325
+1.5,23.5521
+2,23.0807
+2.5,22.6183
+3,22.1649
+3.25,21.9881
+3.5,21.9067
+3.6,21.9000

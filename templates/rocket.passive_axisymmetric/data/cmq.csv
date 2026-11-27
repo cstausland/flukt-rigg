@@ -1,0 +1,8 @@
+# Made-up pitch damping coefficient [per q L / (2 V), L the reference length] of the
+# template's example rocket against Mach number.
+mach,cmq
+0,-150
+0.8,-155
+1,-165
+1.5,-140
+2,-120

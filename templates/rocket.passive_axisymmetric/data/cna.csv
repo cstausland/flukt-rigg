@@ -1,0 +1,10 @@
+# Made-up normal force coefficient slope [1/rad] of the template's example rocket
+# against Mach number.
+mach,cna
+0,12.0
+0.5,12.1
+0.8,12.5
+1,13.5
+1.2,13.0
+1.5,11.5
+2,10.0

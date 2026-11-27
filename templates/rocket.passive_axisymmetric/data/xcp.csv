@@ -1,0 +1,10 @@
+# Made-up centre of pressure [m aft of the nose tip] of the template's example rocket
+# against Mach number.
+mach,xcp
+0,1.40
+0.5,1.40
+0.8,1.42
+1,1.45
+1.2,1.44
+1.5,1.40
+2,1.35

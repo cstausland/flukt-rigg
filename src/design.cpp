@@ -1,0 +1,607 @@
+#include <rigg/design.hpp>
+#include <rigg/error.hpp>
+#include <rigg/files.hpp>
+#include <rigg/jsonc.hpp>
+
+#include <flukt/core/error.hpp>
+#include <flukt/io/files.hpp>
+#include <flukt/models/registry.hpp>
+#include <flukt/sim/model.hpp>
+#include <flukt/sim/simulation.hpp>
+#include <flukt/sim/vehicle.hpp>
+
+#include <algorithm>
+
+namespace rigg {
+
+namespace {
+
+std::string dump(const json& value) {
+    return value.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+/// "aero.mach", "aero.mach and aero.alpha_total", "a, b and c"; "no variable" for none.
+std::string list_names(const json& names) {
+    if (!names.is_array() || names.empty()) {
+        return "no variable";
+    }
+    std::string out;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (i > 0) {
+            out += i + 1 == names.size() ? " and " : ", ";
+        }
+        out += names[i].is_string() ? names[i].get<std::string>() : dump(names[i]);
+    }
+    return out;
+}
+
+std::string type_name(const json& value) {
+    if (value.is_number()) {
+        return "number";
+    }
+    if (value.is_string()) {
+        return "string";
+    }
+    if (value.is_boolean()) {
+        return "boolean";
+    }
+    if (value.is_object()) {
+        return "object";
+    }
+    if (value.is_array()) {
+        return "array";
+    }
+    return "null";
+}
+
+/// A number with a unit, as Flukt writes it: {"value": 0.35, "unit": "m"}.
+bool is_unit_value(const json& value) {
+    return value.is_object() && value.size() == 2 && value.contains("value") && value.contains("unit");
+}
+
+/// A name of a variable: letters, digits, '_' and '.', not starting with a digit.
+bool is_name(const std::string& s) {
+    if (s.empty() || (s[0] >= '0' && s[0] <= '9')) {
+        return false;
+    }
+    return std::all_of(s.begin(), s.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
+    });
+}
+
+std::string lower_first(std::string s) {
+    if (!s.empty() && s[0] >= 'A' && s[0] <= 'Z' && !(s.size() > 1 && s[1] >= 'A' && s[1] <= 'Z')) {
+        s[0] = static_cast<char>(s[0] - 'A' + 'a');
+    }
+    return s;
+}
+
+/// The places that change the setup: each mode, and each phase of each profile (or of the
+/// configuration, for a vehicle written in a configuration). `prefix` is the pointer that
+/// stands where "/setup" stands in the setup.
+struct Override {
+    std::string prefix;
+    std::string context;
+};
+
+std::vector<Override> overrides(const json& vehicle) {
+    std::vector<Override> out;
+    if (const json* modes = jsonc::lookup(vehicle, "/modes"); modes != nullptr && modes->is_object()) {
+        for (const auto& [name, mode] : modes->items()) {
+            out.push_back({"/modes/" + jsonc::escape_token(name), "mode " + name});
+        }
+    }
+    const auto phases = [&](const json& list, const std::string& prefix, const std::string& context) {
+        if (!list.is_array()) {
+            return;
+        }
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const json& phase = list[i];
+            const std::string name = phase.is_object() && phase.contains("name") && phase.at("name").is_string()
+                                         ? phase.at("name").get<std::string>()
+                                         : std::to_string(i);
+            out.push_back({prefix + "/" + std::to_string(i), context + "phase " + name});
+        }
+    };
+    if (const json* profiles = jsonc::lookup(vehicle, "/profiles"); profiles != nullptr && profiles->is_object()) {
+        for (const auto& [name, profile] : profiles->items()) {
+            if (profile.is_object() && profile.contains("phases")) {
+                phases(profile.at("phases"), "/profiles/" + jsonc::escape_token(name) + "/phases",
+                       "profile " + name + ", ");
+            }
+        }
+    }
+    if (const json* list = jsonc::lookup(vehicle, "/phases")) {
+        phases(*list, "/phases", "");
+    }
+    return out;
+}
+
+void apply_rule(const Rule& rule, const json* found, const std::string& at, bool in_override, Fit& fit) {
+    const std::string why = rule.why.empty() ? "" : " (" + rule.why + ")";
+    const auto problem = [&](const std::string& message) { fit.problems.push_back({at, message + why}); };
+    if (in_override && found == nullptr) {
+        return;  // A mode or a phase that leaves the place alone.
+    }
+    if (in_override && found->is_null() && rule.kind != Rule::Kind::absent) {
+        problem("a mode or a phase removes what the template needs here");
+        return;
+    }
+    switch (rule.kind) {
+    case Rule::Kind::exists:
+        if (found == nullptr) {
+            problem("is missing");
+        }
+        break;
+    case Rule::Kind::absent:
+        if (found != nullptr && !found->is_null()) {
+            problem("must not be given");
+        }
+        break;
+    case Rule::Kind::equals:
+        if (found == nullptr) {
+            problem("is missing: the template's layout has " + dump(rule.value) + " here");
+        } else if (*found != rule.value) {
+            problem("the template's layout has " + dump(rule.value) + " here, not " + dump(*found));
+        }
+        break;
+    case Rule::Kind::one_of: {
+        std::string choices;
+        for (std::size_t i = 0; i < rule.value.size(); ++i) {
+            if (i > 0) {
+                choices += i + 1 == rule.value.size() ? " or " : ", ";
+            }
+            choices += dump(rule.value[i]);
+        }
+        if (found == nullptr) {
+            problem("is missing: the template needs " + choices + " here");
+        } else if (std::find(rule.value.begin(), rule.value.end(), *found) == rule.value.end()) {
+            problem("must be " + choices + ", not " + dump(*found));
+        }
+        break;
+    }
+    case Rule::Kind::type: {
+        const std::string wanted = rule.value.get<std::string>();
+        if (found == nullptr) {
+            problem("is missing: the template needs a value of the type " + wanted + " here");
+        } else if (type_name(*found) != wanted) {
+            problem("must be of the type " + wanted + ", not " + type_name(*found));
+        }
+        break;
+    }
+    }
+}
+
+void classify(const Slot& slot, const json& def, const std::string& at, const std::string& context,
+              const json& vehicle, const std::string& variables_at, Fit& fit) {
+    SlotFill fill{slot.name, at, context, SlotFill::Kind::other, {}, {}};
+    const std::string label = "the slot " + slot.name;
+    const auto problem = [&](const std::string& message) { fit.problems.push_back({at, label + ": " + message}); };
+    const auto note = [&](const std::string& message) { fit.notes.push_back({at, label + " " + message}); };
+    const auto check_table = [&](const json& table, const std::string& what) {
+        const json inputs = table.contains("inputs") ? table.at("inputs") : json::array();
+        if (slot.inputs.empty()) {
+            problem("takes a single value, not a table");
+        } else if (inputs != json(slot.inputs)) {
+            problem(what + " is over " + list_names(inputs) + ", but the slot is over " + list_names(json(slot.inputs)));
+        }
+        if (table.at("table").is_string()) {
+            fill.file = table.at("table").get<std::string>();
+        }
+    };
+
+    if (def.is_null()) {
+        fill.kind = SlotFill::Kind::removed;
+        problem("a mode or a phase may fill the slot with another table, but not remove it");
+    } else if (def.is_number() || is_unit_value(def)) {
+        fill.kind = SlotFill::Kind::number;
+    } else if (def.is_object() && def.contains("table")) {
+        fill.kind = SlotFill::Kind::inline_table;
+        check_table(def, "its table");
+    } else if (def.is_string()) {
+        const std::string name = def.get<std::string>();
+        // A table by its ID: among the variables of the same mode or phase, or of the setup.
+        const json* target = nullptr;
+        if (is_name(name)) {
+            if (!variables_at.empty()) {
+                target = jsonc::lookup(vehicle, variables_at + "/" + jsonc::escape_token(name));
+            }
+            if (target == nullptr) {
+                target = jsonc::lookup(vehicle, "/setup/variables/" + jsonc::escape_token(name));
+            }
+        }
+        if (target != nullptr && target->is_object() && target->contains("table")) {
+            fill.kind = SlotFill::Kind::table;
+            fill.table = name;
+            check_table(*target, "the table " + name);
+        } else if (target != nullptr && (target->is_number() || is_unit_value(*target))) {
+            fill.kind = SlotFill::Kind::number;
+            fill.table = name;
+        } else if (target != nullptr) {
+            fill.kind = SlotFill::Kind::expression;
+            fill.table = name;
+            note("is the variable " + name + ", which is not a table or a number; Rigg does not check it");
+        } else {
+            fill.kind = SlotFill::Kind::expression;
+            note("is the expression \"" + name + "\"; Rigg does not check what it depends on");
+        }
+    } else {
+        fill.kind = SlotFill::Kind::other;
+        note("is not a table, a number or an expression; Rigg does not check it");
+    }
+    fit.slots.push_back(std::move(fill));
+}
+
+std::string kind_name(SlotFill::Kind kind) {
+    switch (kind) {
+    case SlotFill::Kind::table: return "table";
+    case SlotFill::Kind::inline_table: return "inline_table";
+    case SlotFill::Kind::number: return "number";
+    case SlotFill::Kind::expression: return "expression";
+    case SlotFill::Kind::other: return "other";
+    case SlotFill::Kind::missing: return "missing";
+    case SlotFill::Kind::removed: return "removed";
+    }
+    return {};
+}
+
+/// Sets a configuration up with Flukt, and runs it if asked.
+json flukt_setup(const json& config, const std::string& base_dir,
+                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run) {
+    try {
+        const std::shared_ptr<const flukt::Model> model =
+            flukt::build_model(config, base_dir, flukt::SetupOptions{.files = provider});
+        json out = {{"passed", true}};
+        if (run) {
+            flukt::Simulation sim(model);
+            const flukt::RunStatus& status = sim.run();
+            out["ran"] = true;
+            out["end_time"] = sim.time();
+            out["end"] = status.message;
+            if (status.failed()) {
+                out["passed"] = false;
+                out["message"] = status.message;
+            }
+        }
+        return out;
+    } catch (const flukt::ConfigError& e) {
+        return {{"passed", false}, {"where", e.where()}, {"message", e.message()}};
+    } catch (const std::exception& e) {
+        return {{"passed", false}, {"message", e.what()}};
+    }
+}
+
+/// Checks a file with Flukt: a scenario is set up (and run); a vehicle file is checked with
+/// its check cases, and since a vehicle alone cannot be set up without a world to fly in, the
+/// template's starting scenarios are set up (and run) flying it.
+json flukt_check(const std::string& path, const std::string& kind, const std::string& text, const Files& files,
+                 const CheckOptions& options, const Template* t) {
+    const std::shared_ptr<const flukt::FileProvider> provider = flukt_file_provider(files);
+    const std::string folder = parent_folder(path);
+    if (kind != "vehicle") {
+        try {
+            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run);
+        } catch (const flukt::ConfigError& e) {
+            return {{"passed", false}, {"where", e.where()}, {"message", e.message()}};
+        }
+    }
+    json out;
+    try {
+        const json report = flukt::check_vehicle(path, options.run, "", flukt::SetupOptions{.files = provider});
+        out = {{"passed", report.value("passed", false)}, {"checks", report.value("checks", json::array())}};
+    } catch (const flukt::ConfigError& e) {
+        return {{"passed", false}, {"where", e.where()}, {"message", e.message()}};
+    } catch (const std::exception& e) {
+        return {{"passed", false}, {"message", e.what()}};
+    }
+    if (t != nullptr) {
+        out["scenarios"] = json::array();
+        for (const StartingScenario& s : t->scenarios) {
+            json config = jsonc::Document(t->files.at(s.file), t->origin + "/" + s.file).value();
+            const std::string vehicle = relative_path(path, folder);
+            if (config.contains("vehicle") && config.at("vehicle").is_object()) {
+                config["vehicle"]["file"] = vehicle;
+            } else {
+                config["vehicle"] = vehicle;
+            }
+            json result = flukt_setup(config, folder, provider, options.run);
+            result["name"] = s.name;
+            if (!result.value("passed", false)) {
+                out["passed"] = false;
+            }
+            out["scenarios"].push_back(std::move(result));
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+json Extension::to_json() const {
+    return {{"template", template_name}, {"version", version}};
+}
+
+std::string Problem::where() const {
+    return jsonc::describe_pointer(at);
+}
+
+json Problem::to_json() const {
+    return {{"at", at}, {"where", where()}, {"message", message}};
+}
+
+json SlotFill::to_json() const {
+    json out = {{"slot", slot}, {"at", at}, {"where", jsonc::describe_pointer(at)}, {"kind", kind_name(kind)}};
+    if (!context.empty()) {
+        out["context"] = context;
+    }
+    if (!table.empty()) {
+        out["table"] = table;
+    }
+    if (!file.empty()) {
+        out["file"] = file;
+    }
+    return out;
+}
+
+json Fit::to_json() const {
+    json out = {{"fits", fits()}, {"problems", json::array()}, {"notes", json::array()}, {"slots", json::array()}};
+    for (const Problem& p : problems) {
+        out["problems"].push_back(p.to_json());
+    }
+    for (const Problem& p : notes) {
+        out["notes"].push_back(p.to_json());
+    }
+    for (const SlotFill& s : slots) {
+        out["slots"].push_back(s.to_json());
+    }
+    return out;
+}
+
+std::optional<Extension> read_extension(const json& file, std::vector<Problem>& problems) {
+    const json* e = jsonc::lookup(file, extension_pointer);
+    if (e == nullptr) {
+        return std::nullopt;
+    }
+    const std::string at = extension_pointer;
+    Extension out;
+    if (!e->is_object()) {
+        problems.push_back({at, "expected an object such as {\"template\": \"rocket.passive_axisymmetric\", \"version\": 1}"});
+        return out;
+    }
+    for (const auto& [key, value] : e->items()) {
+        if (key != "template" && key != "version") {
+            const std::string close = flukt::closest_match(key, {"template", "version"});
+            problems.push_back({at + "/" + jsonc::escape_token(key),
+                                "Rigg does not know this key" + (close.empty() ? "" : "; did you mean \"" + close + "\"?")});
+        }
+    }
+    if (!e->contains("template") || !e->at("template").is_string()) {
+        problems.push_back({at + "/template", "expected the name of the template the file was made from"});
+    } else {
+        out.template_name = e->at("template").get<std::string>();
+    }
+    if (!e->contains("version") || !e->at("version").is_number_integer() || e->at("version").get<int>() < 1) {
+        problems.push_back({at + "/version", "expected the version of the template, a whole number from 1"});
+    } else {
+        out.version = e->at("version").get<int>();
+    }
+    return out;
+}
+
+Fit check_fit(const Template& t, const json& vehicle) {
+    Fit fit;
+    const std::vector<Override> changes = overrides(vehicle);
+    const auto under_setup = [](const std::string& at) { return at.compare(0, 7, "/setup/") == 0; };
+
+    for (const Rule& rule : t.rules) {
+        apply_rule(rule, jsonc::lookup(vehicle, rule.at), rule.at, false, fit);
+        if (under_setup(rule.at)) {
+            for (const Override& o : changes) {
+                const std::string at = o.prefix + rule.at.substr(6);
+                apply_rule(rule, jsonc::lookup(vehicle, at), at, true, fit);
+            }
+        }
+    }
+
+    for (const Slot& slot : t.slots) {
+        if (const json* def = jsonc::lookup(vehicle, slot.at)) {
+            classify(slot, *def, slot.at, "", vehicle, "", fit);
+        } else {
+            fit.slots.push_back({slot.name, slot.at, "", SlotFill::Kind::missing, {}, {}});
+            if (slot.required) {
+                fit.problems.push_back({slot.at, "the slot " + slot.name + " (" + lower_first(slot.title) + ") is not filled"});
+            }
+        }
+        if (under_setup(slot.at)) {
+            for (const Override& o : changes) {
+                const std::string at = o.prefix + slot.at.substr(6);
+                if (const json* def = jsonc::lookup(vehicle, at)) {
+                    classify(slot, *def, at, o.context, vehicle, o.prefix + "/variables", fit);
+                }
+            }
+        }
+    }
+    return fit;
+}
+
+json check(const std::string& path, const Catalogue& catalogue, const Files& files, const CheckOptions& options) {
+    const std::optional<std::string> text = files.read(path);
+    if (!text) {
+        throw Error("cannot read the file '" + path + "'");
+    }
+    const jsonc::Document doc(*text, path);
+    const json& value = doc.value();
+    if (!value.is_object()) {
+        throw Error(path + ": expected an object, as in every Flukt file");
+    }
+    const json kind_value = value.value("kind", json("configuration"));
+    const std::string kind = kind_value.is_string() ? kind_value.get<std::string>() : "configuration";
+    if (kind == "group") {
+        throw Error(path + ": a group file; Rigg opens vehicle files and scenarios, not groups yet");
+    }
+
+    json report = {{"file", path}, {"kind", kind == "vehicle" ? "vehicle" : "configuration"}};
+    std::vector<Problem> problems;
+    std::vector<Problem> notes;
+
+    // The file that holds the vehicle: this one, or the vehicle file a scenario names.
+    std::string vehicle_path = path;
+    json vehicle = value;
+    bool have_vehicle = true;
+    if (kind != "vehicle" && jsonc::lookup(value, extension_pointer) == nullptr) {
+        const json* ref = jsonc::lookup(value, "/vehicle");
+        std::string file;
+        if (ref != nullptr && ref->is_string()) {
+            file = ref->get<std::string>();
+        } else if (ref != nullptr && ref->is_object() && ref->contains("file") && ref->at("file").is_string()) {
+            file = ref->at("file").get<std::string>();
+        }
+        if (!file.empty()) {
+            vehicle_path = join_path(parent_folder(path), file);
+            if (const std::optional<std::string> vehicle_text = files.read(vehicle_path)) {
+                vehicle = jsonc::Document(*vehicle_text, vehicle_path).value();
+            } else {
+                have_vehicle = false;
+                problems.push_back({"/vehicle", "cannot read the vehicle file '" + vehicle_path + "'"});
+            }
+        }
+    }
+    report["vehicle_file"] = vehicle_path;
+
+    std::optional<Extension> extension;
+    if (have_vehicle) {
+        extension = read_extension(vehicle, problems);
+    }
+    const Template* t = extension && !extension->template_name.empty() ? catalogue.find(extension->template_name) : nullptr;
+
+    if (options.flukt) {
+        report["flukt"] = flukt_check(path, kind, *text, files, options, t);
+    }
+
+    report["template"] = nullptr;
+    if (extension && !extension->template_name.empty()) {
+        if (t == nullptr) {
+            std::vector<std::string> names;
+            for (const Template& known : catalogue.templates()) {
+                names.push_back(known.name);
+            }
+            const std::string close = flukt::closest_match(extension->template_name, names);
+            problems.push_back({std::string(extension_pointer) + "/template",
+                                "Rigg does not know the template \"" + extension->template_name + "\"" +
+                                    (close.empty() ? "" : "; did you mean \"" + close + "\"?") +
+                                    " (rigg check --templates <folder> adds templates of your own)"});
+        } else {
+            report["template"] = {{"name", t->name}, {"version", extension->version}, {"title", t->title},
+                                  {"latest_version", t->version}};
+            if (extension->version > t->version) {
+                problems.push_back({std::string(extension_pointer) + "/version",
+                                    "made with version " + std::to_string(extension->version) + " of the template, but this Rigg knows only up to version " +
+                                        std::to_string(t->version) + "; update Rigg"});
+            } else {
+                if (extension->version < t->version) {
+                    notes.push_back({std::string(extension_pointer) + "/version",
+                                     "made with version " + std::to_string(extension->version) + " of the template; it is now at version " +
+                                         std::to_string(t->version)});
+                }
+                Fit fit = check_fit(*t, vehicle);
+                problems.insert(problems.end(), fit.problems.begin(), fit.problems.end());
+                notes.insert(notes.end(), fit.notes.begin(), fit.notes.end());
+                report["slots"] = fit.to_json()["slots"];
+            }
+        }
+    }
+    const bool rigg_file = extension.has_value();
+    if (rigg_file) {
+        report["fits"] = problems.empty();
+    } else if (have_vehicle) {
+        json fitting = json::array();
+        for (const Template& candidate : catalogue.templates()) {
+            if (check_fit(candidate, vehicle).fits()) {
+                fitting.push_back(candidate.name);
+            }
+        }
+        report["fitting_templates"] = fitting;
+    }
+    report["problems"] = json::array();
+    for (const Problem& p : problems) {
+        report["problems"].push_back(p.to_json());
+    }
+    report["notes"] = json::array();
+    for (const Problem& p : notes) {
+        report["notes"].push_back(p.to_json());
+    }
+    const bool flukt_passed = !options.flukt || report["flukt"].value("passed", false);
+    report["passed"] = flukt_passed && problems.empty();
+    return report;
+}
+
+std::vector<std::string> create(const Template& t, const std::string& folder, Files& files, const NewOptions& options) {
+    std::vector<std::string> there;
+    for (const auto& [path, content] : t.files) {
+        const std::string target = join_path(folder, path);
+        if (files.exists(target)) {
+            there.push_back(target);
+        }
+    }
+    if (!there.empty() && !options.overwrite) {
+        std::string message = "these files are there already:";
+        for (const std::string& p : there) {
+            message += "\n  " + p;
+        }
+        throw Error(message + "\nChoose another folder, or replace them with --overwrite.");
+    }
+    std::vector<std::string> written;
+    for (const auto& [path, content] : t.files) {
+        const std::string target = join_path(folder, path);
+        std::string out = content;
+        if (path == t.vehicle) {
+            jsonc::Document doc(content, target);
+            doc.set(extension_pointer, Extension{t.name, t.version}.to_json());
+            if (!options.name.empty()) {
+                doc.set("/name", options.name);
+            }
+            out = doc.text();
+        }
+        files.write(target, out);
+        written.push_back(target);
+    }
+    return written;
+}
+
+void adopt(const std::string& path, const Template& t, Files& files) {
+    const std::optional<std::string> text = files.read(path);
+    if (!text) {
+        throw Error("cannot read the file '" + path + "'");
+    }
+    jsonc::Document doc(*text, path);
+    const json& value = doc.value();
+    if (!value.is_object()) {
+        throw Error(path + ": expected an object, as in every Flukt file");
+    }
+    if (value.value("kind", json()) != "vehicle") {
+        const json* ref = jsonc::lookup(value, "/vehicle");
+        if (ref != nullptr && (ref->is_string() || (ref->is_object() && ref->contains("file")))) {
+            throw Error(path + " is a scenario: adopt the vehicle file it flies instead");
+        }
+    }
+    std::vector<Problem> problems;
+    if (const std::optional<Extension> e = read_extension(value, problems)) {
+        if (e->template_name == t.name) {
+            throw Error(path + " is made from the template " + t.name + " already");
+        }
+        throw Error(path + " is made from the template " + e->template_name +
+                    "; Rigg cannot move a design to another template yet");
+    }
+    const Fit fit = check_fit(t, value);
+    if (!fit.fits()) {
+        std::string message = path + " does not fit the template " + t.name + ":";
+        for (const Problem& p : fit.problems) {
+            message += "\n  " + (p.at.empty() ? "" : p.where() + ": ") + p.message;
+        }
+        throw Error(message);
+    }
+    doc.set(extension_pointer, Extension{t.name, t.version}.to_json());
+    files.write(path, doc.text());
+}
+
+} // namespace rigg

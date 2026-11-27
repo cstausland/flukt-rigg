@@ -1,0 +1,83 @@
+// The template of a fin-stabilised rocket without guidance (docs/templates.md). A first draft:
+// part 2 of the plan adds importing tables in other conventions, phases that switch tables,
+// and a check case against RocketPy.
+{
+  "format_version": 1,
+  "kind": "rigg.template",
+  "name": "rocket.passive_axisymmetric",
+  "version": 1,
+  "title": "Passive axisymmetric rocket",
+  "description": "A fin-stabilised rocket without guidance, possibly spun by canted fins, with a solid motor and a parachute. Its aerodynamics are tables of Mach number, its mass properties and thrust tables of time since ignition.",
+
+  "vehicle": "vehicle.jsonc",
+  "scenarios": {
+    "launch": { "file": "scenarios/launch.jsonc",
+                "description": "Launch from a rail at a site, in wind, under the parachute to the ground" }
+  },
+
+  // What the user fills in. Each slot is a variable of the vehicle file, which names a table
+  // (or holds a number). The conventions are the template's: see docs/templates.md.
+  "slots": {
+    "cna": { "title": "Normal force coefficient slope", "unit": "1/rad", "inputs": ["aero.mach"],
+             "description": "Slope of the normal force coefficient of the whole rocket, per radian; Flukt takes the normal force coefficient as cna sin(alpha_total)" },
+    "xcp": { "title": "Centre of pressure", "unit": "m", "inputs": ["aero.mach"],
+             "description": "Distance of the centre of pressure aft of the nose tip" },
+    "cmq": { "title": "Pitch damping coefficient", "unit": "1", "inputs": ["aero.mach"],
+             "description": "Pitch and yaw damping moment coefficient per q L / (2 V), L the reference length; Flukt applies it as a moment about the centre of mass" },
+    "clp": { "title": "Roll damping coefficient", "unit": "1", "inputs": ["aero.mach"],
+             "description": "Roll damping moment coefficient per p L / (2 V), L the reference length" },
+    "cld": { "title": "Roll forcing coefficient", "unit": "1/rad", "inputs": ["aero.mach"],
+             "description": "Roll moment coefficient per radian of fin cant (the parameter fin_cant)" },
+    "cd": { "title": "Drag coefficient", "unit": "1", "inputs": ["aero.mach"],
+            "description": "Drag coefficient at zero angle of attack, which the template takes as the axial force coefficient" },
+    "mass": { "title": "Mass", "unit": "kg", "inputs": ["time"],
+              "description": "Mass of the rocket against the time since ignition" },
+    "xcg": { "title": "Centre of mass", "unit": "m", "inputs": ["time"],
+             "description": "Distance of the centre of mass aft of the nose tip, against the time since ignition" },
+    "ixx": { "title": "Roll moment of inertia", "unit": "kg m^2", "inputs": ["time"],
+             "description": "Moment of inertia about the rocket's axis, against the time since ignition" },
+    "iyy": { "title": "Pitch moment of inertia", "unit": "kg m^2", "inputs": ["time"],
+             "description": "Moment of inertia about a transverse axis through the centre of mass (pitch and yaw), against the time since ignition" },
+    "thrust": { "title": "Thrust", "unit": "N", "inputs": ["time"],
+                "description": "Thrust of the motor against the time since ignition; it must end at zero" },
+    "reference_area": { "title": "Reference area", "unit": "m^2", "at": "/setup/vehicle/reference_area",
+                        "description": "Reference area of the aerodynamic coefficients, usually the body's cross-section" },
+    "reference_length": { "title": "Reference length", "unit": "m", "at": "/setup/vehicle/reference_length",
+                          "description": "Reference length of the damping coefficients, usually the body's diameter" }
+  },
+
+  // The layout the slots rely on. A vehicle file that breaks one of these no longer fits.
+  "rules": [
+    { "at": "/kind", "equals": "vehicle" },
+    { "at": "/setup/vehicle/parts", "exists": false,
+      "why": "the mass properties come from the slots mass, xcg, ixx and iyy" },
+    { "at": "/setup/vehicle/mass", "equals": "mass", "why": "the vehicle's mass is the slot mass" },
+    { "at": "/setup/vehicle/center_of_mass", "equals": ["-xcg", 0, 0],
+      "why": "the centre of mass is the slot xcg, aft of the nose tip" },
+    { "at": "/setup/vehicle/inertia", "equals": ["ixx", "iyy", "iyy"],
+      "why": "the inertia comes from the slots ixx and iyy" },
+
+    { "at": "/setup/models/motor/type", "equals": "thrust" },
+    { "at": "/setup/models/motor/reference_force", "equals": "thrust_factor * thrust",
+      "why": "the motor reads the slot thrust" },
+
+    { "at": "/setup/models/aerodynamics/type", "equals": "axisymmetric" },
+    { "at": "/setup/models/aerodynamics/ca", "equals": "ca_factor * cd",
+      "why": "the axial force reads the slot cd" },
+    { "at": "/setup/models/aerodynamics/cn", "equals": "cn_factor * cna * sin(aero.alpha_total)",
+      "why": "the normal force reads the slot cna" },
+    { "at": "/setup/models/aerodynamics/reference_point", "equals": ["-xcp", 0, 0],
+      "why": "the forces act at the slot xcp, aft of the nose tip" },
+    { "at": "/setup/models/aerodynamics/cm", "exists": false,
+      "why": "the forces act at the centre of pressure, so there is no pitching moment about it" },
+    { "at": "/setup/models/aerodynamics/cmq", "equals": "cmq", "why": "the pitch damping is the slot cmq" },
+    { "at": "/setup/models/aerodynamics/clp", "equals": "clp", "why": "the roll damping is the slot clp" },
+    { "at": "/setup/models/aerodynamics/cl", "equals": "cld * fin_cant",
+      "why": "the roll moment is the slot cld times the fin cant" },
+
+    { "at": "/parameters/cn_factor", "exists": true },
+    { "at": "/parameters/ca_factor", "exists": true },
+    { "at": "/parameters/thrust_factor", "exists": true },
+    { "at": "/parameters/fin_cant", "exists": true }
+  ]
+}

@@ -1,0 +1,125 @@
+// A fin-stabilised rocket without guidance, set up by Rigg from the template
+// rocket.passive_axisymmetric. The template's slots (cna, xcp, cd, mass, thrust and the
+// others, under "variables") each name the table that fills them: add your own tables there
+// and point the slots at them. The tables that come with the template are made up.
+//
+// Check it with:  rigg check vehicle.jsonc   or   flukt check vehicle.jsonc
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "New rocket",
+  "description": "A fin-stabilised rocket with a solid motor and a parachute",
+  "fidelity": "Rigid body with six degrees of freedom; aerodynamic coefficients from tables of Mach number, the normal force linear in the sine of the angle of attack; mass properties from tables of time",
+
+  "parameters": {
+    "cn_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5],
+                   "description": "Factor on the normal force coefficient",
+                   "uncertainty": { "normal": { "sd": 0.05 } } },
+    "ca_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5],
+                   "description": "Factor on the axial force (drag) coefficient",
+                   "uncertainty": { "normal": { "sd": 0.05 } } },
+    "thrust_factor": { "value": 1.0, "unit": "1", "range": [0.8, 1.2],
+                       "description": "Factor on the motor's thrust",
+                       "uncertainty": { "truncated_normal": { "sd": 0.02, "min": -0.06, "max": 0.06 } } },
+    "fin_cant": { "value": 0.0, "unit": "rad",
+                  "description": "Cant angle of the fins, which spins the rocket up" },
+    "parachute_drag_area": { "value": 1.2, "unit": "m^2", "range": [0.01, 100],
+                             "description": "Drag area CdS of the open parachute" }
+  },
+  "inputs": {
+    "rail_length": { "unit": "m", "default": 5.0,
+                     "description": "Length of the launch rail the rocket leaves (the launch site's)" }
+  },
+  "outputs": {
+    "motor.magnitude": "Thrust of the motor",
+    "aero.mach": "Mach number",
+    "aero.alpha_total": "Total angle of attack"
+  },
+
+  // The range of Mach numbers of the tables.
+  "envelope": { "aero.mach": { "max": 2.0 } },
+
+  "setup": {
+    "variables": {
+      // The template's slots: each names the table that fills it.
+      "cna": "cna_example",
+      "xcp": "xcp_example",
+      "cmq": "cmq_example",
+      "clp": "clp_example",
+      "cld": "cld_example",
+      "cd": "cd_example",
+      "mass": "mass_example",
+      "xcg": "xcg_example",
+      "ixx": "ixx_example",
+      "iyy": "iyy_example",
+      "thrust": "thrust_example",
+
+      // The tables, by ID.
+      "cna_example": { "table": "data/cna.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "xcp_example": { "table": "data/xcp.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "cmq_example": { "table": "data/cmq.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "clp_example": { "table": "data/clp.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "cld_example": { "table": "data/cld.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "cd_example": { "table": "data/cd.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "mass_example": { "table": "data/mass.csv", "inputs": ["time"], "out_of_range": "clamp" },
+      "xcg_example": { "table": "data/xcg.csv", "inputs": ["time"], "out_of_range": "clamp" },
+      "ixx_example": { "table": "data/ixx.csv", "inputs": ["time"], "out_of_range": "clamp" },
+      "iyy_example": { "table": "data/iyy.csv", "inputs": ["time"], "out_of_range": "clamp" },
+      "thrust_example": { "table": "data/thrust.csv", "inputs": ["time"], "out_of_range": "clamp" }
+    },
+
+    // The template's layout: how Flukt's models read the slots. Positions are in the body
+    // frame (x forward) from the nose tip, so the slots' distances aft of the tip are negated.
+    "vehicle": {
+      "reference_area": 0.0177,
+      "reference_length": 0.15,
+      "mass": "mass",
+      "center_of_mass": ["-xcg", 0, 0],
+      "inertia": ["ixx", "iyy", "iyy"]
+    },
+    "models": {
+      "motor": { "type": "thrust", "reference_force": "thrust_factor * thrust" },
+      "aerodynamics": {
+        "type": "axisymmetric",
+        "ca": "ca_factor * cd",
+        "cn": "cn_factor * cna * sin(aero.alpha_total)",
+        "reference_point": ["-xcp", 0, 0],
+        "cmq": "cmq",
+        "clp": "clp",
+        "cl": "cld * fin_cant"
+      }
+    }
+  },
+
+  "modes": {
+    // Under the parachute: its drag, and the rocket follows the airflow without rotating.
+    "parachute": {
+      "models": { "parachute": { "type": "parachute", "drag_area": "parachute_drag_area", "fill_time": 1.0 } },
+      "motion": "3dof"
+    }
+  },
+
+  "profiles": {
+    "nominal": {
+      "description": "Rail, flight with six degrees of freedom, parachute from the apogee",
+      "phases": [
+        { "name": "rail", "motion": "rail", "until": "launch.slant_range >= rail_length" },
+        { "name": "flight", "motion": "6dof", "until": "geo.velocity_ned.z > 0 && geo.speed > 1" },
+        { "name": "descent", "modes": ["parachute"] }
+      ]
+    },
+    "ballistic": {
+      "description": "Rail, then flight with six degrees of freedom to the ground, without the parachute",
+      "phases": [
+        { "name": "rail", "motion": "rail", "until": "launch.slant_range >= rail_length" },
+        { "name": "flight", "motion": "6dof" }
+      ]
+    }
+  },
+  "default_profile": "nominal",
+
+  "extensions": {
+    "flukt.rigg": { "template": "rocket.passive_axisymmetric", "version": 1 }
+  }
+}

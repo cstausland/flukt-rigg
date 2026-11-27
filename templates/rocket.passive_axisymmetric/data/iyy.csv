@@ -1,0 +1,16 @@
+# Made-up pitch and yaw moment of inertia [kg m^2] of the template's example rocket against the time since
+# ignition: Flukt's example rocket, a 21.9 kg structure and a 3.1 kg grain that burns
+# from its bore outwards.
+time,iyy
+0,6.5499
+0.1,6.5347
+0.25,6.4896
+0.5,6.4180
+1,6.2781
+1.5,6.1354
+2,5.9899
+2.5,5.8418
+3,5.6909
+3.25,5.6305
+3.5,5.6023
+3.6,5.6000

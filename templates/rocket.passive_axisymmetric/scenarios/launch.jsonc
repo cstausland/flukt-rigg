@@ -1,0 +1,52 @@
+// The starting scenario of the template rocket.passive_axisymmetric: a launch from a rail at a
+// site, in wind, under the parachute to the ground. Change the site, the rail and the wind
+// to yours.
+//
+// Run it with:  flukt run scenarios/launch.jsonc
+{
+  "format_version": 1,
+  "description": "Launch from a rail in wind, to the landing",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "profile": "nominal",
+    "inputs": { "rail_length": 5.0 }
+  },
+
+  // The ground at the launch site, which the flight ends on.
+  "run": { "central_body": "earth", "integration_frame": "earth_inertial", "epoch": "2027-06-01T12:00:00Z",
+           "terrain": 10.0 },
+
+  "setup": {
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 61.3, "unit": "deg" },
+                                  "longitude": { "value": 15.5, "unit": "deg" },
+                                  "altitude": 10.0 } },
+      "attitude": { "launch": { "azimuth": { "value": 57, "unit": "deg" },
+                                "elevation": { "value": 85, "unit": "deg" } } }
+    },
+
+    // The world: gravity, the air, and wind from the north.
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" },
+      "wind": { "type": "horizontal", "speed": 5.0, "from_direction": 0.0 }
+    },
+
+    "events": {
+      "apogee": { "when": "geo.velocity_ned.z > 0 && geo.speed > 1" }
+    },
+
+    "record": {
+      "trajectory": {
+        "variables": ["time", "geo.altitude", "geo.speed", "aero.mach", "aero.alpha_total",
+                      "body.pitch", "body.yaw", "vehicle.mass", "vehicle.center_of_mass.x",
+                      "motor.magnitude"],
+        "every": 0.1,
+        "file": "launch.csv"
+      }
+    },
+
+    "stop": "geo.height_above_terrain < 0"
+  }
+}

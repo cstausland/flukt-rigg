@@ -1,0 +1,16 @@
+# Made-up centre of mass [m aft of the nose tip] of the template's example rocket against the time since
+# ignition: Flukt's example rocket, a 21.9 kg structure and a 3.1 kg grain that burns
+# from its bore outwards.
+time,xcg
+0,1.0007
+0.1,0.9996
+0.25,0.9962
+0.5,0.9909
+1,0.9806
+1.5,0.9700
+2,0.9592
+2.5,0.9481
+3,0.9368
+3.25,0.9323
+3.5,0.9302
+3.6,0.9300

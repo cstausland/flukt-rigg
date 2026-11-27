@@ -1,0 +1,16 @@
+# Made-up roll moment of inertia [kg m^2] of the template's example rocket against the time since
+# ignition: Flukt's example rocket, a 21.9 kg structure and a 3.1 kg grain that burns
+# from its bore outwards.
+time,ixx
+0,0.0560
+0.1,0.0559
+0.25,0.0557
+0.5,0.0553
+1,0.0545
+1.5,0.0536
+2,0.0527
+2.5,0.0517
+3,0.0506
+3.25,0.0502
+3.5,0.0500
+3.6,0.0500

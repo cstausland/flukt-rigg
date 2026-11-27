@@ -1,0 +1,6 @@
+# Made-up roll damping coefficient [per p L / (2 V), L the reference length] of the
+# template's example rocket against Mach number.
+mach,clp
+0,-5.0
+1,-5.5
+2,-4.5

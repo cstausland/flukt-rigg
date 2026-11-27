@@ -1,0 +1,108 @@
+#pragma once
+
+// Templates (docs/templates.md). A template describes one kind of vehicle at one level of
+// detail: the slots the user fills in, the rules a vehicle file must meet to fit it, and its
+// starting files, which are ordinary Flukt files. Templates are data: a folder with a file
+// template.jsonc and the starting files beside it.
+
+#include <flukt/io/json.hpp>
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace rigg {
+
+class Files;
+using json = flukt::json;
+
+/// A quantity the user fills in, usually with a table.
+struct Slot {
+    std::string name;
+    std::string title;
+    std::string description;
+    /// Its unit, as Flukt writes units ("1/rad", "m", "kg m^2"); "1" for a pure number.
+    std::string unit = "1";
+    /// The variables its table is over, in order ("aero.mach"); empty for a single value.
+    std::vector<std::string> inputs;
+    /// Where it is in the vehicle file, as a JSON pointer: "/setup/variables/<name>" unless
+    /// the template says otherwise. A slot under "/setup" may be changed by modes and phases
+    /// at the same place under theirs.
+    std::string at;
+    bool required = true;
+};
+
+/// A condition a vehicle file must meet to fit its template.
+struct Rule {
+    enum class Kind { exists, absent, equals, one_of, type };
+    /// Where, as a JSON pointer.
+    std::string at;
+    Kind kind = Kind::exists;
+    /// For equals: the value; for one_of: the array of values; for type: the type's name.
+    json value;
+    /// Why the template needs it, for the message when the file breaks it.
+    std::string why;
+};
+
+/// A scenario that comes with the template.
+struct StartingScenario {
+    std::string name;
+    std::string file;
+    std::string description;
+};
+
+struct Template {
+    std::string name;
+    int version = 1;
+    std::string title;
+    std::string description;
+    /// The starting vehicle file, relative to the template's folder.
+    std::string vehicle;
+    std::vector<StartingScenario> scenarios;
+    std::vector<Slot> slots;
+    std::vector<Rule> rules;
+    /// The starting files by their paths in the template's folder: every file except
+    /// template.jsonc.
+    std::map<std::string, std::string> files;
+    /// Where the template came from: "built in", or the folder it was read from.
+    std::string origin;
+
+    [[nodiscard]] const Slot* find_slot(std::string_view slot) const;
+
+    /// What a front end needs to show the template: its name, version, title, description,
+    /// slots, starting scenarios and origin.
+    [[nodiscard]] json describe() const;
+};
+
+/// Reads a template from the files of its folder (template.jsonc and the starting files, by
+/// their paths in the folder). Throws rigg::Error, naming `origin` and the place, if it is
+/// not a valid template.
+[[nodiscard]] Template read_template(const std::map<std::string, std::string>& files, const std::string& origin);
+
+/// The templates Rigg knows: the built-in ones, and those of the folders added.
+class Catalogue {
+public:
+    /// The built-in templates only.
+    [[nodiscard]] static Catalogue built_in();
+
+    /// Adds the templates of a folder: each folder in it with a template.jsonc. Throws
+    /// rigg::Error if one is not valid or has the name of a template already known.
+    void add_folder(const std::string& folder, const Files& files);
+
+    /// Adds a template. Throws rigg::Error if one of that name is already known.
+    void add(Template t);
+
+    [[nodiscard]] const Template* find(std::string_view name) const;
+
+    /// The template of that name. Throws rigg::Error, with the closest name, if there is none.
+    [[nodiscard]] const Template& get(std::string_view name) const;
+
+    [[nodiscard]] const std::vector<Template>& templates() const noexcept { return templates_; }
+
+private:
+    std::vector<Template> templates_;
+};
+
+} // namespace rigg

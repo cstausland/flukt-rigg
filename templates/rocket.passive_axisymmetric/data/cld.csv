@@ -1,0 +1,6 @@
+# Made-up roll moment coefficient per radian of fin cant [1/rad] of the template's
+# example rocket against Mach number.
+mach,cld
+0,3.0
+1,3.3
+2,2.5

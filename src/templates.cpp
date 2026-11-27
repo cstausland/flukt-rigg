@@ -1,0 +1,370 @@
+#include <rigg/error.hpp>
+#include <rigg/files.hpp>
+#include <rigg/jsonc.hpp>
+#include <rigg/templates.hpp>
+
+#include "builtin_templates.hpp"
+
+#include <flukt/core/error.hpp>
+
+#include <algorithm>
+
+namespace rigg {
+
+namespace {
+
+constexpr const char* template_file = "template.jsonc";
+
+[[noreturn]] void fail(const std::string& origin, const std::string& where, const std::string& message) {
+    throw Error(origin + "/" + template_file + ": " + (where.empty() ? "" : where + ": ") + message);
+}
+
+bool lower_name(std::string_view s) {
+    if (s.empty() || s[0] < 'a' || s[0] > 'z') {
+        return false;
+    }
+    return std::all_of(s.begin(), s.end(),
+                       [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+}
+
+/// "rocket.passive_axisymmetric": two or more lower-case names joined by dots.
+bool valid_template_name(std::string_view name) {
+    std::size_t parts = 0;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t dot = name.find('.', start);
+        if (!lower_name(name.substr(start, dot == std::string_view::npos ? std::string_view::npos : dot - start))) {
+            return false;
+        }
+        ++parts;
+        if (dot == std::string_view::npos) {
+            break;
+        }
+        start = dot + 1;
+    }
+    return parts >= 2;
+}
+
+std::string text(const json& object, const std::string& key, const std::string& where, bool required) {
+    if (!object.contains(key)) {
+        if (required) {
+            throw flukt::ConfigError(where, "\"" + key + "\" is required");
+        }
+        return {};
+    }
+    const json& value = object.at(key);
+    if (!value.is_string()) {
+        throw flukt::ConfigError(flukt::join_path(where, key), "expected text, found " + flukt::describe_type(value));
+    }
+    return value.get<std::string>();
+}
+
+void check_pointer(const std::string& pointer, const std::string& where) {
+    try {
+        (void)jsonc::split_pointer(pointer);
+    } catch (const Error& e) {
+        throw flukt::ConfigError(where, e.what());
+    }
+    if (pointer.empty()) {
+        throw flukt::ConfigError(where, "expected a JSON pointer to a place in the vehicle file, such as \"/setup/vehicle/mass\"");
+    }
+}
+
+Slot read_slot(const std::string& name, const json& s, const std::string& where) {
+    if (!lower_name(name)) {
+        throw flukt::ConfigError(where, "a slot's name is lower case: letters, digits and '_', starting with a letter");
+    }
+    if (!s.is_object()) {
+        throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(s));
+    }
+    flukt::check_keys(s, {"title", "description", "unit", "inputs", "at", "required"}, where);
+    Slot slot;
+    slot.name = name;
+    slot.title = text(s, "title", where, true);
+    slot.description = text(s, "description", where, false);
+    if (s.contains("unit")) {
+        slot.unit = text(s, "unit", where, true);
+    }
+    if (s.contains("inputs")) {
+        const json& inputs = s.at("inputs");
+        if (!inputs.is_array() || !std::all_of(inputs.begin(), inputs.end(), [](const json& v) { return v.is_string(); })) {
+            throw flukt::ConfigError(flukt::join_path(where, "inputs"), "expected a list of variable names, such as [\"aero.mach\"]");
+        }
+        slot.inputs = inputs.get<std::vector<std::string>>();
+    }
+    slot.at = s.contains("at") ? text(s, "at", where, true) : "/setup/variables/" + name;
+    check_pointer(slot.at, flukt::join_path(where, "at"));
+    if (s.contains("required")) {
+        if (!s.at("required").is_boolean()) {
+            throw flukt::ConfigError(flukt::join_path(where, "required"), "expected true or false");
+        }
+        slot.required = s.at("required").get<bool>();
+    }
+    return slot;
+}
+
+Rule read_rule(const json& r, const std::string& where) {
+    if (!r.is_object()) {
+        throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(r));
+    }
+    flukt::check_keys(r, {"at", "exists", "equals", "one_of", "type", "why"}, where);
+    Rule rule;
+    rule.at = text(r, "at", where, true);
+    check_pointer(rule.at, flukt::join_path(where, "at"));
+    rule.why = text(r, "why", where, false);
+    const int conditions = static_cast<int>(r.contains("exists")) + static_cast<int>(r.contains("equals")) +
+                           static_cast<int>(r.contains("one_of")) + static_cast<int>(r.contains("type"));
+    if (conditions != 1) {
+        throw flukt::ConfigError(where, "a rule gives exactly one of \"exists\", \"equals\", \"one_of\" and \"type\"");
+    }
+    if (r.contains("exists")) {
+        if (!r.at("exists").is_boolean()) {
+            throw flukt::ConfigError(flukt::join_path(where, "exists"), "expected true or false");
+        }
+        rule.kind = r.at("exists").get<bool>() ? Rule::Kind::exists : Rule::Kind::absent;
+    } else if (r.contains("equals")) {
+        rule.kind = Rule::Kind::equals;
+        rule.value = r.at("equals");
+    } else if (r.contains("one_of")) {
+        rule.kind = Rule::Kind::one_of;
+        rule.value = r.at("one_of");
+        if (!rule.value.is_array() || rule.value.empty()) {
+            throw flukt::ConfigError(flukt::join_path(where, "one_of"), "expected a list of the values allowed");
+        }
+    } else {
+        rule.kind = Rule::Kind::type;
+        rule.value = r.at("type");
+        static const std::vector<std::string> types{"number", "string", "boolean", "object", "array"};
+        if (!rule.value.is_string() ||
+            std::find(types.begin(), types.end(), rule.value.get<std::string>()) == types.end()) {
+            throw flukt::ConfigError(flukt::join_path(where, "type"),
+                                     "expected one of \"number\", \"string\", \"boolean\", \"object\" and \"array\"");
+        }
+    }
+    return rule;
+}
+
+std::string rule_kind_name(Rule::Kind kind) {
+    switch (kind) {
+    case Rule::Kind::exists: return "exists";
+    case Rule::Kind::absent: return "absent";
+    case Rule::Kind::equals: return "equals";
+    case Rule::Kind::one_of: return "one_of";
+    case Rule::Kind::type: return "type";
+    }
+    return {};
+}
+
+/// Groups the files of a folder of templates by the template folder they are in.
+std::map<std::string, std::map<std::string, std::string>> group_by_folder(
+    const std::vector<std::pair<std::string, std::string>>& files) {
+    std::map<std::string, std::map<std::string, std::string>> out;
+    for (const auto& [path, content] : files) {
+        const std::size_t slash = path.find('/');
+        if (slash == std::string::npos) {
+            continue;
+        }
+        out[path.substr(0, slash)][path.substr(slash + 1)] = content;
+    }
+    return out;
+}
+
+} // namespace
+
+const Slot* Template::find_slot(std::string_view slot) const {
+    for (const Slot& s : slots) {
+        if (s.name == slot) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
+json Template::describe() const {
+    json out = {{"name", name}, {"version", version}, {"title", title}, {"description", description},
+                {"origin", origin}, {"vehicle", vehicle}};
+    out["scenarios"] = json::array();
+    for (const StartingScenario& s : scenarios) {
+        out["scenarios"].push_back({{"name", s.name}, {"file", s.file}, {"description", s.description}});
+    }
+    out["slots"] = json::array();
+    for (const Slot& s : slots) {
+        out["slots"].push_back({{"name", s.name}, {"title", s.title}, {"description", s.description},
+                                {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required}});
+    }
+    out["rules"] = json::array();
+    for (const Rule& r : rules) {
+        json rule = {{"at", r.at}, {"kind", rule_kind_name(r.kind)}};
+        if (r.kind == Rule::Kind::equals || r.kind == Rule::Kind::one_of || r.kind == Rule::Kind::type) {
+            rule["value"] = r.value;
+        }
+        if (!r.why.empty()) {
+            rule["why"] = r.why;
+        }
+        out["rules"].push_back(rule);
+    }
+    return out;
+}
+
+Template read_template(const std::map<std::string, std::string>& files, const std::string& origin) {
+    const auto found = files.find(template_file);
+    if (found == files.end()) {
+        throw Error(origin + ": there is no " + template_file);
+    }
+    const jsonc::Document source(found->second, origin + "/" + template_file);
+    const json& doc = source.value();
+
+    Template t;
+    t.origin = origin;
+    try {
+        if (!doc.is_object()) {
+            throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(doc));
+        }
+        flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "vehicle",
+                                "scenarios", "slots", "rules"}, "");
+        if (doc.value("format_version", json()) != 1) {
+            throw flukt::ConfigError("format_version", "a template needs \"format_version\": 1");
+        }
+        if (doc.value("kind", json()) != "rigg.template") {
+            throw flukt::ConfigError("kind", "a template needs \"kind\": \"rigg.template\"");
+        }
+        t.name = text(doc, "name", "", true);
+        if (!valid_template_name(t.name)) {
+            throw flukt::ConfigError("name", "a template's name is a kind of vehicle and a level of detail, in "
+                                             "lower case and joined by a dot, such as \"rocket.passive_axisymmetric\"");
+        }
+        if (!doc.contains("version") || !doc.at("version").is_number_integer() || doc.at("version").get<int>() < 1) {
+            throw flukt::ConfigError("version", "expected the template's version, a whole number from 1");
+        }
+        t.version = doc.at("version").get<int>();
+        t.title = text(doc, "title", "", true);
+        t.description = text(doc, "description", "", false);
+
+        t.vehicle = text(doc, "vehicle", "", true);
+        if (files.find(t.vehicle) == files.end()) {
+            throw flukt::ConfigError("vehicle", "the starting vehicle file '" + t.vehicle + "' is not in the template's folder");
+        }
+        if (doc.contains("scenarios")) {
+            const json& scenarios = doc.at("scenarios");
+            if (!scenarios.is_object()) {
+                throw flukt::ConfigError("scenarios", "expected an object of starting scenarios by name");
+            }
+            for (const std::string& name : source.keys("/scenarios")) {
+                const json& s = scenarios.at(name);
+                const std::string where = flukt::join_path("scenarios", name);
+                if (!s.is_object()) {
+                    throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(s));
+                }
+                flukt::check_keys(s, {"file", "description"}, where);
+                StartingScenario scenario{name, text(s, "file", where, true), text(s, "description", where, false)};
+                if (files.find(scenario.file) == files.end()) {
+                    throw flukt::ConfigError(flukt::join_path(where, "file"),
+                                             "the file '" + scenario.file + "' is not in the template's folder");
+                }
+                t.scenarios.push_back(std::move(scenario));
+            }
+        }
+        if (!doc.contains("slots") || !doc.at("slots").is_object() || doc.at("slots").empty()) {
+            throw flukt::ConfigError("slots", "expected an object of the slots the user fills in, by name");
+        }
+        // In the template's own order, which front ends show.
+        for (const std::string& name : source.keys("/slots")) {
+            t.slots.push_back(read_slot(name, doc.at("slots").at(name), flukt::join_path("slots", name)));
+        }
+        if (doc.contains("rules")) {
+            const json& rules = doc.at("rules");
+            if (!rules.is_array()) {
+                throw flukt::ConfigError("rules", "expected a list of rules");
+            }
+            for (std::size_t i = 0; i < rules.size(); ++i) {
+                t.rules.push_back(read_rule(rules[i], flukt::index_path("rules", i)));
+            }
+        }
+    } catch (const flukt::ConfigError& e) {
+        fail(origin, e.where(), e.message());
+    }
+    for (const auto& [path, content] : files) {
+        if (path != template_file) {
+            t.files.emplace(path, content);
+        }
+    }
+    return t;
+}
+
+Catalogue Catalogue::built_in() {
+    static const Catalogue catalogue = [] {
+        std::vector<std::pair<std::string, std::string>> files;
+        for (const detail::EmbeddedFile& f : detail::builtin_template_files()) {
+            files.emplace_back(f.path, std::string(reinterpret_cast<const char*>(f.data), f.size));
+        }
+        Catalogue c;
+        for (const auto& [folder, content] : group_by_folder(files)) {
+            Template t = read_template(content, "built-in templates/" + folder);
+            t.origin = "built in";
+            c.add(std::move(t));
+        }
+        return c;
+    }();
+    return catalogue;
+}
+
+void Catalogue::add_folder(const std::string& folder, const Files& files) {
+    std::vector<std::pair<std::string, std::string>> contents;
+    for (const std::string& path : files.list(folder)) {
+        if (auto content = files.read(join_path(folder, path))) {
+            contents.emplace_back(path, *std::move(content));
+        }
+    }
+    for (const auto& [name, content] : group_by_folder(contents)) {
+        if (content.find(template_file) == content.end()) {
+            continue;
+        }
+        const std::string origin = join_path(folder, name);
+        Template t = read_template(content, origin);
+        if (t.name != name) {
+            throw Error(origin + "/" + template_file + ": name: the template's folder must have its name, \"" +
+                        t.name + "\"");
+        }
+        add(std::move(t));
+    }
+}
+
+void Catalogue::add(Template t) {
+    if (const Template* known = find(t.name)) {
+        throw Error("two templates are named \"" + t.name + "\": " + known->origin + " and " + t.origin);
+    }
+    templates_.push_back(std::move(t));
+    std::sort(templates_.begin(), templates_.end(), [](const Template& a, const Template& b) { return a.name < b.name; });
+}
+
+const Template* Catalogue::find(std::string_view name) const {
+    for (const Template& t : templates_) {
+        if (t.name == name) {
+            return &t;
+        }
+    }
+    return nullptr;
+}
+
+const Template& Catalogue::get(std::string_view name) const {
+    if (const Template* t = find(name)) {
+        return *t;
+    }
+    std::vector<std::string> names;
+    std::vector<std::string> starting;
+    for (const Template& t : templates_) {
+        names.push_back(t.name);
+        if (!name.empty() && t.name.compare(0, name.size(), name) == 0) {
+            starting.push_back(t.name);
+        }
+    }
+    // A misspelt name, or the start of only one.
+    std::string close = flukt::closest_match(name, names);
+    if (close.empty() && starting.size() == 1) {
+        close = starting.front();
+    }
+    throw Error("there is no template \"" + std::string(name) + "\"" +
+                (close.empty() ? "" : "; did you mean \"" + close + "\"?") + " (rigg templates lists them)");
+}
+
+} // namespace rigg
