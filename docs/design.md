@@ -1,0 +1,188 @@
+# Rigg, a setup tool with templates: design
+
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Nothing is built yet. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day.
+
+**Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
+
+The tool is not a layer at run time. It only helps set Flukt up; it never adds physics that Flukt cannot see.
+
+## 1. Aims
+
+- **One tool with many templates**, not one tool per kind of vehicle. Rockets, aircraft, balloons and satellites need most of the same machinery: forms, units, plots, checking and running Flukt.
+- **The Flukt files are the only saved state.** There is no project file of the tool's own that could disagree with the files it wrote. Everything the tool needs to reopen a design is in the Flukt files (section 3).
+- **Flukt never needs the tool.** A file the tool wrote runs in plain Flukt, from the program, Python, C or JavaScript.
+- **The tool is a library first.** Its functions do not depend on how it is used: from C++, Python, WebAssembly or a command-line program, and later a desktop GUI and a web app (sections 7 and 8).
+
+## 2. Templates
+
+A **template** describes one kind of vehicle at one level of detail. It holds:
+
+- the Flukt models a vehicle of that kind uses, with their defaults;
+- the **slots** the user fills in: the quantities its models read, each with its unit, its inputs and its convention (for a passive rocket: CNA, XCP, CMQ, CLP, CLD and CD over Mach number, the mass, centre of mass and inertia over time, and the thrust). A slot is filled with a table the user gives, which is the usual way, or by a method (section 4);
+- optional **methods** that compute slots from other inputs, such as Barrowman's method from the rocket's shape (section 4);
+- the **rules** a vehicle file must meet to fit the template, so the tool can tell when a file no longer fits (section 5);
+- **starting scenarios**: a launch from a rail with wind, an orbit from elements or a TLE, a takeoff from a runway.
+
+**The word.** "Template", not "profile": vehicle files already have profiles, the phase sequences a scenario picks with `"vehicle": {"profile": "ascent"}`. A second meaning would confuse everyone.
+
+**Names.** A template's name gives the kind of vehicle and the level of detail. A first set:
+
+| Template | What it covers | Main Flukt models |
+|---|---|---|
+| `rocket.passive_axisymmetric` | A fin-stabilised rocket, possibly spun by canted fins, with a parachute | `axisymmetric`, `thrust`, `parachute` |
+| `rocket.guided` | A launcher with guidance, stages and full aerodynamic tables | `axisymmetric` or `coefficients`, `thrust`, `actuator`, controllers, releases |
+| `aircraft.propeller` | A light aircraft with a propeller and landing gear | `coefficients`, `propeller`, `landing_gear` |
+| `aircraft.tables` | An aircraft described by full tables, as NASA's F-16 | `coefficients`, `thrust`, `landing_gear`, controllers |
+| `aerostat.balloon` | A free balloon, possibly with a parachute | `buoyancy`, `added_mass`, `drag_only`, `parachute` |
+| `aerostat.airship` | A powered airship | `buoyancy`, `added_mass`, `coefficients`, `propeller` |
+| `spacecraft.satellite` | A satellite with attitude control | `plates`, `reaction_wheel`, `magnetic_dipole`, sensors |
+
+**Moving up a level.** A design can move to a more detailed template: a passive rocket becomes a guided one by adding tables and a controller. Moving down loses data, so the tool says first what it would drop.
+
+**Templates are data.** A template is a file the tool reads, not code. Methods are code (section 4).
+
+## 3. Where the tool keeps its data
+
+Flukt rejects keys it does not know, which catches misspelt settings. Data for other tools therefore already has one place of its own: `"extensions"`, at the top level of vehicle files, configurations and group files (Flukt's `docs/design/vehicle_files.md`, section 10). Flukt checks only that each extension is an object named `owner.name` and never reads inside. Names beginning with `flukt.` are reserved for extensions that Flukt documents itself; Rigg belongs to the Flukt project, so it takes one of those names. Flukt needs no new key.
+
+The tool keeps **one extension**, on the **vehicle file**, since a template describes the object, and the vehicle file describes the object while the scenario describes the flight. When the user gives every table directly, the extension is only `{"template": "rocket.passive_axisymmetric", "version": 1}`: the Flukt settings themselves say which table fills each slot. The rest appears only when a method is used:
+
+```jsonc
+"extensions": {
+  "flukt.rigg": {
+    "template": "rocket.passive_axisymmetric",
+    "version": 1,
+
+    // Only when a method is used: the inputs it computes from. Flukt does not use these.
+    "inputs": {
+      "nose": { "shape": "ogive", "length": { "value": 0.35, "unit": "m" } },
+      "body": { "diameter": { "value": 0.098, "unit": "m" }, "length": { "value": 1.6, "unit": "m" } },
+      "fins": { "count": 4, "root_chord": { "value": 0.18, "unit": "m" },
+                "tip_chord": { "value": 0.08, "unit": "m" }, "span": { "value": 0.10, "unit": "m" },
+                "cant": { "value": 0.5, "unit": "deg" } },
+      "motor": { "file": "data/motor.eng" }
+    },
+
+    // What the tool generated from them, to notice later changes on either side (section 4).
+    "generated": [
+      { "target": "/models/aerodynamics", "by": "barrowman 1.0",
+        "inputs_sha256": "9f2c...", "result_sha256": "41ab..." },
+      { "target": "/vehicle/parts", "by": "components 1.0",
+        "inputs_sha256": "77d0...", "result_sha256": "c3e1..." }
+    ]
+  }
+}
+```
+
+- **Inputs use Flukt's units**: `{"value": 0.35, "unit": "m"}`, as in configurations (Flukt's `docs/units.md`), so units work the same everywhere.
+- **Scenarios.** When the tool opens a scenario, it follows `"vehicle": {"file": ...}` to the vehicle file and finds the template there. A configuration with its vehicle written inline (no vehicle file) carries the extension itself. Whether a scenario should also record which starting scenario it came from is question 3.
+- **Identity of a run.** Extensions are not part of the resolved configuration, so changing only the tool's inputs leaves the resolved configuration's SHA-256 alone. That is right: the physics did not change. The vehicle file's own SHA-256, which the record of results shows, does change.
+- **The tool's own state stays out.** Which tab was open or how a plot was zoomed does not belong in the file.
+
+## 4. Tables and methods
+
+**Tables first.** The usual way to fill a template is with tables the user already has, from wind-tunnel tests, CFD, another tool or earlier work. Each table has an ID, and the user says which table fills each slot. Rigg converts a table from the convention it was given in (a CMQ per q·d/V, say, which Flukt takes per q·L/(2V)) and writes it into the Flukt files as an ordinary table. Nothing is generated, and no method runs.
+
+**Methods, if wanted.** For a design that has no tables yet, Rigg can compute slots with a method. The user chooses slot by slot, and only when asked does a method run (`rigg generate --method barrowman --slots cna,xcp`). A design can mix the two: CNA and XCP from Barrowman's method, CD and CMQ from the user's own tables. For the passive rocket:
+
+| Inputs | Method | Slots it fills |
+|---|---|---|
+| Nose, body, fins | Barrowman's method, with the usual extensions for fin cant and damping | CNA, XCP, CLD, CLP, CMQ |
+| Nose, body, fins, surface finish | A drag build-up: skin friction, base, fins | CD |
+| Components (nose, tubes, fins) with materials, or with masses where known | Mass, centre of mass and inertia of each component's shape | Mass, centre of mass and inertia, as `vehicle.parts`, which Flukt adds up itself |
+| Motor file | Reading the thrust curve | Thrust and propellant mass |
+
+The generated settings are ordinary Flukt settings, so Flukt runs them like any other. The inputs stay in the extension, so the tool can generate again.
+
+**Keeping inputs and results in step.** The risk of this design is that the inputs and the generated settings drift apart without anyone noticing. Each entry in `generated` therefore records the section it wrote (a JSON pointer), the method and its version, and SHA-256 sums of the inputs it used and of the result it wrote. When the tool opens the file, it compares them:
+
+| Inputs | Generated section | What the tool does |
+|---|---|---|
+| unchanged | unchanged | Nothing; they match |
+| changed | unchanged | Says the section is out of date and offers to generate it again |
+| unchanged | edited by hand | Warns that generating again would overwrite the hand edits |
+| changed | edited by hand | Shows both and lets the user choose |
+
+**Marking.** The tool writes a comment above each generated section, `// generated by Rigg from its inputs; change the inputs instead`, so people editing by hand know.
+
+**Switching.** A slot can move between a table and a method at any time. Giving a generated slot a table of the user's own makes it an ordinary table slot again: the tool removes its entry from `generated` and leaves it alone. Switching a slot to a method keeps the user's table in the file, unused, so the user can switch back or plot the two side by side. Flukt does not care where a table came from.
+
+**Large tables go in data files.** Flukt tables can be inline or CSV and JSON files. A table over Mach number and angle of attack written inline makes the vehicle file long and its changes in git hard to read. The tool writes large tables, given or generated, to files in the vehicle's `data/` folder, as the F-16 does, and small ones inline. The result SHA-256 covers the files as well. The vehicle file stays the only entry point.
+
+**Limits of the methods.** Each method documents where it holds, as Flukt documents its own simplifications (Flukt's `docs/simplifications.md`), and writes that range into the vehicle file's `envelope`. A rocket whose aerodynamics come from a method valid only below Mach 0.8 gets `"envelope": {"aero.mach": {"max": 0.8}}`, so Flukt warns when a flight goes beyond it.
+
+**What this gives up.** A Monte Carlo study or an optimisation in Flukt cannot vary a method's inputs, such as the fin span, because Flukt never sees them; it can vary only the numbers in the tables. Aerodynamic uncertainty is usually given that way anyway. The template can add factors as vehicle parameters with uncertainties (`cn_factor`, `ca_factor`, `thrust_factor`) that multiply the tables, given or generated, so `vehicle_uncertainties` can vary them. When a study really needs to vary the shape, a Python loop can call the tool to generate and Flukt to run, sample by sample, because the tool is a library.
+
+## 5. Opening a file
+
+- **A file the tool made.** The tool reads the template from the extension and checks the file against the template's rules. It shows what it understands in its forms and keeps everything else unchanged.
+- **A file that no longer fits.** The tool says what does not fit and why ("aerodynamics: `cn` is not a table over Mach number and angle of attack any more"), and offers a plain editor for the file. It never drops what it does not understand.
+- **A file without the extension** (written by hand). The tool opens it in the plain editor and may offer the templates it fits, to adopt one.
+- **Comments and order.** Configurations are JSONC. A tool that reads a file and writes it out again loses the comments and the order of keys, and people would stop editing by hand. The tool therefore edits files in place, changing only the values it means to change. Flukt's own reader drops comments (`read_vehicle` returns a file without them), so the tool needs a JSONC editor of its own.
+- **Older templates.** The `version` in the extension lets the tool update a file when a template changes. It says what it changed.
+
+## 6. What Flukt does
+
+Nothing new. Flukt runs the files, ignores the extension as it ignores all extensions, and documents the reserved name `flukt.rigg` beside the other `flukt.` names. The dependency goes one way: the tool uses Flukt, and Flukt never uses the tool.
+
+## 7. The tool as a library
+
+- **The core** is C++20, like Flukt, and uses Flukt's library to check and run what it makes.
+- **No user interface in the core.** Every operation takes files and returns files, plus a few questions the core can answer:
+  - which templates there are, and what a template asks for;
+  - whether a file fits its template, and if not, why;
+  - what is out of date;
+  - import tables with their conventions, generate slots with a method, generate again, switch a slot between a table and a method, change template, update to a newer template version.
+- **On top of the core**, the same ways in as Flukt: the C++ API, a C API, Python, WebAssembly for the browser and Node.js, and a command-line program, `rigg` (`rigg new --template rocket.passive_axisymmetric`, `rigg check`, `rigg generate`). The front ends stay thin, so choosing a GUI later does not affect the core.
+- **Checks.** Every template's starting files must pass `flukt check` and run, and each template carries check cases against another tool where one exists. For the passive rocket that is RocketPy, which Flukt's `docs/validation.md` already compares with a rocket written by hand.
+
+## 8. A GUI later
+
+A desktop GUI and a web app should share one interface. There are two main ways:
+
+- **Qt**, compiled for the desktop and to WebAssembly. Qt's WebAssembly port is offered only under GPLv3 or a commercial licence, not LGPL, and some modules a simulation GUI would want, such as Qt Charts and Qt Graphs, are GPL-only in the open-source edition. A GPLv3 GUI in its own repository is allowed, and Flukt and the core stay MIT, but anyone who builds on that GUI must also use GPL. Qt's WebAssembly downloads are also large.
+- **A web interface** (HTML and JavaScript) on top of the core's WebAssembly build, shipped on the desktop in a webview such as Tauri (MIT or Apache 2.0). This keeps everything under permissive licences and suits the plots and 3D views of the later STK-like tool.
+
+Nothing needs deciding now. Building the core first leaves the choice open (question 8).
+
+## 9. The first template: a passive axisymmetric rocket
+
+It is the simplest kind of vehicle, and Flukt already has every model it needs (`axisymmetric`, `thrust`, `parachute`) and a RocketPy comparison to check against.
+
+- **Tables (the main path):** CNA, XCP, CMQ, CLP, CLD and CD over Mach number; the mass, centre of mass and inertia over time; the thrust curve; parachutes (size, type, when they open). Each table is given directly, with its convention, and a phase can switch a slot to another table, such as power-off drag after burnout.
+- **Methods (an optional extra, built after the table path):** normal force and centre of pressure by Barrowman's method, roll moment from fin cant and roll damping, a drag build-up (skin friction, base, fins), Flukt parts from the components. Their inputs (nose, body tubes and transitions, fins with count, chords, span, sweep, position and cant, materials or known masses) are asked for only when a method is used.
+- **Starting scenario:** a launch from a rail at a site, with wind, a stop on landing, and the usual recording.
+- **Check case:** the same rocket in RocketPy.
+
+## 10. Out of scope
+
+- Physics in the tool that Flukt cannot see. Whatever the tool computes ends up as Flukt settings.
+- Templates for groups of simulations. Possible later.
+- Graphics (3D models). A separate extension later, as Flukt's `docs/design/vehicle_files.md` describes.
+- The online library of vehicles. Later, with the documentation website.
+- Weapon templates, as for Flukt's examples and vehicles.
+
+## 11. Questions for review
+
+Decided on 27 November 2026: all as recommended.
+
+1. **Name.** Decided on 27 November 2026: **Rigg**, as a working name. The extension is `flukt.rigg` and the command `rigg`. The packages would be `flukt-rigg` on PyPI and npm, since `rigg` is already reserved on PyPI by an unrelated project.
+2. **Repository.** The core and its command line, Python and WebAssembly front ends in a repository of their own, which depends on a released Flukt and also tests against Flukt's main branch, so changes to the format before 1.0 are caught early. The GUI goes in the same repository or in another, depending on its licence (question 8). Flukt gains only the documented extension name. *Recommended*: Flukt stays focused, its releases do not wait for the tool, the tool can use only Flukt's public interface (which makes it a good test of that interface), and the tool's builds stay out of Flukt's CI.
+3. **Scenarios.** The template on the vehicle file only, with scenarios finding it through their vehicle. Starting scenarios could later record which one they came from, if the forms need it. *Recommended.*
+4. **Tables Rigg writes.** Large ones in data files beside the vehicle file, small ones inline; for generated tables, SHA-256 sums of inputs and results in the extension. *Recommended.*
+5. **User templates.** Users may write their own templates, since templates are data, using the tool's methods. Methods of their own come later, perhaps as plugins like Flukt's. *Recommended.*
+6. **Uncertainty factors.** Templates add factors on the tables, given or generated, as vehicle parameters with uncertainties, so Monte Carlo studies can vary them. *Recommended.*
+7. **First template.** `rocket.passive_axisymmetric` (section 9), with tables given directly as the main path and methods such as Barrowman's as an optional extra. *Recommended.*
+8. **GUI.** Decided later, once the core exists; the licence is the main thing to settle before choosing Qt.
+
+## 12. Plan
+
+**Part 1:** the core: template and extension formats, opening files and checking whether they fit, editing JSONC in place, the command-line program.
+
+**Part 2:** the first template with tables given directly: importing tables with their conventions, phases that switch tables, the starting scenario and the RocketPy check case.
+
+**Part 3:** the Python and WebAssembly front ends.
+
+**Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated.
+
+**Later:** more templates, and the GUI.
