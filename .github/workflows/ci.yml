@@ -2,12 +2,11 @@ name: CI
 
 # The repository is private, so build minutes are limited (Windows counts twice). Pushes and
 # pull requests therefore run one job, Linux GCC, with compiled objects cached between runs.
-# Windows, and a build against Flukt's main branch instead of the pinned commit, run when
-# started by hand.
+# Windows, and a build against Flukt's main branch instead of its release, run when started by
+# hand.
 #
-# Flukt's repository is private too. The secret FLUKT_TOKEN, a token that can read
-# cstausland/FRIBS2, lets the build fetch it (docs/building.md). Without it, each job says so
-# and stops at once.
+# Flukt is fetched from its public repository, at the release cmake/Flukt.cmake names. Until
+# that release is on GitHub, each job says so and stops at once.
 
 on:
   push:
@@ -34,6 +33,9 @@ env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 300M
   CCACHE_BASEDIR: ${{ github.workspace }}
+  FLUKT_REPOSITORY: https://github.com/cstausland/flukt.git
+  # A repository that is not there fails at once, rather than asking for a login.
+  GIT_TERMINAL_PROMPT: 0
 
 jobs:
   linux:
@@ -43,45 +45,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The pinned commit on every push; Flukt's main branch only when started by hand.
-        flukt: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["pinned"]' || inputs.only == 'flukt-main' && '["main"]' || inputs.only == 'linux' && '["pinned"]' || '["pinned", "main"]') }}
+        # Flukt's release on every push; its main branch only when started by hand.
+        flukt: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '["release"]' || inputs.only == 'flukt-main' && '["main"]' || inputs.only == 'linux' && '["release"]' || '["release", "main"]') }}
     steps:
       - uses: actions/checkout@v5
-      - name: Access to Flukt
-        id: access
-        env:
-          FLUKT_TOKEN: ${{ secrets.FLUKT_TOKEN }}
+      - name: Flukt
+        id: flukt
         run: |
-          if [ -z "$FLUKT_TOKEN" ]; then
-            echo "::warning::The secret FLUKT_TOKEN is not set, so the build cannot fetch Flukt (docs/building.md)."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.flukt }}" = main ]; then
+            ref=main
           else
-            git config --global url."https://x-access-token:${FLUKT_TOKEN}@github.com/cstausland/FRIBS2".insteadOf "https://github.com/cstausland/FRIBS2"
+            ref=$(sed -n 's/^set(RIGG_FLUKT_VERSION "\([^"]*\)".*/\1/p' cmake/Flukt.cmake)
+          fi
+          if git ls-remote --exit-code "$FLUKT_REPOSITORY" "$ref" > /dev/null 2>&1; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Flukt's $ref is not on GitHub yet, so there is nothing to build against (docs/building.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Install tools
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: sudo apt-get update && sudo apt-get install -y ninja-build ccache
       - uses: actions/cache@v4
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         with:
           path: .ccache
           key: ccache-linux-gcc-${{ matrix.flukt }}-${{ github.sha }}
           restore-keys: ccache-linux-gcc-${{ matrix.flukt }}-
       - name: Configure
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: >
           cmake --preset gcc -DRIGG_WARNINGS_AS_ERRORS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          ${{ matrix.flukt == 'main' && '-DRIGG_FLUKT_COMMIT=main' || '' }}
+          ${{ matrix.flukt == 'main' && '-DRIGG_FLUKT_VERSION=main' || '' }}
       - name: Build
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: cmake --build --preset gcc
       - name: Test
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: ctest --preset gcc
       - name: Compiler cache
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: ccache --show-stats
 
   windows:
@@ -90,25 +94,23 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
-      - name: Access to Flukt
-        id: access
+      - name: Flukt
+        id: flukt
         shell: bash
-        env:
-          FLUKT_TOKEN: ${{ secrets.FLUKT_TOKEN }}
         run: |
-          if [ -z "$FLUKT_TOKEN" ]; then
-            echo "::warning::The secret FLUKT_TOKEN is not set, so the build cannot fetch Flukt (docs/building.md)."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            git config --global url."https://x-access-token:${FLUKT_TOKEN}@github.com/cstausland/FRIBS2".insteadOf "https://github.com/cstausland/FRIBS2"
+          ref=$(sed -n 's/^set(RIGG_FLUKT_VERSION "\([^"]*\)".*/\1/p' cmake/Flukt.cmake)
+          if git ls-remote --exit-code "$FLUKT_REPOSITORY" "$ref" > /dev/null 2>&1; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Flukt's $ref is not on GitHub yet, so there is nothing to build against (docs/building.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Configure
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: cmake --preset msvc -DRIGG_WARNINGS_AS_ERRORS=ON
       - name: Build
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: cmake --build --preset msvc
       - name: Test
-        if: steps.access.outputs.ok == 'true'
+        if: steps.flukt.outputs.ok == 'true'
         run: ctest --preset msvc

@@ -95,13 +95,13 @@ TEST_CASE("RocketPy: the rocket template flies RocketPy's rocket as RocketPy doe
     files.write(vehicle, doc.text());
 
     const json r = rigg::check(vehicle, catalogue, files, {.flukt = true, .run = true});
-    INFO(r.dump(2));
-    CHECK(r["fits"] == true);
     const json& result = r["flukt"]["checks"][0];
     for (const json& d : result["largest_differences"]) {
         MESSAGE(d["column"].get<std::string>() << ": " << d["difference"].get<double>() << " at " << d["time"].get<double>()
                                                << " s (allowed " << d["allowed"].get<double>() << ")");
     }
+    INFO(r.dump(2));
+    CHECK(r["fits"] == true);
     CHECK(result["passed"] == true);
     CHECK(r["passed"] == true);
 }

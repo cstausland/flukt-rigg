@@ -13,7 +13,7 @@ rocketpy_flight.csv RocketPy's flight. This script writes, into the folder it is
   recorders.
 
 Run it with Flukt's folder of RocketPy data:
-    python tests/rocketpy/make_check_case.py ../FRIBS2/tests/data/rocketpy
+    python tests/rocketpy/make_check_case.py <Flukt's folder>/tests/data/rocketpy
 It needs only Python's own library.
 """
 

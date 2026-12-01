@@ -72,7 +72,7 @@ The difference has two causes, found once by flying each part of it with Flukt's
 ## Making the files again
 
 ```
-python tests/rocketpy/make_check_case.py ../FRIBS2/tests/data/rocketpy
+python tests/rocketpy/make_check_case.py <Flukt's folder>/tests/data/rocketpy
 ```
 
-with the folder of Flukt's RocketPy data. The script needs only Python's own library; RocketPy itself is needed only to make Flukt's data again (Flukt's `tests/data/rocketpy/README.md`).
+with the folder of Flukt's RocketPy data, in a checkout of Flukt (https://github.com/cstausland/flukt). The script needs only Python's own library; RocketPy itself is needed only to make Flukt's data again (Flukt's `tests/data/rocketpy/README.md`).
