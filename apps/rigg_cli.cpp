@@ -3,11 +3,15 @@
 
 #include <rigg/rigg.hpp>
 
+#include <flukt/core/error.hpp>
+#include <flukt/core/units.hpp>
 #include <flukt/version.hpp>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -43,6 +47,27 @@ void usage(std::FILE* out) {
                  "  rigg adopt <vehicle file> --template <name>\n"
                  "      Marks a vehicle file written by hand as made from a template it fits,\n"
                  "      by adding the extension flukt.rigg. Nothing else in it changes.\n"
+                 "  rigg import <vehicle file> <table file> --slot <slot> [--id <id>]\n"
+                 "              [--column <name>] [--input-column <name>] [--unit <unit>]\n"
+                 "              [--input-unit <unit>] [--reference-area <area>]\n"
+                 "              [--reference-length <length>] [--per L/V] [--origin <length>]\n"
+                 "              [--forward] [--out-of-range clamp|linear|error] [--inline | --file]\n"
+                 "              [--overwrite] [--fill [--phase <name> [--profile <name>] | --mode <name>]]\n"
+                 "      Converts a table (CSV) from the convention it is given in to the\n"
+                 "      template's, and adds it to the vehicle file under its ID (from the file's\n"
+                 "      name if not given): in the file if it has at most ten points, else in\n"
+                 "      data/<id>.csv beside it. --unit is the values' unit (1/deg, mm, lbf);\n"
+                 "      --reference-area and --reference-length the reference of coefficients\n"
+                 "      (\"127 cm^2\"); --per L/V damping per omega L/V instead of L/(2V);\n"
+                 "      --origin and --forward where positions are measured from, as a distance\n"
+                 "      aft of the vehicle's reference point, and whether forward. --fill also\n"
+                 "      fills the slot with it. See templates.md, \"Importing tables\".\n"
+                 "  rigg fill <vehicle file> <slot> <table ID or number>\n"
+                 "            [--phase <name> [--profile <name>] | --mode <name>]\n"
+                 "  rigg fill <vehicle file> <slot> --reset (--phase <name> [--profile <name>] | --mode <name>)\n"
+                 "      Fills a slot with a table or a number: in the setup, or in a phase (of\n"
+                 "      every profile that has one of that name, or of one) or a mode. --reset\n"
+                 "      removes a phase's or a mode's own filling, so that the setup's holds.\n"
                  "  rigg --version\n"
                  "\n"
                  "Exit status: 0 if all is well, 1 if a check fails or an error occurs, 2 for a\n"
@@ -61,50 +86,51 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+// Options that take a value, and options that are flags.
+const std::vector<std::string_view> value_options{
+    "--templates", "--template", "--name", "--slot", "--id", "--column", "--input-column", "--unit",
+    "--input-unit", "--reference-area", "--reference-length", "--per", "--origin", "--out-of-range",
+    "--phase", "--profile", "--mode"};
+const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
+                                                 "--inline", "--file", "--fill", "--reset"};
+
 struct Args {
     std::string command;
     std::vector<std::string> positional;
     std::vector<std::string> template_folders;
-    std::string template_name;
-    std::string name;
-    bool json = false;
-    bool run = false;
-    bool no_flukt = false;
-    bool overwrite = false;
+    std::map<std::string, std::string> values;
+    std::set<std::string> flags;
     std::vector<std::string> options;  // The options given, to check they suit the command.
+
+    [[nodiscard]] std::string value(const std::string& name) const {
+        const auto it = values.find(name);
+        return it == values.end() ? std::string() : it->second;
+    }
+    [[nodiscard]] bool has(const std::string& name) const { return values.count(name) > 0; }
+    [[nodiscard]] bool flag(const std::string& name) const { return flags.count(name) > 0; }
 };
 
 Args parse_args(int argc, char** argv) {
     Args a;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        const auto value = [&]() -> std::string {
-            if (i + 1 >= argc) {
-                throw UsageError(arg + " needs a value");
-            }
-            return argv[++i];
-        };
-        if (arg.rfind("--", 0) == 0) {
-            a.options.push_back(arg);
-        }
-        if (arg == "--templates") {
-            a.template_folders.push_back(value());
-        } else if (arg == "--template") {
-            a.template_name = value();
-        } else if (arg == "--name") {
-            a.name = value();
-        } else if (arg == "--json") {
-            a.json = true;
-        } else if (arg == "--run") {
-            a.run = true;
-        } else if (arg == "--no-flukt") {
-            a.no_flukt = true;
-        } else if (arg == "--overwrite") {
-            a.overwrite = true;
-        } else if (arg == "--version") {
+        if (arg == "--version") {
             a.command = "--version";
         } else if (arg == "--help" || arg == "-h") {
             a.command = "help";
+        } else if (std::find(value_options.begin(), value_options.end(), arg) != value_options.end()) {
+            if (i + 1 >= argc) {
+                throw UsageError(arg + " needs a value");
+            }
+            a.options.push_back(arg);
+            if (arg == "--templates") {
+                a.template_folders.push_back(argv[++i]);
+            } else {
+                a.values[arg] = argv[++i];
+            }
+        } else if (std::find(flag_options.begin(), flag_options.end(), arg) != flag_options.end()) {
+            a.options.push_back(arg);
+            a.flags.insert(arg);
         } else if (arg.rfind("--", 0) == 0) {
             throw UsageError("unknown option " + arg);
         } else if (a.command.empty()) {
@@ -116,16 +142,38 @@ Args parse_args(int argc, char** argv) {
     return a;
 }
 
-void allow(const Args& a, std::initializer_list<std::string_view> allowed, std::size_t positional) {
+void allow(const Args& a, std::initializer_list<std::string_view> allowed, std::size_t positional,
+           std::size_t most = 0) {
     for (const std::string& option : a.options) {
-        if (option != "--templates" &&
-            std::find(allowed.begin(), allowed.end(), option) == allowed.end()) {
+        if (option != "--templates" && std::find(allowed.begin(), allowed.end(), option) == allowed.end()) {
             throw UsageError("rigg " + a.command + " does not take " + option);
         }
     }
-    if (a.positional.size() != positional) {
+    most = std::max(most, positional);
+    if (a.positional.size() < positional || a.positional.size() > most) {
         throw UsageError("rigg " + a.command + " takes " +
-                         (positional == 0 ? std::string("no file") : positional == 1 ? "one file or folder" : "more files"));
+                         (most == 0       ? std::string("no file")
+                          : most == 1     ? std::string("one file or folder")
+                                          : std::to_string(positional) + (most > positional ? " or " + std::to_string(most) : "") +
+                                                " arguments; rigg --help shows them"));
+    }
+}
+
+/// A quantity given as "<number> [unit]", in `si`; the unit is `default_unit` if not given.
+double quantity(const std::string& option, const std::string& text, const std::string& si,
+                const std::string& default_unit) {
+    const std::size_t end = text.find_first_of(" \t");
+    const std::string number_text = text.substr(0, end);
+    std::string unit = end == std::string::npos ? default_unit : text.substr(text.find_first_not_of(" \t", end));
+    char* stop = nullptr;
+    const double x = std::strtod(number_text.c_str(), &stop);
+    if (number_text.empty() || stop != number_text.c_str() + number_text.size()) {
+        throw UsageError(option + " needs a number, with a unit if it is not in " + si + ": \"" + text + "\"");
+    }
+    try {
+        return flukt::convert(x, unit, si);
+    } catch (const flukt::Error& e) {
+        throw UsageError(option + ": " + e.what());
     }
 }
 
@@ -191,7 +239,7 @@ std::string str(const json& j, const char* key) {
 int command_templates(const Args& a, const rigg::Files& files) {
     allow(a, {"--json"}, 0);
     const rigg::Catalogue c = catalogue(a, files);
-    if (a.json) {
+    if (a.flag("--json")) {
         json out = json::array();
         for (const rigg::Template& t : c.templates()) {
             out.push_back({{"name", t.name}, {"version", t.version}, {"title", t.title}, {"origin", t.origin}});
@@ -214,7 +262,7 @@ int command_template(const Args& a, const rigg::Files& files) {
     allow(a, {"--json"}, 1);
     const rigg::Catalogue c = catalogue(a, files);
     const rigg::Template& t = c.get(a.positional[0]);
-    if (a.json) {
+    if (a.flag("--json")) {
         std::printf("%s\n", t.describe().dump(2).c_str());
         return exit_ok;
     }
@@ -258,14 +306,14 @@ int command_template(const Args& a, const rigg::Files& files) {
 
 int command_new(const Args& a, rigg::Files& files) {
     allow(a, {"--template", "--name", "--overwrite"}, 1);
-    if (a.template_name.empty()) {
+    if (a.value("--template").empty()) {
         throw UsageError("rigg new needs --template <name> (rigg templates lists them)");
     }
     const rigg::Catalogue c = catalogue(a, files);
-    const rigg::Template& t = c.get(a.template_name);
+    const rigg::Template& t = c.get(a.value("--template"));
     const std::string folder = a.positional[0];
     const std::vector<std::string> written =
-        rigg::create(t, folder, files, rigg::NewOptions{.name = a.name, .overwrite = a.overwrite});
+        rigg::create(t, folder, files, rigg::NewOptions{.name = a.value("--name"), .overwrite = a.flag("--overwrite")});
     std::printf("Wrote %zu files from the template %s:\n", written.size(), t.name.c_str());
     for (const std::string& path : written) {
         std::printf("  %s\n", path.c_str());
@@ -379,12 +427,12 @@ void print_flukt(const json& f) {
 
 int command_check(const Args& a, rigg::Files& files) {
     allow(a, {"--run", "--no-flukt", "--json"}, 1);
-    if (a.run && a.no_flukt) {
+    if (a.flag("--run") && a.flag("--no-flukt")) {
         throw UsageError("--run needs Flukt; leave out --no-flukt");
     }
     const rigg::Catalogue c = catalogue(a, files);
-    const json r = rigg::check(a.positional[0], c, files, rigg::CheckOptions{.flukt = !a.no_flukt, .run = a.run});
-    if (a.json) {
+    const json r = rigg::check(a.positional[0], c, files, rigg::CheckOptions{.flukt = !a.flag("--no-flukt"), .run = a.flag("--run")});
+    if (a.flag("--json")) {
         std::printf("%s\n", r.dump(2).c_str());
         return r.value("passed", false) ? exit_ok : exit_failed;
     }
@@ -448,14 +496,119 @@ int command_check(const Args& a, rigg::Files& files) {
 
 int command_adopt(const Args& a, rigg::Files& files) {
     allow(a, {"--template"}, 1);
-    if (a.template_name.empty()) {
+    if (a.value("--template").empty()) {
         throw UsageError("rigg adopt needs --template <name>; rigg check <file> says which templates the file fits");
     }
     const rigg::Catalogue c = catalogue(a, files);
-    const rigg::Template& t = c.get(a.template_name);
+    const rigg::Template& t = c.get(a.value("--template"));
     rigg::adopt(a.positional[0], t, files);
     std::printf("%s is now marked as made from the template %s, version %d.\n", a.positional[0].c_str(),
                 t.name.c_str(), t.version);
+    return exit_ok;
+}
+
+rigg::FillPlace fill_place(const Args& a) {
+    return rigg::FillPlace{.mode = a.value("--mode"), .phase = a.value("--phase"), .profile = a.value("--profile")};
+}
+
+std::string describe_place(const std::string& pointer) {
+    return rigg::jsonc::describe_pointer(pointer);
+}
+
+void print_fill(const rigg::FillResult& r, const std::string& slot, const json& value) {
+    const std::string what = value.is_string() ? value.get<std::string>() : value.dump();
+    for (const std::string& place : r.places) {
+        std::printf("Filled the slot %s with %s at %s.\n", slot.c_str(), what.c_str(), describe_place(place).c_str());
+    }
+    for (const std::string& change : r.changes) {
+        std::printf("Changed the %s.\n", change.c_str());
+    }
+}
+
+int command_import(const Args& a, rigg::Files& files) {
+    allow(a, {"--slot", "--id", "--column", "--input-column", "--unit", "--input-unit", "--reference-area",
+              "--reference-length", "--per", "--origin", "--forward", "--out-of-range", "--inline", "--file",
+              "--overwrite", "--fill", "--phase", "--profile", "--mode"},
+          2);
+    if (!a.has("--slot")) {
+        throw UsageError("rigg import needs --slot <slot>: the slot the table is for");
+    }
+    if (!a.flag("--fill") && (a.has("--phase") || a.has("--profile") || a.has("--mode"))) {
+        throw UsageError("--phase, --profile and --mode say where --fill fills the slot");
+    }
+    if (a.flag("--inline") && a.flag("--file")) {
+        throw UsageError("give --inline or --file, not both");
+    }
+    rigg::ImportOptions o;
+    o.slot = a.value("--slot");
+    o.id = a.value("--id");
+    o.input_column = a.value("--input-column");
+    o.value_column = a.value("--column");
+    o.convention.unit = a.value("--unit");
+    o.convention.input_unit = a.value("--input-unit");
+    if (a.has("--reference-area")) {
+        o.convention.reference_area = quantity("--reference-area", a.value("--reference-area"), "m^2", "m^2");
+    }
+    if (a.has("--reference-length")) {
+        o.convention.reference_length = quantity("--reference-length", a.value("--reference-length"), "m", "m");
+    }
+    if (a.has("--per")) {
+        const std::string per = a.value("--per");
+        if (per == "L/V") {
+            o.convention.rate_divisor = 1.0;
+        } else if (per == "L/(2V)" || per == "L/2V") {
+            o.convention.rate_divisor = 2.0;
+        } else {
+            throw UsageError("--per takes L/V or L/(2V), not \"" + per + "\"");
+        }
+    }
+    if (a.has("--origin")) {
+        // In the values' unit unless it says its own.
+        const std::string unit = a.value("--unit").empty() ? "m" : a.value("--unit");
+        o.convention.origin = quantity("--origin", a.value("--origin"), "m", unit);
+    }
+    o.convention.forward = a.flag("--forward");
+    if (a.has("--out-of-range")) {
+        o.out_of_range = a.value("--out-of-range");
+    }
+    o.place = a.flag("--inline") ? rigg::ImportOptions::Place::inline_table
+              : a.flag("--file") ? rigg::ImportOptions::Place::file
+                                 : rigg::ImportOptions::Place::automatic;
+    o.overwrite = a.flag("--overwrite");
+    o.fill = a.flag("--fill");
+    o.where = fill_place(a);
+    const rigg::Catalogue c = catalogue(a, files);
+    const rigg::ImportResult r = rigg::import_table(a.positional[0], a.positional[1], c, files, o);
+    std::printf("Imported the table %s for the slot %s: %zu points, %s from %s to %s, %s.\n", r.id.c_str(),
+                o.slot.c_str(), r.points, r.input.c_str(), number(r.input_min).c_str(), number(r.input_max).c_str(),
+                r.file.empty() ? "in the vehicle file" : ("in " + r.file).c_str());
+    for (const std::string& conversion : r.conversions) {
+        std::printf("  converted: %s\n", conversion.c_str());
+    }
+    if (o.fill) {
+        print_fill(r.filled, o.slot, r.id);
+    }
+    return exit_ok;
+}
+
+int command_fill(const Args& a, rigg::Files& files) {
+    allow(a, {"--phase", "--profile", "--mode", "--reset"}, a.flag("--reset") ? 2 : 3);
+    const rigg::Catalogue c = catalogue(a, files);
+    const std::string& path = a.positional[0];
+    const std::string& slot = a.positional[1];
+    if (a.flag("--reset")) {
+        const rigg::FillResult r = rigg::unfill(path, slot, c, files, fill_place(a));
+        for (const std::string& place : r.places) {
+            std::printf("Removed the filling of the slot %s at %s: the setup's holds there.\n", slot.c_str(),
+                        describe_place(place).c_str());
+        }
+        return exit_ok;
+    }
+    const std::string text = a.positional[2];
+    char* stop = nullptr;
+    const double x = std::strtod(text.c_str(), &stop);
+    const json value = !text.empty() && stop == text.c_str() + text.size() ? json(x) : json(text);
+    print_fill(rigg::fill(path, slot, value, c, files, fill_place(a)), slot, value);
     return exit_ok;
 }
 
@@ -488,6 +641,12 @@ int main(int argc, char** argv) {
         }
         if (a.command == "adopt") {
             return command_adopt(a, files);
+        }
+        if (a.command == "import") {
+            return command_import(a, files);
+        }
+        if (a.command == "fill") {
+            return command_fill(a, files);
         }
         throw UsageError("unknown command \"" + a.command + "\"");
     } catch (const UsageError& e) {

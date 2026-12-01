@@ -388,12 +388,12 @@ private:
     std::size_t pos_ = 0;
 };
 
-std::string dump_scalar(const json& value) {
+std::string dump_scalar(const ordered_json& value) {
     return value.dump(-1, ' ', false, json::error_handler_t::strict);
 }
 
 /// The value on one line: { "a": 1, "b": [1, 2] }.
-std::string inline_text(const json& value) {
+std::string inline_text(const ordered_json& value) {
     if (value.is_object()) {
         if (value.empty()) {
             return "{}";
@@ -405,14 +405,14 @@ std::string inline_text(const json& value) {
                 out += ", ";
             }
             first = false;
-            out += dump_scalar(json(key)) + ": " + inline_text(item);
+            out += dump_scalar(ordered_json(key)) + ": " + inline_text(item);
         }
         return out + " }";
     }
     if (value.is_array()) {
         std::string out = "[";
         bool first = true;
-        for (const json& item : value) {
+        for (const ordered_json& item : value) {
             if (!first) {
                 out += ", ";
             }
@@ -741,7 +741,7 @@ std::size_t Document::line_break_end(std::size_t pos) const {
     return pos;
 }
 
-std::string Document::format(const json& value, const std::string& indent, std::size_t column) const {
+std::string Document::format(const ordered_json& value, const std::string& indent, std::size_t column) const {
     const std::string one_line = inline_text(value);
     if (!value.is_structured() || value.empty() || column + one_line.size() <= style_.width) {
         return one_line;
@@ -753,7 +753,7 @@ std::string Document::format(const json& value, const std::string& indent, std::
         out = "{" + nl;
         std::size_t i = 0;
         for (const auto& [key, item] : value.items()) {
-            const std::string prefix = dump_scalar(json(key)) + ": ";
+            const std::string prefix = dump_scalar(ordered_json(key)) + ": ";
             out += inner + prefix + format(item, inner, inner.size() + prefix.size());
             if (++i < value.size()) {
                 out += ',';
@@ -763,7 +763,7 @@ std::string Document::format(const json& value, const std::string& indent, std::
         return out + indent + "}";
     }
     out = "[" + nl;
-    const bool scalars = std::none_of(value.begin(), value.end(), [](const json& v) { return v.is_structured(); });
+    const bool scalars = std::none_of(value.begin(), value.end(), [](const ordered_json& v) { return v.is_structured(); });
     if (scalars) {
         // As many on a line as fit, as tables are usually written.
         std::string line = inner;
@@ -818,11 +818,23 @@ void Document::apply(std::vector<Edit> edits, const json& expected, std::string_
     }
 }
 
-void Document::insert_child(std::size_t parent, std::size_t at, const std::string& key, const json& value,
-                            const json& expected) {
+std::string Document::comment_lines(const std::string& comment, const std::string& indent) const {
+    std::string out;
+    std::size_t start = 0;
+    while (start <= comment.size() && !comment.empty()) {
+        const std::size_t end = std::min(comment.find('\n', start), comment.size());
+        const std::string line = comment.substr(start, end - start);
+        out += (line.empty() ? std::string("//") : "// " + line) + style_.newline + indent;
+        start = end + 1;
+    }
+    return out;
+}
+
+void Document::insert_child(std::size_t parent, std::size_t at, const std::string& key, const ordered_json& value,
+                            const json& expected, const std::string& comment) {
     const Node p = nodes_[parent];
     const bool object = p.kind == Node::Kind::object;
-    const std::string prefix = object ? dump_scalar(json(key)) + ": " : "";
+    const std::string prefix = object ? dump_scalar(ordered_json(key)) + ": " : "";
     const std::string& nl = style_.newline;
     const std::string indent = line_indent(p.member_begin);
     const std::size_t n = p.children.size();
@@ -834,13 +846,14 @@ void Document::insert_child(std::size_t parent, std::size_t at, const std::strin
         const bool blank = std::all_of(text_.begin() + static_cast<std::ptrdiff_t>(p.begin + 1),
                                        text_.begin() + static_cast<std::ptrdiff_t>(close), is_space);
         const std::string inner = indent + style_.indent;
-        const std::string child = prefix + format(value, inner, inner.size() + prefix.size());
+        const std::string child =
+            comment_lines(comment, inner) + prefix + format(value, inner, inner.size() + prefix.size());
         if (blank) {
             const std::string one_line = object ? "{ " + prefix + inline_text(value) + " }"
                                                 : "[" + inline_text(value) + "]";
             const std::size_t column = p.begin - line_start(p.begin);
             const std::string replacement =
-                column + one_line.size() <= style_.width
+                comment.empty() && column + one_line.size() <= style_.width
                     ? one_line
                     : std::string(object ? "{" : "[") + nl + inner + child + nl + indent + (object ? "}" : "]");
             edits.push_back({p.begin, p.end - p.begin, replacement});
@@ -856,7 +869,8 @@ void Document::insert_child(std::size_t parent, std::size_t at, const std::strin
             const Node& last = nodes_[p.children.back()];
             if (multi) {
                 const std::string own = line_indent(last.member_begin);
-                const std::string child = own + prefix + format(value, own, own.size() + prefix.size());
+                const std::string child =
+                    own + comment_lines(comment, own) + prefix + format(value, own, own.size() + prefix.size());
                 const auto eol = rest_of_line(last.end);
                 if (eol) {
                     edits.push_back({last.end, 0, ","});
@@ -889,7 +903,9 @@ void Document::insert_child(std::size_t parent, std::size_t at, const std::strin
                     where = previous;
                 }
                 const std::string own = line_indent(next.member_begin);
-                edits.push_back({where, 0, own + prefix + format(value, own, own.size() + prefix.size()) + "," + nl});
+                edits.push_back({where, 0,
+                                 own + comment_lines(comment, own) + prefix +
+                                     format(value, own, own.size() + prefix.size()) + "," + nl});
             } else {
                 const std::size_t column = next.member_begin - line_start(next.member_begin) + prefix.size();
                 edits.push_back({next.member_begin, 0, prefix + format(value, indent, column) + ", "});
@@ -900,8 +916,17 @@ void Document::insert_child(std::size_t parent, std::size_t at, const std::strin
 }
 
 void Document::set(std::string_view pointer, const json& value) {
+    set(pointer, value, {});
+}
+
+void Document::set(std::string_view pointer, const json& value, const std::string& comment) {
+    set_ordered(pointer, ordered_json(value), comment);
+}
+
+void Document::set_ordered(std::string_view pointer, const ordered_json& value, const std::string& comment) {
     const std::vector<std::string> tokens = split_pointer(pointer);
-    if (const json* current = lookup(value_, pointer); current != nullptr && *current == value) {
+    const json plain(value);
+    if (const json* current = lookup(value_, pointer); current != nullptr && *current == plain) {
         return;
     }
     json expected = value_;
@@ -916,32 +941,32 @@ void Document::set(std::string_view pointer, const json& value) {
     }
     const std::string place = tokens.empty() ? "the whole document" : describe_pointer(pointer);
     if (depth == tokens.size()) {
-        set_in(expected, tokens, value);
+        set_in(expected, tokens, plain);
         const Node& n = nodes_[node];
         const std::string indent = line_indent(n.member_begin);
         apply({{n.begin, n.end - n.begin, format(value, indent, n.begin - line_start(n.begin))}}, expected, place);
         return;
     }
     const Node& parent = nodes_[node];
-    json added = value;
+    ordered_json added = value;
     for (std::size_t i = tokens.size() - 1; i > depth; --i) {
         if (tokens[i] == "-" || parse_index(tokens[i])) {
             throw Error(source_ + ": cannot set " + place + ": Rigg makes only objects on the way to a value, not arrays");
         }
-        json wrapper = json::object();
+        ordered_json wrapper = ordered_json::object();
         wrapper[tokens[i]] = std::move(added);
         added = std::move(wrapper);
     }
     if (parent.kind == Node::Kind::object) {
-        set_in(expected, tokens, value);
-        insert_child(node, parent.children.size(), tokens[depth], added, expected);
+        set_in(expected, tokens, plain);
+        insert_child(node, parent.children.size(), tokens[depth], added, expected, comment);
     } else if (parent.kind == Node::Kind::array) {
         const auto index = parse_index(tokens[depth]);
         if (tokens[depth] != "-" && !(index && *index == parent.children.size())) {
             throw Error(source_ + ": cannot set " + place + ": the array has " +
                         std::to_string(parent.children.size()) + " elements");
         }
-        set_in(expected, tokens, value);
+        set_in(expected, tokens, plain);
         insert_child(node, parent.children.size(), {}, added, expected);
     } else {
         throw Error(source_ + ": cannot set " + place + ": " +
@@ -973,7 +998,7 @@ void Document::insert(std::string_view pointer, const json& value) {
         array = array->is_array() ? &(*array)[*parse_index(token)] : &(*array)[token];
     }
     array->insert(array->begin() + static_cast<std::ptrdiff_t>(*index), value);
-    insert_child(*parent, *index, {}, value, expected);
+    insert_child(*parent, *index, {}, ordered_json(value), expected);
 }
 
 void Document::remove(std::string_view pointer) {

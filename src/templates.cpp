@@ -77,7 +77,7 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
     if (!s.is_object()) {
         throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(s));
     }
-    flukt::check_keys(s, {"title", "description", "unit", "inputs", "at", "required"}, where);
+    flukt::check_keys(s, {"title", "description", "unit", "inputs", "at", "required", "kind"}, where);
     Slot slot;
     slot.name = name;
     slot.title = text(s, "title", where, true);
@@ -99,6 +99,18 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
             throw flukt::ConfigError(flukt::join_path(where, "required"), "expected true or false");
         }
         slot.required = s.at("required").get<bool>();
+    }
+    if (s.contains("kind")) {
+        const auto kind = slot_kind(text(s, "kind", where, true));
+        if (!kind) {
+            throw flukt::ConfigError(flukt::join_path(where, "kind"),
+                                     "expected one of \"quantity\", \"force_coefficient\", \"moment_coefficient\", "
+                                     "\"damping_coefficient\" and \"position\"");
+        }
+        slot.kind = *kind;
+    }
+    if (slot.kind == SlotKind::position && slot.unit != "m") {
+        throw flukt::ConfigError(flukt::join_path(where, "unit"), "a position is in metres: \"unit\": \"m\"");
     }
     return slot;
 }
@@ -171,6 +183,27 @@ std::map<std::string, std::map<std::string, std::string>> group_by_folder(
 
 } // namespace
 
+std::string slot_kind_name(SlotKind kind) {
+    switch (kind) {
+    case SlotKind::quantity: return "quantity";
+    case SlotKind::force_coefficient: return "force_coefficient";
+    case SlotKind::moment_coefficient: return "moment_coefficient";
+    case SlotKind::damping_coefficient: return "damping_coefficient";
+    case SlotKind::position: return "position";
+    }
+    return {};
+}
+
+std::optional<SlotKind> slot_kind(std::string_view name) {
+    for (const SlotKind k : {SlotKind::quantity, SlotKind::force_coefficient, SlotKind::moment_coefficient,
+                             SlotKind::damping_coefficient, SlotKind::position}) {
+        if (slot_kind_name(k) == name) {
+            return k;
+        }
+    }
+    return std::nullopt;
+}
+
 const Slot* Template::find_slot(std::string_view slot) const {
     for (const Slot& s : slots) {
         if (s.name == slot) {
@@ -190,7 +223,8 @@ json Template::describe() const {
     out["slots"] = json::array();
     for (const Slot& s : slots) {
         out["slots"].push_back({{"name", s.name}, {"title", s.title}, {"description", s.description},
-                                {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required}});
+                                {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required},
+                                {"kind", slot_kind_name(s.kind)}});
     }
     out["rules"] = json::array();
     for (const Rule& r : rules) {

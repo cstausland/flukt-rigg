@@ -18,6 +18,19 @@ namespace rigg {
 class Files;
 using json = flukt::json;
 
+/// What kind of quantity a slot is, for converting tables given in other conventions.
+enum class SlotKind {
+    quantity,             ///< Only its unit converts.
+    force_coefficient,    ///< Also scales with the reference area: CN, CD, CN per angle.
+    moment_coefficient,   ///< Also with the reference area and length: a roll moment.
+    damping_coefficient,  ///< Also with the area and the length squared, and per omega L/V or L/(2V).
+    position              ///< A distance aft of the vehicle's reference point, from another origin.
+};
+
+/// The name of a kind as templates write it ("force_coefficient"), and back.
+[[nodiscard]] std::string slot_kind_name(SlotKind kind);
+[[nodiscard]] std::optional<SlotKind> slot_kind(std::string_view name);
+
 /// A quantity the user fills in, usually with a table.
 struct Slot {
     std::string name;
@@ -32,6 +45,9 @@ struct Slot {
     /// at the same place under theirs.
     std::string at;
     bool required = true;
+    /// What kind of quantity it is, which says how a table given in another convention is
+    /// converted (docs/templates.md, "Importing tables").
+    SlotKind kind = SlotKind::quantity;
 };
 
 /// A condition a vehicle file must meet to fit its template.

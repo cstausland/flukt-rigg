@@ -6,6 +6,7 @@
 #include <rigg/error.hpp>
 #include <rigg/files.hpp>
 #include <rigg/jsonc.hpp>
+#include <rigg/slots.hpp>
 #include <rigg/templates.hpp>
 
 #include <string_view>

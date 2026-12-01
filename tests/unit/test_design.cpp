@@ -85,8 +85,14 @@ TEST_CASE("design: how the starting vehicle fills the slots") {
     INFO(messages(fit));
     CHECK(fit.fits());
     CHECK(fit.notes.empty());
-    REQUIRE(fit.slots.size() == rocket().slots.size());
+    // Each slot in the setup, and the drag again in the coast phase of each profile.
+    REQUIRE(fit.slots.size() == rocket().slots.size() + 2);
     CHECK(fit.slots[0].slot == "cna");
+    const auto coast = std::find_if(fit.slots.begin(), fit.slots.end(), [](const rigg::SlotFill& s) {
+        return s.slot == "cd" && s.context == "profile nominal, phase coast";
+    });
+    REQUIRE(coast != fit.slots.end());
+    CHECK(coast->table == "cd_power_off_example");
     CHECK(fit.slots[0].kind == rigg::SlotFill::Kind::table);
     CHECK(fit.slots[0].table == "cna_example");
     CHECK(fit.slots[0].file == "data/cna.csv");
@@ -123,9 +129,16 @@ TEST_CASE("design: a vehicle that no longer fits says why") {
         const rigg::Fit fit = rigg::check_fit(rocket(), changed("/setup/vehicle/reference_area", "cd_example"));
         CHECK(has_problem(fit, "/setup/vehicle/reference_area", "the slot reference_area: takes a single value, not a table"));
     }
-    SUBCASE("parts instead of the mass slots") {
-        const rigg::Fit fit = rigg::check_fit(rocket(), changed("/setup/vehicle/parts", json::object()));
-        CHECK(has_problem(fit, "/setup/vehicle/parts", "must not be given"));
+    SUBCASE("other parts than the mass slots") {
+        const rigg::Fit fit = rigg::check_fit(rocket(), changed("/setup/vehicle/parts/grain", json::parse(
+            R"({ "mass": 3, "center_of_mass": [-1.5, 0, 0], "inertia": [0, 0, 0] })")));
+        CHECK(has_problem(fit, "/setup/vehicle/parts", "(the rocket's mass properties are the slots mass, xcg, ixx and iyy)"));
+    }
+    SUBCASE("a motor without jet damping") {
+        rigg::jsonc::Document doc(rocket().files.at("vehicle.jsonc"));
+        doc.remove("/setup/models/motor/position");
+        const rigg::Fit fit = rigg::check_fit(rocket(), doc.value());
+        CHECK(has_problem(fit, "/setup/models/motor/position", "is missing"));
     }
     SUBCASE("a mode that changes the layout") {
         const rigg::Fit fit = rigg::check_fit(rocket(), changed("/modes/parachute/models/aerodynamics/cn", 0));
@@ -140,7 +153,7 @@ TEST_CASE("design: a vehicle that no longer fits says why") {
 TEST_CASE("design: phases and modes may fill slots with other tables") {
     rigg::jsonc::Document doc(rocket().files.at("vehicle.jsonc"));
     doc.set("/setup/variables/cd_coast", json::parse(R"({ "table": "data/cd_coast.csv", "inputs": ["aero.mach"] })"));
-    doc.set("/profiles/nominal/phases/1/variables/cd", "cd_coast");
+    doc.set("/profiles/nominal/phases/1/variables/cd", "cd_coast");  // boost
     doc.set("/modes/parachute/variables/cmq", -10);
     doc.set("/profiles/ballistic/phases/1/variables/clp",
             json::parse(R"({ "table": { "axes": [[0, 2]], "values": [-5, -4] }, "inputs": ["aero.mach"] })"));
@@ -153,14 +166,14 @@ TEST_CASE("design: phases and modes may fill slots with other tables") {
         return std::find_if(fit.slots.begin(), fit.slots.end(),
                             [&](const rigg::SlotFill& s) { return s.slot == slot && s.context == context; });
     };
-    const auto coast = find("cd", "profile nominal, phase flight");
+    const auto coast = find("cd", "profile nominal, phase boost");
     REQUIRE(coast != fit.slots.end());
     CHECK(coast->kind == rigg::SlotFill::Kind::table);
     CHECK(coast->table == "cd_coast");
     REQUIRE(find("cmq", "mode parachute") != fit.slots.end());
     CHECK(find("cmq", "mode parachute")->kind == rigg::SlotFill::Kind::number);
-    REQUIRE(find("clp", "profile ballistic, phase flight") != fit.slots.end());
-    CHECK(find("clp", "profile ballistic, phase flight")->kind == rigg::SlotFill::Kind::inline_table);
+    REQUIRE(find("clp", "profile ballistic, phase boost") != fit.slots.end());
+    CHECK(find("clp", "profile ballistic, phase boost")->kind == rigg::SlotFill::Kind::inline_table);
     CHECK(find("cld", "")->kind == rigg::SlotFill::Kind::expression);
     REQUIRE(fit.notes.size() == 1);
     CHECK(fit.notes[0].message == "the slot cld is the expression \"2.5 * cld_example\"; Rigg does not check what it depends on");

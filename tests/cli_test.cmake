@@ -34,13 +34,28 @@ rigg_run(0 "cna +1/rad +over aero\\.mach +Normal force coefficient slope" templa
 rigg_run(1 "did you mean \"rocket.passive_axisymmetric\"" template rocket.passive)
 
 # A new design, and its check.
-rigg_run(0 "Wrote 13 files from the template rocket\\.passive_axisymmetric" new rocket --template rocket.passive_axisymmetric --name "My rocket")
+rigg_run(0 "Wrote 14 files from the template rocket\\.passive_axisymmetric" new rocket --template rocket.passive_axisymmetric --name "My rocket")
 rigg_run(1 "these files are there already" new rocket --template rocket.passive_axisymmetric)
 rigg_run(0 "rocket/vehicle.jsonc: a vehicle file\nFlukt: accepts it; the template's scenario launch sets it up\nTemplate: rocket.passive_axisymmetric, version 1 \\(Passive axisymmetric rocket\\)\nIt fits the template\\.\nSlots:\n  cna +table cna_example \\(data/cna.csv\\)"
          check rocket/vehicle.jsonc)
 rigg_run(0 "a scenario flying rocket/vehicle.jsonc\nFlukt: accepts it; it ran to [0-9.]+ s \\(stop condition"
          check rocket/scenarios/launch.jsonc --run)
 rigg_run(0 "\"fits\": true" check rocket/vehicle.jsonc --json --no-flukt)
+
+# Tables in other conventions, and slots filled in the setup and in phases.
+file(WRITE "${WORK_DIR}/tunnel.csv" "# CNa per degree, on a 200 cm^2 reference\nMach,CNa\n0,0.215\n0.4,0.218\n0.8,0.23\n")
+rigg_run(0 "Imported the table cna_tunnel for the slot cna: 3 points, aero\\.mach from 0 to 0\\.8, in the vehicle file\\.\n  converted: values from 1/deg to 1/rad\n  converted: reference area 0\\.02 m\\^2 to 0\\.0177 m\\^2\nFilled the slot cna with cna_tunnel at setup\\.variables\\.cna\\.\nChanged the envelope aero\\.mach: max 2 to 0\\.8, where the table cna_tunnel ends\\."
+         import rocket/vehicle.jsonc tunnel.csv --slot cna --unit 1/deg --reference-area "200 cm^2" --fill)
+rigg_run(0 "Filled the slot cd with cd_example at profiles\\.ballistic\\.phases\\[2\\]\\.variables\\.cd\\.\nFilled the slot cd with cd_example at profiles\\.nominal\\.phases\\[2\\]\\.variables\\.cd\\."
+         fill rocket/vehicle.jsonc cd cd_example --phase coast)
+rigg_run(0 "Removed the filling of the slot cd at profiles\\.nominal\\.phases\\[2\\]\\.variables\\.cd: the setup's holds there\\."
+         fill rocket/vehicle.jsonc cd --reset --phase coast --profile nominal)
+rigg_run(0 "Filled the slot cmq with -160" fill rocket/vehicle.jsonc cmq -160)
+rigg_run(2 "--phase, --profile and --mode say where --fill fills the slot" import rocket/vehicle.jsonc tunnel.csv --slot cna --phase coast)
+rigg_run(2 "rigg import needs --slot" import rocket/vehicle.jsonc tunnel.csv)
+rigg_run(1 "has no slot \"cnaa\"; did you mean \"cna\"" fill rocket/vehicle.jsonc cnaa 1)
+rigg_run(0 "It fits the template\\.\nSlots:\n  cna +table cna_tunnel\n  xcp +table xcp_example \\(data/xcp\\.csv\\)\n  cmq +a number\n  clp"
+         check rocket/vehicle.jsonc)
 
 # Hand edits: a comment survives Rigg's checks, and a broken layout is reported.
 file(READ "${WORK_DIR}/rocket/vehicle.jsonc" vehicle)

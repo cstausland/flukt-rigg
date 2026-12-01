@@ -7,7 +7,7 @@
 set(RIGG_FLUKT_REPOSITORY "https://github.com/cstausland/FRIBS2.git"
     CACHE STRING "Where Flukt is fetched from")
 # The commit Rigg is built and tested against. Change it in one place: here.
-set(RIGG_FLUKT_COMMIT "375aa4925b8d4e4acd1a4d7a744651e2d913c002"
+set(RIGG_FLUKT_COMMIT "3068fa3166ca9129bcb8fe74f80211a4c9223cd0"
     CACHE STRING "The Flukt commit Rigg is built against")
 
 # Only Flukt's library: no tests, programs, bindings or installation of its own.

@@ -18,6 +18,8 @@
 namespace rigg::jsonc {
 
 using json = flukt::json;
+/// A JSON value that keeps the order of its keys, for text Rigg writes.
+using ordered_json = nlohmann::ordered_json;
 
 namespace detail {
 
@@ -73,6 +75,15 @@ public:
     /// line endings, and fits on one line where it is short enough.
     void set(std::string_view pointer, const json& value);
 
+    /// The same, and a member it adds gets `comment` on the lines above it, as "// " lines
+    /// (one per line of the comment). A value that replaces another keeps the comments there
+    /// are; a member added to an object written on one line gets no comment.
+    void set(std::string_view pointer, const json& value, const std::string& comment);
+
+    /// The same with a value whose objects keep the order of their keys, so that new text
+    /// has them in that order rather than sorted.
+    void set_ordered(std::string_view pointer, const ordered_json& value, const std::string& comment = {});
+
     /// Inserts `value` into an array before the element `pointer` names, or at the end for
     /// "-". Comments on the lines just above that element stay with it.
     void insert(std::string_view pointer, const json& value);
@@ -85,7 +96,7 @@ private:
     struct Style {
         std::string newline = "\n";
         std::string indent = "  ";
-        std::size_t width = 100;
+        std::size_t width = 110;
     };
     struct Edit {
         std::size_t offset;
@@ -96,10 +107,11 @@ private:
     void parse();
     [[nodiscard]] std::optional<std::size_t> find(const std::vector<std::string>& tokens) const;
     void apply(std::vector<Edit> edits, const json& expected, std::string_view what);
-    void insert_child(std::size_t parent, std::size_t at, const std::string& key, const json& value,
-                      const json& expected);
+    void insert_child(std::size_t parent, std::size_t at, const std::string& key, const ordered_json& value,
+                      const json& expected, const std::string& comment = {});
+    [[nodiscard]] std::string comment_lines(const std::string& comment, const std::string& indent) const;
 
-    [[nodiscard]] std::string format(const json& value, const std::string& indent,
+    [[nodiscard]] std::string format(const ordered_json& value, const std::string& indent,
                                      std::size_t column) const;
     [[nodiscard]] std::size_t line_start(std::size_t pos) const;
     [[nodiscard]] std::string line_indent(std::size_t pos) const;

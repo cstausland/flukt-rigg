@@ -18,10 +18,12 @@
            "terrain": 10.0 },
 
   "setup": {
+    // The vehicle's reference point, the nose tip, with the rocket standing on its rail: about
+    // its length above the ground.
     "initial_state": {
       "position": { "geodetic": { "latitude": { "value": 61.3, "unit": "deg" },
                                   "longitude": { "value": 15.5, "unit": "deg" },
-                                  "altitude": 10.0 } },
+                                  "altitude": 12.0 } },
       "attitude": { "launch": { "azimuth": { "value": 57, "unit": "deg" },
                                 "elevation": { "value": 85, "unit": "deg" } } }
     },
@@ -41,7 +43,7 @@
       "trajectory": {
         "variables": ["time", "geo.altitude", "geo.speed", "aero.mach", "aero.alpha_total",
                       "body.pitch", "body.yaw", "vehicle.mass", "vehicle.center_of_mass.x",
-                      "motor.magnitude"],
+                      "motor.magnitude", "motor.mass_flow", "static_margin"],
         "every": 0.1,
         "file": "launch.csv"
       }
