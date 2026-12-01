@@ -1,0 +1,44 @@
+// Check case of the RocketPy design (tests/rocketpy/README.md): the flight RocketPy 1.13.0 made
+// of its 5-inch hobby rocket, from its rail to the apogee, in RocketPy's world: a flat Earth
+// with constant gravity, RocketPy's atmosphere, and a 6 m/s wind from the west. RocketPy gives
+// the centre of dry mass, which is also the centre of mass; the check records it.
+{
+  "format_version": 1,
+  "description": "Check case: RocketPy's flight of its 5-inch hobby rocket, to the apogee",
+  "include": ["rocketpy_atmosphere.jsonc"],
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "ballistic", "inputs": { "rail_length": 5.2 } },
+
+  "run": { "central_body": "flat_earth" },
+
+  "setup": {
+    "integrator": { "method": "dop853", "rtol": 1e-10, "atol": 1e-10, "max_step": 0.01 },
+
+    // The vehicle's reference point is the nose tip, 1.28 m ahead of the centre of dry mass,
+    // which starts at the origin, on the rail at 85 degrees towards north.
+    "initial_state": {
+      "position": { "local": { "north": "1.28 * cos(85 * pi / 180)", "east": 0, "altitude": "1.28 * sin(85 * pi / 180)" } },
+      "attitude": { "launch": { "azimuth": 0, "elevation": { "value": 85, "unit": "deg" } } }
+    },
+
+    // The centre of dry mass: xcg aft of the nose tip, along the rocket's axis (north, east, down).
+    "variables": {
+      "cdm.north": "geo.north - xcg * body.x_axis.x",
+      "cdm.east": "geo.east - xcg * body.x_axis.y",
+      "cdm.altitude": "geo.altitude + xcg * body.x_axis.z"
+    },
+
+    "models": {
+      "gravity": { "type": "constant" },
+      "atmosphere": { "type": "custom", "density": "rp.density", "pressure": "rp.pressure",
+                      "temperature": "rp.temperature", "gas_constant": "rp.gas_constant" },
+      "wind": { "type": "ned", "components": [0, 6.0, 0] }
+    },
+
+    "record": {
+      "check": { "variables": ["time", "cdm.north", "cdm.east", "cdm.altitude", "body.x_axis"], "every": 0.25 }
+    },
+
+    "stop": "geo.velocity_ned.z > 0 && geo.speed > 1"
+  }
+}

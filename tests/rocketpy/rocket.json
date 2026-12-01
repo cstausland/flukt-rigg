@@ -1,0 +1,11 @@
+{
+  "comment": "Made by make_check_case.py from RocketPy 1.13.0's numbers (Flukt's tests/data/rocketpy). Lengths in m, areas in m^2.",
+  "reference_area": 0.012667686977437444,
+  "reference_length": 0.127,
+  "nose_tip_ahead_of_centre_of_dry_mass": 1.28,
+  "nozzle_position": 2.48,
+  "rail_length": 5.2,
+  "wind_east": 6.0,
+  "elevation": 1.4835298641951802,
+  "azimuth": 0.0
+}

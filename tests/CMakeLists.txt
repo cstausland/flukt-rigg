@@ -5,7 +5,8 @@ target_link_libraries(rigg_tests PRIVATE rigg rigg_doctest)
 rigg_target_options(rigg_tests)
 target_compile_definitions(rigg_tests PRIVATE
     RIGG_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-    RIGG_FLUKT_SOURCE_DIR="${flukt_SOURCE_DIR}")
+    RIGG_FLUKT_SOURCE_DIR="${flukt_SOURCE_DIR}"
+    RIGG_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 
 add_test(NAME unit COMMAND rigg_tests)
 
