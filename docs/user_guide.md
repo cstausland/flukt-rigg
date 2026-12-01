@@ -14,22 +14,67 @@ rigg new my_rocket --template rocket.passive_axisymmetric --name "My rocket"
 
 `rigg templates` lists the templates, and `rigg template <name>` shows what one asks for: its slots, with their units and what their tables are over, and its starting scenarios. `rigg new` writes the template's starting files into a folder: a vehicle file, the scenarios that fly it and the tables it names. It will not replace files that are there already, unless you give `--overwrite`.
 
-The starting files work as they are, with made-up tables. Fill the slots with your own: add your tables to the vehicle file's `variables`, each under an ID, and point the slots at them:
-
-```jsonc
-"variables": {
-  "cna": "cna_tunnel",
-  "cna_tunnel": { "table": "data/cna_tunnel.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
-  ...
-}
-```
-
-A slot can also hold a number, or switch to another table in a phase (`docs/templates.md`, "Slots"). Then check the design and fly it with Flukt:
+The starting files work as they are, with made-up tables. Fill the slots with your own, then check the design and fly it with Flukt:
 
 ```
 rigg check my_rocket/vehicle.jsonc
 flukt run my_rocket/scenarios/launch.jsonc
 ```
+
+## Filling the slots
+
+Each slot is filled by a table, under an ID among the vehicle file's variables, or by a number:
+
+```jsonc
+"variables": {
+  "cna": "cna_tunnel",
+  // Imported by Rigg from ../tunnel.csv for the slot cna; converted: values from 1/deg to 1/rad.
+  "cna_tunnel": { "table": { "axes": [[0.0, 0.4, 0.8]], "values": [12.3, 12.5, 13.2] }, "inputs": ["aero.mach"], "out_of_range": "clamp" },
+  ...
+}
+```
+
+You can write this by hand, but two commands do it for you.
+
+**rigg import** reads a table from a CSV file (a header, comments after `#`, as Flukt reads tables), converts it from the convention it is given in to the template's, and adds it under its ID. `--fill` also fills the slot with it:
+
+```
+rigg import my_rocket/vehicle.jsonc tunnel.csv --slot cna --column CNa --unit 1/deg --reference-area "200 cm^2" --fill
+```
+
+```
+Imported the table cna_tunnel for the slot cna: 3 points, aero.mach from 0 to 0.8, in the vehicle file.
+  converted: values from 1/deg to 1/rad
+  converted: reference area 0.02 m^2 to 0.0177 m^2
+Filled the slot cna with cna_tunnel at setup.variables.cna.
+Changed the envelope aero.mach: max 2 to 0.8, where the table cna_tunnel ends.
+```
+
+| Option | Meaning |
+|---|---|
+| `--slot <slot>` | The slot the table is for (required) |
+| `--id <id>` | The table's ID; from the file's name if not given, such as `cna_tunnel` for `tunnel.csv` |
+| `--column <name>`, `--input-column <name>` | The columns to read: the values (the column named like the slot, or the second of two) and the input (the first) |
+| `--unit <unit>`, `--input-unit <unit>` | The values' unit and the input's, as Flukt writes units: `1/deg`, `mm`, `lbf`, `kg mm^2`, `ms` |
+| `--reference-area <area>`, `--reference-length <length>` | The reference the coefficients were given for, such as `"200 cm^2"` (m^2 and m if no unit is given) |
+| `--per L/V` | The damping is per omega L / V, not per omega L / (2 V) |
+| `--origin <length>`, `--forward` | Positions are measured from a point this far aft of the vehicle's reference point (in the values' unit if no unit is given), and forward from it |
+| `--out-of-range clamp\|linear\|error` | Flukt's setting for outside the table; `clamp` by default |
+| `--inline`, `--file` | Put the table in the vehicle file, or in `data/<id>.csv`; by default, tables of up to ten points go in the vehicle file |
+| `--overwrite` | Replace a table of the same ID, and its file |
+| `--fill` | Fill the slot with the table; with `--phase` (and `--profile`) or `--mode`, there only |
+
+`docs/templates.md`, "Importing tables", says which conventions each kind of slot converts. When a table fills a slot, Rigg narrows the vehicle's envelope to the table's range, so that Flukt warns when a flight leaves the tables.
+
+**rigg fill** fills a slot with a table already among the variables, or with a number, in the setup or in a phase or a mode:
+
+```
+rigg fill my_rocket/vehicle.jsonc reference_area 0.0127
+rigg fill my_rocket/vehicle.jsonc cd cd_power_off --phase coast
+rigg fill my_rocket/vehicle.jsonc cd --reset --phase coast
+```
+
+A phase is named by its name, in every profile that has one of that name, or with `--profile` in one. `--reset` removes a phase's or a mode's own filling, so that the setup's holds there again. Rigg refuses what does not suit, and says why: a table over other inputs than the slot's, a table for a slot that takes a single value, an ID that is not there (with the closest that is).
 
 ## Checking a file
 
@@ -101,10 +146,11 @@ The environment variable `RIGG_TEMPLATES` names such folders for every command, 
 
 Flukt's files are JSON with comments, and people edit them by hand. Rigg therefore never reads a file and writes it out again: it changes the text in place, only where it means to change something. Everything else stays as it was: comments, the order of the keys, the layout, the line endings (`\n` or `\r\n`) and a byte order mark. After each change Rigg parses the text again and checks that the value is the one it meant to write; if not, it changes nothing and reports an internal error.
 
-New text follows the file: its indentation, and one line for a short value. When Rigg removes a member, a comment after it on its last line goes with it, and comments on the lines above it stay. Rigg is strict where Flukt is: a comma after the last member is an error, as is a key given twice in one object, since an edit could not know which of the two is meant.
+New text follows the file: its indentation, and one line for a value that fits in 110 characters. A member Rigg adds may have a comment above it, such as where an imported table came from. When Rigg removes a member, a comment after it on its last line goes with it, and comments on the lines above it stay. Rigg is strict where Flukt is: a comma after the last member is an error, as is a key given twice in one object, since an edit could not know which of the two is meant.
 
-## Limits of part 1
+## Limits
 
+- `rigg import` reads tables of one input from CSV files. Tables over two inputs (Mach number and angle of attack), JSON tables and motor files (.eng) come with the templates and the methods that need them (`docs/design.md`, section 12).
 - Rigg checks the setup, modes and phases of a vehicle file. Changes a scenario makes to the vehicle's settings in its own setup or phases are left to Flukt.
 - The template's starting scenarios are set up from the vehicle file's folder when Rigg checks a vehicle file; a starting scenario that reads files of its own beside it would not find them there. The built-in ones read none.
 - Group files are not handled yet.

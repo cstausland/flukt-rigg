@@ -73,6 +73,7 @@ A slot is a quantity the user fills in, usually with a table they already have: 
 | `inputs` | The variables its table is over, in order: `["aero.mach"]`, `["time"]`. Without it, the slot takes a single value |
 | `at` | Where it is in the vehicle file, as a JSON pointer. The default is the variable of the slot's name, `/setup/variables/<name>` |
 | `required` | Whether the vehicle must fill it; `true` by default |
+| `kind` | What kind of quantity it is, which says how `rigg import` converts a table given in another convention (below): `quantity` (the default), `force_coefficient`, `moment_coefficient`, `damping_coefficient` or `position` |
 
 Most slots are variables. The template's layout reads the variable, and the variable names the table that fills it:
 
@@ -116,6 +117,22 @@ A message reads like this:
 setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * sin(aero.alpha_total)" here, not "cna * aero.alpha_total" (the normal force reads the slot cna)
 ```
 
+## Importing tables
+
+Users' tables come in many conventions: per degree, on another reference area, with the damping per omega L / V, with positions from the base. `rigg import` converts a table from the convention it was given in to the template's, by the slot's `kind`, and writes it into the vehicle file as an ordinary Flukt table (`docs/user_guide.md` has the command). Each option has the template's convention as its default, so a table already in it is not changed.
+
+| Kind | What converts | Options |
+|---|---|---|
+| every kind | The values' unit, to the slot's, by Flukt's units: `1/deg` to `1/rad`, `mm` to `m`, `lbf` to `N`, `kg mm^2` to `kg m^2`. The input's unit, to Flukt's SI unit: `ms` to `s` | `--unit`, `--input-unit` |
+| `force_coefficient` | The reference area: a coefficient C' on the area S' is C' S' / S on the vehicle's S | `--reference-area` |
+| `moment_coefficient` | The reference area and length: C' S' L' / (S L) | `--reference-area`, `--reference-length` |
+| `damping_coefficient` | The reference area and the square of the length, C' S' L'^2 / (S L^2), and the normalisation of the rate: a coefficient per omega L / V is twice as large per omega L / (2 V) | `--reference-area`, `--reference-length`, `--per L/V` |
+| `position` | The origin and the direction: a distance x from an origin o metres aft of the vehicle's reference point becomes o + x, or o - x if x counts forward | `--origin`, `--forward` |
+
+The vehicle's reference area and length are its own settings (`setup.vehicle.reference_area` and `reference_length`), which must be numbers when a coefficient converts: fill them first. A table of at most ten points goes into the vehicle file, a larger one into `data/<id>.csv` beside it, with a comment saying where it came from and what was converted. Converted values are written to twelve significant digits.
+
+**The envelope.** When a table fills a slot (`rigg import --fill`, or `rigg fill`), Rigg narrows the vehicle's `envelope` for the table's input to the table's range, where the envelope is wider, so that Flukt warns when a flight leaves the tables (Flukt's `docs/vehicles.md`). Tables of time are left out, since a motor's tables end at burnout on purpose. A missing lower limit is added only above zero, since Mach numbers start there. Rigg never widens the envelope: after replacing a table with a wider one, widen it by hand.
+
 ## The extension
 
 Rigg keeps one thing in the vehicle file: the template it was made from. It goes in Flukt's place for data of other tools, `"extensions"`, under the name `flukt.rigg`:
@@ -137,25 +154,27 @@ A scenario names no template: Rigg follows its `"vehicle"` to the vehicle file a
 
 ## rocket.passive_axisymmetric
 
-A fin-stabilised rocket without guidance, possibly spun by canted fins, with a solid motor and a parachute. Its aerodynamics are tables of Mach number, and its mass properties and thrust are tables of the time since ignition. This is a first draft: part 2 of the plan adds importing tables in other conventions, phases that switch tables, and a check case against RocketPy.
+A fin-stabilised rocket without guidance, possibly spun by canted fins, with a solid motor and a parachute. Its aerodynamics are tables of Mach number, with the drag switching to that of the burnt-out motor at burnout; its mass properties and thrust are tables of the time since ignition, and the propellant leaving through the nozzle damps pitch and yaw. `docs/validation.md` checks it against RocketPy.
 
 ### Slots
 
-| Slot | Unit | Over | Convention |
-|---|---|---|---|
-| `cna` | 1/rad | Mach number | Normal force coefficient slope of the whole rocket. The normal force coefficient is `cna sin(alpha_total)` |
-| `xcp` | m | Mach number | Centre of pressure, aft of the nose tip |
-| `cmq` | 1 | Mach number | Pitch and yaw damping moment coefficient per q L / (2 V), L the reference length, as a moment about the centre of mass |
-| `clp` | 1 | Mach number | Roll damping moment coefficient per p L / (2 V) |
-| `cld` | 1/rad | Mach number | Roll moment coefficient per radian of fin cant |
-| `cd` | 1 | Mach number | Drag coefficient at zero angle of attack |
-| `mass` | kg | time | Mass |
-| `xcg` | m | time | Centre of mass, aft of the nose tip |
-| `ixx` | kg m^2 | time | Moment of inertia about the rocket's axis |
-| `iyy` | kg m^2 | time | Moment of inertia about a transverse axis through the centre of mass |
-| `thrust` | N | time | Thrust, ending at zero |
-| `reference_area` | m^2 | | Reference area of the coefficients, usually the body's cross-section |
-| `reference_length` | m | | Reference length of the damping coefficients, usually the diameter |
+| Slot | Unit | Over | Kind | Convention |
+|---|---|---|---|---|
+| `cna` | 1/rad | Mach number | force coefficient | Normal force coefficient slope of the whole rocket. The normal force coefficient is `cna sin(alpha_total)` |
+| `xcp` | m | Mach number | position | Centre of pressure, aft of the nose tip |
+| `cmq` | 1 | Mach number | damping coefficient | Pitch and yaw damping moment coefficient per q L / (2 V), L the reference length, as a moment about the centre of mass |
+| `clp` | 1 | Mach number | damping coefficient | Roll damping moment coefficient per p L / (2 V) |
+| `cld` | 1/rad | Mach number | moment coefficient | Roll moment coefficient per radian of fin cant |
+| `cd` | 1 | Mach number | force coefficient | Drag coefficient at zero angle of attack, taken as the axial force coefficient. The coast phases fill it with the burnt-out motor's |
+| `mass` | kg | time | | Mass. Its rate of fall is the motor's mass flow |
+| `xcg` | m | time | position | Centre of mass, aft of the nose tip |
+| `ixx` | kg m^2 | time | | Moment of inertia about the rocket's axis |
+| `iyy` | kg m^2 | time | | Moment of inertia about a transverse axis through the centre of mass |
+| `thrust` | N | time | | Thrust as measured at sea level, ending at zero, which ends the boost |
+| `nozzle_position` | m | | position | The nozzle's exit, aft of the nose tip, for the jet damping |
+| `nozzle_exit_area` | m^2 | | | The nozzle's exit area, for the thrust's change with the ambient pressure; zero leaves the change out |
+| `reference_area` | m^2 | | | Reference area of the coefficients, usually the body's cross-section |
+| `reference_length` | m | | | Reference length of the moment and damping coefficients, usually the diameter |
 
 Time is Flukt's `time`, from the start of the flight, when the motor ignites.
 
@@ -166,10 +185,19 @@ The starting vehicle file reads the slots like this (the template's rules):
 ```jsonc
 "vehicle": {
   "reference_area": 0.0177, "reference_length": 0.15,
-  "mass": "mass", "center_of_mass": ["-xcg", 0, 0], "inertia": ["ixx", "iyy", "iyy"]
+  "parts": {
+    "rocket": { "mass": "mass", "center_of_mass": ["-xcg", 0, 0], "inertia": ["ixx", "iyy", "iyy"] }
+  }
 },
 "models": {
-  "motor": { "type": "thrust", "reference_force": "thrust_factor * thrust" },
+  "motor": {
+    "type": "thrust",
+    "reference_force": "thrust_factor * thrust",
+    "reference_pressure": 101325,
+    "exit_area": 0.0012,
+    "propellant_flow": "-vehicle.rocket.mass_rate",
+    "position": ["-nozzle_position", 0, 0]
+  },
   "aerodynamics": {
     "type": "axisymmetric",
     "ca": "ca_factor * cd",
@@ -180,8 +208,12 @@ The starting vehicle file reads the slots like this (the template's rules):
 }
 ```
 
-Flukt's body axes point forward from a reference point, here the nose tip, so the slots' distances aft of the tip are negated. The forces act at the centre of pressure, so there is no pitching moment coefficient about it. The parameters `cn_factor`, `ca_factor` and `thrust_factor` have uncertainties, so that a Monte Carlo study can vary the tables (`docs/design.md`, section 4); `fin_cant` is the fins' cant angle, zero by default.
+Flukt's body axes point forward from a reference point, here the nose tip, so the slots' distances aft of the tip are negated. The forces act at the centre of pressure, so there is no pitching moment coefficient about it.
 
-The vehicle has two profiles. `nominal` leaves the rail, flies with six degrees of freedom to the apogee and comes down under the parachute, `parachute_drag_area` its drag area; `ballistic` flies to the ground without it. The starting scenario `launch` flies `nominal` from a rail at a site, in wind, to the ground.
+**The changing mass.** The whole rocket is one Flukt part whose mass, centre of mass and inertia are the slots. Flukt finds their rates of change from the tables, and the motor's mass flow is the rate at which the mass falls: the propellant always leaves as fast as the mass table says, and Flukt adds the jet damping and the other terms of the changing mass (Flukt's `docs/user_guide.md`, "The changing mass"). The thrust is as measured at sea level (101325 Pa); with a nozzle exit area, it grows as the ambient pressure falls.
 
-The starting tables are made up, from Flukt's example rocket: 25 kg at lift-off, a motor of 6.9 kN s, 2.5 km to the apogee at Mach 0.73. Replace them with your own. `docs/simplifications.md` lists what the template leaves out.
+**Phases.** Both profiles leave the rail, burn in a boost phase until the thrust is zero (or, should the thrust table never reach zero, until the apogee), and coast with the drag of the burnt-out motor: the coast phase fills `cd` with another table, `"variables": {"cd": "cd_power_off_example"}`, which `rigg fill <vehicle> cd <table> --phase coast` changes. `nominal` comes down under the parachute from the apogee, `parachute_drag_area` its drag area; `ballistic` flies to the ground without it. The starting scenario `launch` flies `nominal` from a rail at a site, in wind, to the ground.
+
+**Parameters and outputs.** `cn_factor`, `ca_factor` and `thrust_factor` have uncertainties, so that a Monte Carlo study can vary the tables (`docs/design.md`, section 4); `fin_cant` is the fins' cant angle, zero by default. The variable `static_margin` is the centre of pressure's distance behind the centre of mass in reference lengths; the starting scenario records it.
+
+The starting tables are made up, from Flukt's example rocket: 25 kg at lift-off, a motor of 6.9 kN s, 2.5 km to the apogee at Mach 0.73, a static margin of 2.7 to 3.2 calibres. Replace them with your own. `docs/simplifications.md` lists what the template leaves out.

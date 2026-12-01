@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Part 1 of the plan (section 12) is built; section 13 records what was decided while building it.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 and 2 of the plan (section 12) are built; sections 13 and 14 record what was decided while building them.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -179,7 +179,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 1:** the core: template and extension formats, opening files and checking whether they fit, editing JSONC in place, the command-line program. *Done on 27 November 2026, with a first draft of the rocket template.*
 
-**Part 2:** the first template with tables given directly: importing tables with their conventions, phases that switch tables, the starting scenario and the RocketPy check case.
+**Part 2:** the first template with tables given directly: importing tables with their conventions, phases that switch tables, the starting scenario and the RocketPy check case. *Done on 1 December 2026, with jet damping.*
 
 **Part 3:** the Python and WebAssembly front ends.
 
@@ -200,3 +200,17 @@ Decided on 27 November 2026. The first three were questions to the user, answere
 - **Files written by hand can be adopted.** `rigg adopt` adds the extension to a vehicle file that fits a template, and changes nothing else.
 - **The JSONC editor is stricter than JSON readers in one way:** a key given twice in one object is an error, since an edit could not know which of the two is meant. Flukt's reader takes the last.
 - **Every operation goes through a set of files** (`rigg::Files`): the disk, or memory for the tests and for WebAssembly later.
+
+## 14. Decided while building part 2
+
+Decided on 1 December 2026. The first four were questions to the user, answered as recommended.
+
+- **Jet damping, with the mass flow from the mass table.** The rocket's mass properties are one Flukt part made of the slots `mass`, `xcg`, `ixx` and `iyy`, so that Flukt finds their rates of change from the tables; the motor's mass flow is the rate at which the mass falls, and its nozzle (a new slot, `nozzle_position`) gives the jet damping and Flukt's other terms of the changing mass. No slot for the mass flow, which could disagree with the mass table. The thrust is as measured at sea level, corrected for the ambient pressure through the nozzle's exit area (another new slot).
+- **The power-off drag by a phase.** The profiles have a boost phase, which ends when the thrust is zero, and a coast phase that fills the slot `cd` with another table: the general mechanism of phases that switch tables (section 2), set with `rigg fill ... --phase coast`, not a slot of its own.
+- **The conventions `rigg import` converts:** units of values and inputs by Flukt's units, the reference area and length of coefficients, damping per omega L / V or L / (2 V), and positions from any origin in either direction. Each slot has a `kind` that says which apply. CSV files only; motor files (.eng) stay with the motor method of part 4.
+- **The RocketPy check case uses the rocket of Flukt's comparison,** so that the difference can be traced: 5.3 m at a 1535 m apogee, of which 2.6 m are Flukt's terms for the changing mass and 3.0 m the template's layout (`docs/validation.md`).
+- **Tables Rigg imports** go into the vehicle file up to ten points and into `data/<id>.csv` beyond, with a comment saying where they came from and what was converted (section 4, question 4). Their IDs come from their files' names unless given.
+- **The envelope follows the tables:** filling a slot with a table narrows the vehicle's envelope for the table's input to the table's range, so that Flukt warns when a flight leaves the tables. Rigg never widens it.
+- **`rigg fill`** fills a slot with a table or a number in the setup, a phase (of every profile with one of that name, or of one) or a mode, and `--reset` removes a phase's or a mode's own filling.
+- **The template's version stays 1.** Part 2 changed the draft's layout before any release, so files made from part 1's draft no longer fit; there were none to update.
+- **The starting scenario starts the nose tip above the ground.** Standing exactly on it, rounding of the height (1e-9 m) could end the flight on the pad.

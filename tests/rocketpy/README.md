@@ -46,17 +46,17 @@ and so on for `ixx`, `iyy` and `thrust`. The single values come first, so that t
 
 ## The check
 
-RocketPy writes the centre of dry mass; the scenario records it from the nose tip and the rocket's axis. Flukt's recorders count their rows from the start of each phase, and the rail ends at a time of each program's own, but the boost ends exactly at the end of the thrust table, 3.3 s, in both. The check therefore compares the start, a time on the rail, and every 0.25 s from burnout to the apogee. The reference interpolates RocketPy's rows, 0.05 s apart, by their positions and velocities (Hermite) and their attitude quaternions; Flukt with RocketPy's own physics reproduces it to 1 mm and 0.005 degrees.
+RocketPy writes the centre of dry mass; the scenario records it from the nose tip and the rocket's axis. Flukt's recorders count their rows from the start of each phase, and the rail ends at a time of each program's own, but the boost ends exactly at the end of the thrust table, 3.3 s, in both. The check therefore compares the start, a time on the rail, and every 0.25 s from burnout to the apogee. The reference interpolates RocketPy's rows, 0.05 s apart, by their positions and velocities (Hermite) and their attitude quaternions; Flukt with RocketPy's own physics reproduces it to 0.2 mm and 0.005 degrees.
 
 ## Results
 
 The design flies to within 5.3 m of RocketPy's flight: 1.1 m north, 5.0 m east and 1.5 m in height at the apogee, 430 m from the rail, and the axis within 0.36 degrees. The check allows 1.5 m, 6 m and 2 m, and 0.006 in each component of the axis.
 
-The difference has two causes, found by flying each part of it in Flukt (with the version of Flukt that Rigg 0.1.0 is built with):
+The difference has two causes, found once by flying each part of it with Flukt's program, which gives the check's own numbers to the last digit (1.126 m, 4.968 m and 1.507 m), and comparing at the check's times:
 
 | Comparison | Largest difference of the centre of mass | Axis | Height at 18.3 s |
 |---|---|---|---|
-| Flukt with RocketPy's own physics (Flukt's hand-written configuration) | 0.00 m | 0.005 degrees | 0.00 m |
+| Flukt with RocketPy's own physics (Flukt's hand-written configuration) | 0.0002 m | 0.005 degrees | 0.00 m |
 | ... with Flukt's own terms for the changing mass | 2.60 m | 0.18 degrees | -0.04 m |
 | The Rigg design | 5.31 m | 0.36 degrees | +1.51 m |
 | The Rigg design without terms for the changing mass, against Flukt's configuration without them | 3.02 m | 0.20 degrees | +1.56 m |
