@@ -6,7 +6,12 @@ project(rigg
     LANGUAGES C CXX)
 
 option(RIGG_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
-option(RIGG_BUILD_CLI "Build the command-line program" ${PROJECT_IS_TOP_LEVEL})
+if(EMSCRIPTEN)
+    set(RIGG_CLI_DEFAULT OFF)
+else()
+    set(RIGG_CLI_DEFAULT ${PROJECT_IS_TOP_LEVEL})
+endif()
+option(RIGG_BUILD_CLI "Build the command-line program" ${RIGG_CLI_DEFAULT})
 option(RIGG_BUILD_PYTHON "Build the Python package flukt_rigg (needs pybind11, or downloads it)" OFF)
 option(RIGG_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(RIGG_INSTALL "Install the command-line program" ${PROJECT_IS_TOP_LEVEL})
@@ -20,6 +25,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# Options that must apply to every target, Flukt's and its third-party code's included.
+if(EMSCRIPTEN)
+    # Errors are C++ exceptions; WebAssembly exceptions cost nothing when none is thrown.
+    add_compile_options(-fwasm-exceptions)
+    add_link_options(-fwasm-exceptions)
 endif()
 
 include(cmake/RiggOptions.cmake)
@@ -66,6 +78,9 @@ if(RIGG_BUILD_CLI)
 endif()
 if(RIGG_BUILD_PYTHON)
     add_subdirectory(bindings/python)
+endif()
+if(EMSCRIPTEN)
+    add_subdirectory(bindings/wasm)
 endif()
 if(RIGG_BUILD_TESTS)
     add_subdirectory(tests)

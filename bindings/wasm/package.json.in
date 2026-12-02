@@ -1,0 +1,19 @@
+{
+  "name": "flukt-rigg",
+  "version": "@PROJECT_VERSION@",
+  "description": "Sets up Flukt simulations from templates: ordinary Flukt files, from the tables you already have",
+  "type": "module",
+  "main": "./rigg.js",
+  "types": "./rigg.d.ts",
+  "exports": {
+    ".": { "types": "./rigg.d.ts", "default": "./rigg.js" },
+    "./single": "./rigg-single.js"
+  },
+  "files": ["rigg.js", "rigg.wasm", "rigg.d.ts", "rigg-single.js", "README.md", "LICENSE", "licenses/"],
+  "keywords": ["flight simulation", "rocket", "6dof", "trajectory", "flukt", "webassembly"],
+  "license": "MIT",
+  "author": "cstausland",
+  "homepage": "https://github.com/cstausland/flukt-rigg",
+  "repository": { "type": "git", "url": "git+https://github.com/cstausland/flukt-rigg.git" },
+  "bugs": "https://github.com/cstausland/flukt-rigg/issues"
+}

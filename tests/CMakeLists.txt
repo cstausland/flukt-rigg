@@ -1,3 +1,8 @@
+# In WebAssembly, the tests are those of the JavaScript interface (bindings/wasm).
+if(EMSCRIPTEN)
+    return()
+endif()
+
 file(GLOB RIGG_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/unit/*.cpp")
 
 add_executable(rigg_tests ${RIGG_TEST_SOURCES})

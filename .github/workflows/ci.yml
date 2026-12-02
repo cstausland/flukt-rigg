@@ -1,10 +1,10 @@
 name: CI
 
-# The repository is private, so build minutes are limited (Windows counts twice). Pushes and
+# While the repository is private, build minutes are limited (Windows counts twice). Pushes and
 # pull requests therefore run one job, Linux GCC with the Python package, with compiled objects
 # cached between runs.
-# Windows, and a build against Flukt's main branch instead of its release, run when started by
-# hand.
+# Windows, WebAssembly, and a build against Flukt's main branch instead of its release, run when
+# started by hand.
 #
 # Flukt is fetched from its public repository, at the release cmake/Flukt.cmake names. Until
 # that release is on GitHub, each job says so and stops at once.
@@ -21,7 +21,7 @@ on:
         description: "Run every job, or only one"
         type: choice
         default: all
-        options: [all, linux, windows, flukt-main]
+        options: [all, linux, windows, webassembly, flukt-main]
 
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.only || 'push' }}
@@ -122,3 +122,31 @@ jobs:
       - name: Test
         if: steps.flukt.outputs.ok == 'true'
         run: ctest --preset msvc
+
+  webassembly:
+    name: WebAssembly
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'webassembly') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Flukt
+        id: flukt
+        run: |
+          ref=$(sed -n 's/^set(RIGG_FLUKT_VERSION "\([^"]*\)".*/\1/p' cmake/Flukt.cmake)
+          if git ls-remote --exit-code "$FLUKT_REPOSITORY" "$ref" > /dev/null 2>&1; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Flukt's $ref is not on GitHub yet, so there is nothing to build against (docs/building.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: mymindstorm/setup-emsdk@v14
+        if: steps.flukt.outputs.ok == 'true'
+        with:
+          version: 4.0.10
+      - name: Build and test
+        if: steps.flukt.outputs.ok == 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          cmake --preset emscripten -DRIGG_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset emscripten
+          ctest --preset emscripten

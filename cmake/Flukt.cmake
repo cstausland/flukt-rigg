@@ -21,11 +21,18 @@ set(FLUKT_BUILD_C_API OFF CACHE BOOL "" FORCE)
 set(FLUKT_INSTALL OFF CACHE BOOL "" FORCE)
 
 include(FetchContent)
+# Only what Rigg uses of Flukt is built: not its JavaScript module and demonstration, which it
+# adds in WebAssembly builds. CMake 3.28 and newer can leave them out.
+set(RIGG_FLUKT_EXCLUDE)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+    set(RIGG_FLUKT_EXCLUDE EXCLUDE_FROM_ALL)
+endif()
 FetchContent_Declare(flukt
     GIT_REPOSITORY "${RIGG_FLUKT_REPOSITORY}"
     GIT_TAG "${RIGG_FLUKT_VERSION}"
     GIT_SHALLOW FALSE
-    SYSTEM)
+    SYSTEM
+    ${RIGG_FLUKT_EXCLUDE})
 FetchContent_MakeAvailable(flukt)
 
 if(NOT TARGET flukt::flukt)

@@ -1,0 +1,138 @@
+// Tests of the JavaScript interface (docs/javascript.md), run by Node.js:
+//   node tests/wasm/test_rigg.mjs <the folder with rigg.js>
+
+import assert from "node:assert/strict";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const web = process.argv[2];
+const { default: createRigg } = await import(pathToFileURL(path.join(web, "rigg.js")).href);
+const rigg = await createRigg();
+const ROCKET = "rocket.passive_axisymmetric";
+let failures = 0;
+
+function test(name, body) {
+    try {
+        body();
+        console.log(`ok: ${name}`);
+    } catch (e) {
+        failures += 1;
+        console.log(`FAILED: ${name}\n${e.stack}`);
+    }
+}
+
+function design() {
+    const files = {};
+    rigg.create(ROCKET, "rocket", files, { name: "Test rocket" });
+    return files;
+}
+
+test("versions", () => {
+    assert.match(rigg.version, /^\d+\.\d+\.\d+$/);
+    assert.match(rigg.fluktVersion, /^\d+\.\d+\.\d+$/);
+});
+
+test("templates", () => {
+    assert.ok(rigg.templates().some((t) => t.name === ROCKET));
+    const t = rigg.template(ROCKET);
+    const cna = t.slots.find((s) => s.name === "cna");
+    assert.deepEqual(cna.inputs, ["aero.mach"]);
+    assert.equal(cna.kind, "force_coefficient");
+    assert.throws(() => rigg.template("rocket.passive"), /there is no template "rocket.passive"; did you mean/);
+});
+
+test("a new design, checked and flown", () => {
+    const files = {};
+    const written = rigg.create(ROCKET, "rocket", files);
+    assert.ok(written.includes("rocket/vehicle.jsonc"));
+    assert.equal(Object.keys(files).length, written.length);
+    const report = rigg.check("rocket/vehicle.jsonc", files);
+    assert.equal(report.passed, true);
+    assert.equal(report.fits, true);
+    assert.equal(report.slots[0].table, "cna_example");
+    const flight = rigg.check("rocket/scenarios/launch.jsonc", files, { run: true });
+    assert.equal(flight.flukt.ran, true);
+    assert.ok(flight.flukt.end_time > 100);
+    assert.throws(() => rigg.create(ROCKET, "rocket", files), /these files are there already/);
+});
+
+test("importing a table and filling slots", () => {
+    const files = design();
+    files["tunnel.csv"] = "Mach,CNa\n0,0.2\n0.5,0.21\n1.0,0.25\n";
+    const r = rigg.importTable("rocket/vehicle.jsonc", "tunnel.csv", files,
+        { slot: "cna", unit: "1/deg", reference_area: "200 cm^2", fill: true });
+    assert.equal(r.id, "cna_tunnel");
+    assert.deepEqual(r.conversions, ["values from 1/deg to 1/rad", "reference area 0.02 m^2 to 0.0177 m^2"]);
+    assert.deepEqual(r.filled.places, ["/setup/variables/cna"]);
+    const doc = new rigg.Document(files["rocket/vehicle.jsonc"], "rocket/vehicle.jsonc");
+    const values = doc.get("/setup/variables/cna_tunnel/table/values");
+    assert.ok(Math.abs(values[0] - 0.2 * 180 / Math.PI * 0.02 / 0.0177) < 1e-9);
+    assert.equal(doc.get("/setup/variables/cna"), "cna_tunnel");
+    doc.delete();
+
+    const filled = rigg.fill("rocket/vehicle.jsonc", "cmq", -160, files, { phase: "coast", profile: "nominal" });
+    assert.deepEqual(filled.places, ["/profiles/nominal/phases/2/variables/cmq"]);
+    rigg.unfill("rocket/vehicle.jsonc", "cmq", files, { phase: "coast" });
+    rigg.fill("rocket/vehicle.jsonc", "reference_area", { value: 177, unit: "cm^2" }, files);
+    assert.equal(rigg.check("rocket/vehicle.jsonc", files).passed, true);
+    assert.throws(() => rigg.fill("rocket/vehicle.jsonc", "cd", "thrust_example", files),
+        /the table thrust_example is over time, but the slot cd is over aero.mach/);
+    assert.throws(() => rigg.importTable("rocket/vehicle.jsonc", "tunnel.csv", files, { slot: "cna", colour: "red" }),
+        /unknown option "colour"/);
+});
+
+test("tables in files of their own, and bytes", () => {
+    const files = design();
+    let csv = "t,F\n";
+    for (let i = 0; i <= 11; i++) csv += `${i * 100},${i < 11 ? 1000 : 0}\n`;
+    files["motor.csv"] = new TextEncoder().encode(csv);   // a file given as bytes
+    const r = rigg.importTable("rocket/vehicle.jsonc", "motor.csv", files, { slot: "thrust", input_unit: "ms" });
+    assert.equal(r.file, "data/thrust_motor.csv");
+    assert.match(files["rocket/data/thrust_motor.csv"], /^# Imported by Rigg from \.\.\/motor\.csv/);
+    assert.ok(files["motor.csv"] instanceof Uint8Array);   // unchanged files stay as they were given
+});
+
+test("adopting a file written by hand", () => {
+    const files = design();
+    const doc = new rigg.Document(files["rocket/vehicle.jsonc"]);
+    doc.remove("/extensions");
+    files["rocket/vehicle.jsonc"] = doc.text;
+    doc.delete();
+    const report = rigg.check("rocket/vehicle.jsonc", files);
+    assert.equal(report.template, null);
+    assert.deepEqual(report.fitting_templates, [ROCKET]);
+    rigg.adopt("rocket/vehicle.jsonc", ROCKET, files);
+    assert.equal(rigg.check("rocket/vehicle.jsonc", files).fits, true);
+});
+
+test("the JSONC editor", () => {
+    const doc = new rigg.Document('{\n  // The mass.\n  "mass": 25.0\n}\n', "rocket.jsonc");
+    assert.deepEqual(doc.value, { mass: 25 });
+    assert.equal(doc.contains("/name"), false);
+    assert.equal(doc.get("/name"), undefined);
+    doc.set("/mass", 30);
+    doc.set("/motor", { type: "thrust", reference_force: 2000 }, "The motor.");
+    assert.equal(doc.text, '{\n  // The mass.\n  "mass": 30,\n  // The motor.\n'
+        + '  "motor": { "type": "thrust", "reference_force": 2000 }\n}\n');
+    assert.deepEqual(doc.keys(""), ["mass", "motor"]);
+    assert.deepEqual(doc.position("/motor"), { line: 5, column: 12 });
+    doc.delete();
+    assert.throws(() => new rigg.Document("{ x }", "rocket.jsonc"), /rocket.jsonc:1:3: expected a key/);
+});
+
+test("templates of one's own, among the files", () => {
+    const files = design();
+    files["mine/rocket.copy/vehicle.jsonc"] = files["rocket/vehicle.jsonc"];
+    files["mine/rocket.copy/template.jsonc"] = JSON.stringify({
+        format_version: 1, kind: "rigg.template", name: "rocket.copy", version: 1, title: "A copy",
+        vehicle: "vehicle.jsonc", slots: { cna: { title: "CNA", inputs: ["aero.mach"] } },
+    });
+    const names = rigg.templates({ files, templates: ["mine"] }).map((t) => t.name);
+    assert.ok(names.includes("rocket.copy") && names.includes(ROCKET));
+});
+
+if (failures > 0) {
+    console.log(`${failures} failed`);
+    process.exit(1);
+}
+console.log("all passed");

@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 and 2 of the plan (section 12) are built; sections 13 and 14 record what was decided while building them.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 3 of the plan (section 12) are built; sections 13 to 15 record what was decided while building them.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -181,7 +181,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 2:** the first template with tables given directly: importing tables with their conventions, phases that switch tables, the starting scenario and the RocketPy check case. *Done on 1 December 2026, with jet damping.*
 
-**Part 3:** the Python and WebAssembly front ends.
+**Part 3:** the Python and WebAssembly front ends. *Done on 2 December 2026, with everything ready for a first public release.*
 
 **Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated.
 
@@ -214,3 +214,14 @@ Decided on 1 December 2026. The first four were questions to the user, answered 
 - **`rigg fill`** fills a slot with a table or a number in the setup, a phase (of every profile with one of that name, or of one) or a mode, and `--reset` removes a phase's or a mode's own filling.
 - **The template's version stays 1.** Part 2 changed the draft's layout before any release, so files made from part 1's draft no longer fit; there were none to update.
 - **The starting scenario starts the nose tip above the ground.** Standing exactly on it, rounding of the height (1e-9 m) could end the flight on the pad.
+
+## 15. Decided while building part 3
+
+Decided on 2 December 2026. The first four were questions to the user, answered as recommended but for the import name, which the user chose, and the last, which the user widened to making everything ready to go public.
+
+- **The Python package has its own copy of Flukt.** Its module links Rigg and Flukt's library, as the program does, so it needs nothing else; a script that also uses Flukt's own Python package to fly the designs has two copies of the library in it, which only exchange files.
+- **Python imports `flukt_rigg`**, as the package `flukt-rigg` is named on PyPI (where `rigg` is another project's), so that it never clashes.
+- **The JavaScript module is Rigg's own** (`createRigg`, the npm package `flukt-rigg`), beside Flukt's; a page that flies designs loads both. A page has no disk, so the functions take the files as a plain object of contents by path, and write what they change back into it.
+- **Ready to go public, on the owner's command.** The repository has what a public project needs (`CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`), and a release workflow that builds and tests the wheels, the source distribution and the npm package, and publishes them through PyPI's and npm's trusted publishing; it runs only for a version tag that is pushed, or when started by hand. `docs/releasing.md` lists the owner's steps. Nothing is published yet.
+- **The front ends are thin.** They call the same library and pass its JSON through: the core takes the options of `import` and `fill` as JSON (`ImportOptions::from_json`, `FillPlace::from_json`), loads the catalogue with the folders and `RIGG_TEMPLATES` (`Catalogue::load`), and reads quantities with units (`parse_quantity`), for the program and both front ends alike. Both also offer Rigg's JSONC editor, for editing Flukt's files from scripts and pages.
+- **The C API of section 7 is not built:** both front ends use C++ directly, and no one needs it yet.

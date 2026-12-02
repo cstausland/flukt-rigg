@@ -1,0 +1,166 @@
+name: Release
+
+# Builds and tests the Python wheels (Linux x86-64 and ARM, Windows, macOS on Apple silicon; every
+# supported Python version), the source distribution and the npm package (WebAssembly), and
+# publishes them on the Python Package Index and on npm through their trusted publishing: no
+# password or token is stored here.
+#
+# - A tag such as v0.1.0 publishes on PyPI and npm. The tag must match the version in
+#   CMakeLists.txt.
+# - Started by hand, it builds and tests everything, and publishes nowhere (the default), on
+#   TestPyPI (to try a release first), or on PyPI and npm, as chosen.
+#
+# Before the first release (docs/releasing.md): PyPI and TestPyPI must each list this
+# repository, this workflow (release.yml) and its environment ("pypi" or "testpypi") as a
+# trusted publisher of the project "flukt-rigg"; npm must list this repository and workflow as
+# the trusted publisher of the package "flukt-rigg"; and the repository should have the
+# environments "pypi", "testpypi" and "npm".
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Where to publish"
+        type: choice
+        default: nowhere
+        options: [nowhere, testpypi, pypi-and-npm]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: The tag matches the version
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          version=$(sed -n 's/.*VERSION \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' CMakeLists.txt | head -1)
+          if [ "v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "The tag ${GITHUB_REF_NAME} does not match the version $version in CMakeLists.txt"
+            exit 1
+          fi
+
+  wheels:
+    name: Wheels (${{ matrix.os }})
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Build and test the wheels
+        env:
+          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-*"
+        run: |
+          python -m pip install "cibuildwheel>=3,<4"
+          python -m cibuildwheel --output-dir wheelhouse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    name: Source distribution
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install build
+          python -m build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-sdist
+          path: dist/*.tar.gz
+
+  javascript:
+    name: npm package
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.10
+      - name: Build and test
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          cmake --preset emscripten -DRIGG_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset emscripten
+          ctest --preset emscripten
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm
+          path: build/emscripten/web
+
+  testpypi:
+    name: Publish on TestPyPI
+    needs: [wheels, sdist, javascript]
+    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi' }}
+    runs-on: ubuntu-24.04
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "python-*"
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    name: Publish on PyPI
+    needs: [wheels, sdist, javascript]
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.target == 'pypi-and-npm') }}
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "python-*"
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  npm:
+    name: Publish on npm
+    needs: [pypi]
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.target == 'pypi-and-npm') }}
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm
+          path: package
+      # Trusted publishing (npm 11.5 or newer) needs no token; --provenance links the package to
+      # this workflow.
+      - run: |
+          npm install -g "npm@>=11.5.1"
+          npm publish ./package --access public --provenance

@@ -2,7 +2,7 @@
 
 Rigg sets up Flukt simulations from templates. You pick a template, Rigg writes its starting files, and you fill in what the template asks for, usually with tables you already have. The result is ordinary Flukt files, which Flukt runs without Rigg. Rigg can open them again later and say whether they still fit their template, even after you have edited them by hand.
 
-`docs/templates.md` describes the templates, `docs/building.md` how to build Rigg, and `docs/design.md` why it is made this way.
+`docs/templates.md` describes the templates, `docs/python.md` and `docs/javascript.md` Rigg from Python and JavaScript, `docs/building.md` how to build Rigg, and `docs/design.md` why it is made this way.
 
 ## A new design
 

@@ -1,26 +1,43 @@
 # Rigg
 
-Rigg sets up [Flukt](https://github.com/cstausland/flukt) simulations from templates, one kind of vehicle at a time: a fin-stabilised rocket, a propeller aircraft, a balloon, a satellite. You fill in what the template asks for, usually the tables you already have, and Rigg writes ordinary Flukt files: a vehicle file and one or more scenarios. Flukt runs them without Rigg, and Rigg can open them again, even after they have been edited by hand.
-
-Rigg is a working name, from the Norwegian *rigge*, to rig or set up.
+Rigg sets up [Flukt](https://github.com/cstausland/flukt) simulations from templates, one kind of vehicle at a time: a fin-stabilised rocket now; propeller aircraft, balloons and satellites later. You fill in what the template asks for, usually the tables you already have, in the conventions they come in, and Rigg writes ordinary Flukt files: a vehicle file and the scenarios that fly it. Flukt runs them without Rigg, and Rigg can open them again, even after they have been edited by hand.
 
 ```
-rigg templates
 rigg new my_rocket --template rocket.passive_axisymmetric --name "My rocket"
-rigg import my_rocket/vehicle.jsonc tunnel.csv --slot cna --unit 1/deg --fill
+rigg import my_rocket/vehicle.jsonc tunnel.csv --slot cna --unit 1/deg --reference-area "200 cm^2" --fill
 rigg check my_rocket/vehicle.jsonc
 flukt run my_rocket/scenarios/launch.jsonc
 ```
 
-**Status:** parts 1 and 2 of the plan are done: the core library, editing JSONC in place, the command-line program, and the template `rocket.passive_axisymmetric` with tables given directly, converted from their conventions by `rigg import`, jet damping, and a check case against RocketPy. Next is part 3: the Python and WebAssembly front ends ([docs/design.md](docs/design.md), section 12).
+- **Templates** say what a kind of vehicle needs: the slots you fill (for the rocket: its normal force slope, centre of pressure, damping and drag over Mach number; its mass, centre of mass, inertia and thrust over time), and how Flukt's models read them. Templates are data, and you can write your own.
+- **Your tables, as they come**: per degree or per radian, on another reference area, with the damping per omega L / V, with positions from the base or from the centre of mass. Rigg converts them and says what it converted.
+- **Checks**: whether Flukt accepts the files, whether they still fit their template after hand edits and why not, and how each slot is filled, in each phase.
+- **Ordinary files**: nothing of Rigg's is needed to run them, and Rigg edits them without losing your comments.
 
-**Documentation:**
+The rocket template is checked against RocketPy: filled with RocketPy's numbers, it flies RocketPy's rocket to within 5.3 m at a 1535 m apogee, and every part of that difference is explained ([docs/validation.md](docs/validation.md)).
 
-- [docs/user_guide.md](docs/user_guide.md): using Rigg, filling slots and importing tables, checking files, templates of your own, how Rigg edits files
+## Installing
+
+```
+pip install flukt-rigg          # the program rigg, and the Python package flukt_rigg
+npm install flukt-rigg          # the JavaScript module, in WebAssembly
+```
+
+Or build it from the source with CMake and a C++20 compiler ([docs/building.md](docs/building.md)).
+
+## Documentation
+
+- [docs/user_guide.md](docs/user_guide.md): using Rigg: new designs, filling slots and importing tables, checking files, templates of your own, how Rigg edits files
 - [docs/templates.md](docs/templates.md): the template format, importing tables in other conventions, the extension `flukt.rigg`, and the rocket template
-- [docs/building.md](docs/building.md): building Rigg, and how it gets Flukt
-- [docs/simplifications.md](docs/simplifications.md): what the templates leave out
+- [docs/python.md](docs/python.md) and [docs/javascript.md](docs/javascript.md): Rigg from Python and from JavaScript
+- [docs/simplifications.md](docs/simplifications.md): what the templates leave out, and how much it matters
 - [docs/validation.md](docs/validation.md): the templates checked against other tools
-- [docs/design.md](docs/design.md): the design
+- [docs/building.md](docs/building.md): building Rigg, and how it gets Flukt
+- [docs/design.md](docs/design.md): the design, and what comes next
+- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)
 
-**Licence:** MIT ([LICENSE](LICENSE)). The third-party code is listed in [third_party/README.md](third_party/README.md).
+**Status:** version 0.1.0, the first release, with the template `rocket.passive_axisymmetric`. Next: methods that compute a rocket's tables from its shape (Barrowman's method, a drag build-up), more templates, and a graphical interface ([docs/design.md](docs/design.md), section 12).
+
+Rigg is a working name, from the Norwegian *rigge*, to rig or set up.
+
+**Licence:** MIT ([LICENSE](LICENSE)). The program and the packages contain Flukt and its third-party code, under their own licences (MIT, and ERFA's BSD licence); the third-party code in this repository is listed in [third_party/README.md](third_party/README.md).

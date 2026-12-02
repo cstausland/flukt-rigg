@@ -44,13 +44,23 @@
       "displayName": "Clang, Ninja, Debug",
       "inherits": "clang",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "emscripten",
+      "displayName": "Emscripten (WebAssembly), Release",
+      "description": "Needs the Emscripten SDK, with the EMSDK environment variable set.",
+      "inherits": "base",
+      "generator": "Ninja",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
   "buildPresets": [
     { "name": "msvc", "configurePreset": "msvc", "configuration": "Release" },
     { "name": "clang", "configurePreset": "clang" },
     { "name": "gcc", "configurePreset": "gcc" },
-    { "name": "clang-debug", "configurePreset": "clang-debug" }
+    { "name": "clang-debug", "configurePreset": "clang-debug" },
+    { "name": "emscripten", "configurePreset": "emscripten" }
   ],
   "testPresets": [
     {
@@ -61,6 +71,7 @@
     { "name": "msvc", "inherits": "base", "configurePreset": "msvc", "configuration": "Release" },
     { "name": "clang", "inherits": "base", "configurePreset": "clang" },
     { "name": "gcc", "inherits": "base", "configurePreset": "gcc" },
-    { "name": "clang-debug", "inherits": "base", "configurePreset": "clang-debug" }
+    { "name": "clang-debug", "inherits": "base", "configurePreset": "clang-debug" },
+    { "name": "emscripten", "inherits": "base", "configurePreset": "emscripten" }
   ]
 }
