@@ -1,10 +1,8 @@
 name: CI
 
-# While the repository is private, build minutes are limited (Windows counts twice). Pushes and
-# pull requests therefore run one job, Linux GCC with the Python package, with compiled objects
-# cached between runs.
-# Windows, WebAssembly, and a build against Flukt's main branch instead of its release, run when
-# started by hand.
+# To keep pushes quick, pushes and pull requests run one job: Linux GCC with the Python package,
+# with compiled objects cached between runs. Windows, WebAssembly, and a build against Flukt's
+# main branch instead of its release, run when started by hand.
 #
 # Flukt is fetched from its public repository, at the release cmake/Flukt.cmake names. Until
 # that release is on GitHub, each job says so and stops at once.

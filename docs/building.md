@@ -40,7 +40,7 @@ cmake --preset clang -DFETCHCONTENT_SOURCE_DIR_FLUKT=<Flukt's folder>
 
 ## Automated builds
 
-`.github/workflows/ci.yml` builds and tests Rigg on GitHub. While the repository is private, build minutes are limited, so a push runs one job: Linux with GCC and warnings as errors, with the Python package. Pushes that change only documentation run nothing. Windows, WebAssembly, and a build against Flukt's main branch instead of its release, run when started by hand (Actions, CI, "Run workflow").
+`.github/workflows/ci.yml` builds and tests Rigg on GitHub. To keep pushes quick, a push runs one job: Linux with GCC and warnings as errors, with the Python package. Pushes that change only documentation run nothing. Windows, WebAssembly, and a build against Flukt's main branch instead of its release, run when started by hand (Actions, CI, "Run workflow").
 
 `.github/workflows/release.yml` builds, tests and publishes a release: `docs/releasing.md`.
 

@@ -14,6 +14,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <locale>
+#include <sstream>
 
 namespace rigg {
 
@@ -39,8 +41,17 @@ bool parse_number(std::string_view text, double& out) {
     if (s.empty()) {
         return false;
     }
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
     const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), out);
     return ec == std::errc() && end == s.data() + s.size() && std::isfinite(out);
+#else
+    // Libraries without std::from_chars for floating point (Apple's, before LLVM 20): a stream
+    // in the classic locale, so that the decimal point is always '.'.
+    std::istringstream in(s);
+    in.imbue(std::locale::classic());
+    in >> out;
+    return !in.fail() && in.peek() == std::char_traits<char>::eof() && std::isfinite(out);
+#endif
 }
 
 std::string lower(std::string s) {
