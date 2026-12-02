@@ -2,7 +2,7 @@
 
 Every change that a user of Rigg may notice: in the templates, the files Rigg writes, the command-line program, and the C++, Python and JavaScript interfaces. Versions before 1.0 may change them; each such change is listed here, with what to do about it.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2 December 2026)
 
 The first public release, built on Flukt 0.2.0.
 
