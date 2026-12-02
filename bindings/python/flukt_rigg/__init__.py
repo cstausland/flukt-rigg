@@ -1,0 +1,126 @@
+"""Rigg: sets up Flukt simulations from templates.
+
+Rigg writes ordinary Flukt files from a template, converts the user's tables into them, and
+says whether a file still fits its template. Flukt runs the files without Rigg.
+
+Quick start::
+
+    import flukt_rigg as rigg
+
+    rigg.new("my_rocket", template="rocket.passive_axisymmetric", name="My rocket")
+    rigg.import_table("my_rocket/vehicle.jsonc", "tunnel.csv", slot="cna",
+                      unit="1/deg", reference_area="200 cm^2", fill=True)
+    report = rigg.check("my_rocket/vehicle.jsonc", run=True)
+    print(report["passed"], report["slots"])
+
+The same as the command-line program ``rigg``, which comes with the package; docs/python.md
+describes every function. Each function that takes ``templates`` adds the templates in those
+folders to the built-in ones, as do the folders the environment variable RIGG_TEMPLATES names.
+Problems raise :class:`Error`, with a message saying what and where.
+
+To fly a design from Python, use Flukt's own package (``pip install "flukt-rigg[flukt]"``)::
+
+    import flukt
+    sim = flukt.Simulation.from_file("my_rocket/scenarios/launch.jsonc")
+    sim.run()
+"""
+
+import os as _os
+
+from ._flukt_rigg import Document, Error, __version__, flukt_version  # noqa: F401
+from . import _flukt_rigg as _core
+
+__all__ = ["Document", "Error", "__version__", "flukt_version", "templates", "template", "new", "check",
+           "adopt", "import_table", "fill", "unfill"]
+
+
+def _folders(templates):
+    if templates is None:
+        return []
+    if isinstance(templates, (str, _os.PathLike)):
+        templates = [templates]
+    return [_os.fspath(t) for t in templates]
+
+
+def templates(templates=None):
+    """The templates: a list of {"name", "version", "title", "origin"}."""
+    return _core.templates(_folders(templates))
+
+
+def template(name, templates=None):
+    """What a template asks for: its name, version, title, description, starting scenarios,
+    slots (each with its title, description, unit, inputs, place in the vehicle file, kind and
+    whether it is required) and rules."""
+    return _core.template(name, _folders(templates))
+
+
+def new(folder, template, name=None, overwrite=False, templates=None):
+    """Writes a template's starting files into `folder`: a vehicle file, its scenarios and its
+    tables. `name` is the vehicle's name. Refuses to replace files that are there already,
+    unless `overwrite`. Returns the paths written."""
+    return _core.new(_os.fspath(folder), template, name or "", overwrite, _folders(templates))
+
+
+def check(path, run=False, flukt=True, templates=None):
+    """Opens a vehicle file or a scenario and says what Rigg understands of it, as a dictionary
+    (docs/user_guide.md, "The report as JSON"): whether Flukt accepts it (`flukt`), its template,
+    whether it fits it (`fits`) and why not (`problems`), how each slot is filled (`slots`), and
+    for a file without Rigg's extension the templates it fits. `run` also runs a scenario, or a
+    vehicle file's check cases and its template's scenarios; `flukt=False` leaves Flukt out.
+    `report["passed"]` says whether all is well."""
+    return _core.check(_os.fspath(path), run, flukt, _folders(templates))
+
+
+def adopt(path, template, templates=None):
+    """Marks a vehicle file written by hand as made from `template`, by adding the extension
+    flukt.rigg; nothing else in it changes. Raises Error, saying why, if it does not fit."""
+    _core.adopt(_os.fspath(path), template, _folders(templates))
+
+
+def import_table(vehicle, table, slot, *, id=None, column=None, input_column=None, unit=None, input_unit=None,
+                 reference_area=None, reference_length=None, per=None, origin=None, forward=False,
+                 out_of_range="clamp", place="automatic", overwrite=False, fill=False, phase=None, profile=None,
+                 mode=None, templates=None):
+    """Converts the table in the CSV file `table` from the convention it is given in to the
+    template's, and adds it to the vehicle file under its ID (docs/templates.md, "Importing
+    tables").
+
+    - `id`: the table's ID; from the file's name if not given.
+    - `column`, `input_column`: the columns to read (the column named like the slot, or the second
+      of two; and the first).
+    - `unit`, `input_unit`: the values' unit and the input's, as Flukt writes units ("1/deg",
+      "mm", "lbf", "ms").
+    - `reference_area`, `reference_length`: the reference the coefficients were given for, in m^2
+      and m, or as text with a unit ("200 cm^2").
+    - `per`: "L/V" for damping per omega L / V instead of L / (2 V).
+    - `origin`, `forward`: positions are measured from a point `origin` aft of the vehicle's
+      reference point (m, or text with a unit), and forward from it if `forward`.
+    - `out_of_range`: Flukt's "clamp", "linear" or "error".
+    - `place`: "automatic" (in the vehicle file up to ten points, else in data/<id>.csv),
+      "inline" or "file".
+    - `overwrite`: replace a table of the same ID.
+    - `fill`: also fill the slot with the table; in a `phase` (of every profile with one of that
+      name, or of `profile`) or a `mode` if given.
+
+    Returns {"id", "file", "points", "input", "input_min", "input_max", "conversions",
+    "filled": {"places", "changes"}}."""
+    options = {"slot": slot, "id": id, "column": column, "input_column": input_column, "unit": unit,
+               "input_unit": input_unit, "reference_area": reference_area, "reference_length": reference_length,
+               "per": per, "origin": origin, "forward": forward, "out_of_range": out_of_range, "place": place,
+               "overwrite": overwrite, "fill": fill, "phase": phase, "profile": profile, "mode": mode}
+    return _core.import_table(_os.fspath(vehicle), _os.fspath(table), options, _folders(templates))
+
+
+def fill(vehicle, slot, value, *, phase=None, profile=None, mode=None, templates=None):
+    """Fills a slot with `value`: a table's ID among the vehicle's variables, a variable's name, a
+    number, or {"value": ..., "unit": ...}. In the setup, or in a `phase` (of every profile with
+    one of that name, or of `profile`) or a `mode`. Returns {"places", "changes"}."""
+    return _core.fill(_os.fspath(vehicle), slot, value, {"phase": phase, "profile": profile, "mode": mode},
+                      _folders(templates))
+
+
+def unfill(vehicle, slot, *, phase=None, profile=None, mode=None, templates=None):
+    """Removes a phase's or a mode's own filling of a slot, so that the setup's holds there.
+    Returns {"places", "changes"}."""
+    return _core.unfill(_os.fspath(vehicle), slot, {"phase": phase, "profile": profile, "mode": mode},
+                        _folders(templates))

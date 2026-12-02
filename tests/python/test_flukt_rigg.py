@@ -1,0 +1,132 @@
+"""Tests of the Python package flukt_rigg (docs/python.md). They need only the package: they make
+their files in temporary folders, from the built-in templates."""
+
+import math
+import pathlib
+
+import pytest
+
+import flukt_rigg as rigg
+
+ROCKET = "rocket.passive_axisymmetric"
+
+
+@pytest.fixture
+def design(tmp_path):
+    rigg.new(tmp_path / "rocket", template=ROCKET, name="Test rocket")
+    return tmp_path / "rocket"
+
+
+def test_versions():
+    assert rigg.__version__.count(".") == 2
+    assert rigg.flukt_version.count(".") == 2
+
+
+def test_templates():
+    names = [t["name"] for t in rigg.templates()]
+    assert ROCKET in names
+    t = rigg.template(ROCKET)
+    assert t["version"] == 1
+    cna = next(s for s in t["slots"] if s["name"] == "cna")
+    assert cna["unit"] == "1/rad" and cna["inputs"] == ["aero.mach"] and cna["kind"] == "force_coefficient"
+    with pytest.raises(rigg.Error, match='there is no template "rocket.passive"; did you mean'):
+        rigg.template("rocket.passive")
+
+
+def test_new_and_check(design):
+    assert (design / "vehicle.jsonc").is_file()
+    assert (design / "data" / "cd_power_off.csv").is_file()
+    report = rigg.check(design / "vehicle.jsonc")
+    assert report["passed"] and report["fits"]
+    assert report["template"]["name"] == ROCKET
+    assert report["slots"][0] == {"slot": "cna", "at": "/setup/variables/cna", "where": "setup.variables.cna",
+                                  "kind": "table", "table": "cna_example", "file": "data/cna.csv"}
+    flight = rigg.check(design / "scenarios" / "launch.jsonc", run=True)
+    assert flight["flukt"]["ran"] and flight["flukt"]["end_time"] > 100
+    with pytest.raises(rigg.Error, match="these files are there already"):
+        rigg.new(design, template=ROCKET)
+
+
+def test_import_and_fill(design, tmp_path):
+    table = tmp_path / "tunnel.csv"
+    table.write_text("Mach,CNa\n0,0.2\n0.5,0.21\n1.0,0.25\n", encoding="utf-8")
+    result = rigg.import_table(design / "vehicle.jsonc", table, slot="cna", unit="1/deg",
+                               reference_area="200 cm^2", fill=True)
+    assert result["id"] == "cna_tunnel"
+    assert result["conversions"] == ["values from 1/deg to 1/rad", "reference area 0.02 m^2 to 0.0177 m^2"]
+    assert result["filled"]["places"] == ["/setup/variables/cna"]
+    assert result["filled"]["changes"] == ["envelope aero.mach: max 2 to 1, where the table cna_tunnel ends"]
+    doc = rigg.Document((design / "vehicle.jsonc").read_text(encoding="utf-8"))
+    values = doc.get("/setup/variables/cna_tunnel/table/values")
+    assert values[0] == pytest.approx(0.2 * 180 / math.pi * 0.02 / 0.0177, rel=1e-11)
+
+    filled = rigg.fill(design / "vehicle.jsonc", "cmq", -160, phase="coast", profile="nominal")
+    assert filled["places"] == ["/profiles/nominal/phases/2/variables/cmq"]
+    assert rigg.unfill(design / "vehicle.jsonc", "cmq", phase="coast")["places"] == filled["places"]
+    rigg.fill(design / "vehicle.jsonc", "reference_area", {"value": 177, "unit": "cm^2"})
+    assert rigg.check(design / "vehicle.jsonc")["passed"]
+
+    with pytest.raises(rigg.Error, match='the table thrust_example is over time, but the slot cd is over aero.mach'):
+        rigg.fill(design / "vehicle.jsonc", "cd", "thrust_example")
+    with pytest.raises(rigg.Error, match='"per" is "L/V" or "L/\\(2V\\)"'):
+        rigg.import_table(design / "vehicle.jsonc", table, slot="cmq", per="L/3V")
+    with pytest.raises(rigg.Error, match="reference_area"):
+        rigg.import_table(design / "vehicle.jsonc", table, slot="cna", reference_area="200 cm")
+
+
+def test_positions_from_another_origin(design, tmp_path):
+    table = tmp_path / "cp.csv"
+    table.write_text("mach,cp\n0,-400\n0.8,-420\n", encoding="utf-8")
+    result = rigg.import_table(design / "vehicle.jsonc", table, slot="xcp", unit="mm", origin="1280 mm",
+                               forward=True, id="xcp_rocketpy")
+    assert len(result["conversions"]) == 2
+    doc = rigg.Document((design / "vehicle.jsonc").read_text(encoding="utf-8"))
+    assert doc.get("/setup/variables/xcp_rocketpy/table/values") == [1.68, 1.7]
+
+
+def test_adopt(design):
+    path = design / "vehicle.jsonc"
+    doc = rigg.Document(path.read_text(encoding="utf-8"), str(path))
+    doc.remove("/extensions")
+    path.write_text(doc.text, encoding="utf-8")
+    report = rigg.check(path)
+    assert report["template"] is None and report["fitting_templates"] == [ROCKET]
+    rigg.adopt(path, template=ROCKET)
+    assert rigg.check(path)["fits"]
+    assert "// The template's slots: each names the table that fills it." in path.read_text(encoding="utf-8")
+    with pytest.raises(rigg.Error, match="already"):
+        rigg.adopt(path, template=ROCKET)
+
+
+def test_document():
+    doc = rigg.Document('{\n  // The mass.\n  "mass": 25.0\n}\n', "rocket.jsonc")
+    assert doc.value == {"mass": 25.0}
+    assert doc.contains("/mass") and not doc.contains("/name")
+    assert doc.get("/name", "none") == "none"
+    doc.set("/mass", 30)
+    doc.set("/motor", {"type": "thrust", "reference_force": 2000}, comment="The motor.")
+    assert doc.text == ('{\n  // The mass.\n  "mass": 30,\n  // The motor.\n'
+                        '  "motor": { "type": "thrust", "reference_force": 2000 }\n}\n')
+    assert doc.keys() == ["mass", "motor"]
+    assert doc.position("/motor") == (5, 12)
+    with pytest.raises(rigg.Error, match="rocket.jsonc:1:3: expected a key"):
+        rigg.Document("{ x }", "rocket.jsonc")
+
+
+def test_templates_of_ones_own(design, tmp_path):
+    folder = tmp_path / "mine" / "rocket.copy"
+    folder.mkdir(parents=True)
+    (folder / "vehicle.jsonc").write_text((design / "vehicle.jsonc").read_text(encoding="utf-8"), encoding="utf-8")
+    (folder / "template.jsonc").write_text(
+        '{ "format_version": 1, "kind": "rigg.template", "name": "rocket.copy", "version": 1, "title": "A copy", '
+        '"vehicle": "vehicle.jsonc", "slots": { "cna": { "title": "CNA", "inputs": ["aero.mach"] } } }',
+        encoding="utf-8")
+    names = [t["name"] for t in rigg.templates(templates=tmp_path / "mine")]
+    assert "rocket.copy" in names and ROCKET in names
+
+
+def test_program():
+    from flukt_rigg import __main__ as main
+    if main.program() is None:
+        pytest.skip("the program rigg comes with the installed package, not with a build folder")
+    assert main.main(["--version"]) == 0

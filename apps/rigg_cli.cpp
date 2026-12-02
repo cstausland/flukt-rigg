@@ -159,64 +159,18 @@ void allow(const Args& a, std::initializer_list<std::string_view> allowed, std::
     }
 }
 
-/// A quantity given as "<number> [unit]", in `si`; the unit is `default_unit` if not given.
+/// A quantity given to an option as "<number> [unit]", in `si`.
 double quantity(const std::string& option, const std::string& text, const std::string& si,
                 const std::string& default_unit) {
-    const std::size_t end = text.find_first_of(" \t");
-    const std::string number_text = text.substr(0, end);
-    std::string unit = end == std::string::npos ? default_unit : text.substr(text.find_first_not_of(" \t", end));
-    char* stop = nullptr;
-    const double x = std::strtod(number_text.c_str(), &stop);
-    if (number_text.empty() || stop != number_text.c_str() + number_text.size()) {
-        throw UsageError(option + " needs a number, with a unit if it is not in " + si + ": \"" + text + "\"");
-    }
     try {
-        return flukt::convert(x, unit, si);
-    } catch (const flukt::Error& e) {
-        throw UsageError(option + ": " + e.what());
+        return rigg::parse_quantity(text, si, default_unit, option);
+    } catch (const rigg::Error& e) {
+        throw UsageError(e.what());
     }
-}
-
-/// The value of an environment variable, empty if it is not set.
-std::string environment(const char* name) {
-#ifdef _WIN32
-    char* value = nullptr;
-    std::size_t size = 0;
-    std::string out;
-    if (_dupenv_s(&value, &size, name) == 0 && value != nullptr) {
-        out = value;
-    }
-    std::free(value);
-    return out;
-#else
-    const char* value = std::getenv(name);
-    return value != nullptr ? std::string(value) : std::string();
-#endif
 }
 
 rigg::Catalogue catalogue(const Args& a, const rigg::Files& files) {
-    rigg::Catalogue c = rigg::Catalogue::built_in();
-    std::vector<std::string> folders;
-    if (const std::string list = environment("RIGG_TEMPLATES"); !list.empty()) {
-#ifdef _WIN32
-        const char separator = ';';
-#else
-        const char separator = ':';
-#endif
-        std::size_t start = 0;
-        while (start <= list.size()) {
-            const std::size_t end = std::min(list.find(separator, start), list.size());
-            if (end > start) {
-                folders.push_back(list.substr(start, end - start));
-            }
-            start = end + 1;
-        }
-    }
-    folders.insert(folders.end(), a.template_folders.begin(), a.template_folders.end());
-    for (const std::string& folder : folders) {
-        c.add_folder(folder, files);
-    }
-    return c;
+    return rigg::Catalogue::load(a.template_folders, files);
 }
 
 std::string pad(std::string s, std::size_t width) {

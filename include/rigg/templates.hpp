@@ -103,6 +103,12 @@ public:
     /// The built-in templates only.
     [[nodiscard]] static Catalogue built_in();
 
+    /// The built-in templates, those of the folders named by the environment variable
+    /// RIGG_TEMPLATES (separated by ';' on Windows and ':' elsewhere) if `environment`, and
+    /// those of `folders`. Throws rigg::Error as add_folder does.
+    [[nodiscard]] static Catalogue load(const std::vector<std::string>& folders, const Files& files,
+                                        bool environment = true);
+
     /// Adds the templates of a folder: each folder in it with a template.jsonc. Throws
     /// rigg::Error if one is not valid or has the name of a template already known.
     void add_folder(const std::string& folder, const Files& files);

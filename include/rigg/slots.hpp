@@ -20,6 +20,9 @@ struct FillPlace {
     std::string mode;
     std::string phase;
     std::string profile;
+
+    /// From {"phase", "profile", "mode"}, each optional. Throws rigg::Error for other keys.
+    [[nodiscard]] static FillPlace from_json(const json& j);
 };
 
 /// What filling a slot changed.
@@ -28,6 +31,9 @@ struct FillResult {
     std::vector<std::string> places;
     /// Other changes, for people: the envelope narrowed to the table's range.
     std::vector<std::string> changes;
+
+    /// {"places": [...], "changes": [...]}.
+    [[nodiscard]] json to_json() const;
 };
 
 /// Fills a slot of the vehicle file at `path` with `value`: the ID of a table among the
@@ -84,6 +90,14 @@ struct ImportOptions {
     /// Also fill the slot with the table, at `where`.
     bool fill = false;
     FillPlace where;
+
+    /// From the options as the front ends give them, each optional but "slot": "slot", "id",
+    /// "column", "input_column", "unit", "input_unit", "reference_area" and "reference_length"
+    /// (numbers in m^2 and m, or text with a unit: "200 cm^2"), "per" ("L/V" or "L/(2V)"),
+    /// "origin" (a number in m, or text with a unit), "forward", "out_of_range", "place"
+    /// ("automatic", "inline" or "file"), "overwrite", "fill", "phase", "profile" and "mode".
+    /// Throws rigg::Error for other keys or values of the wrong kind.
+    [[nodiscard]] static ImportOptions from_json(const json& j);
 };
 
 struct ImportResult {
@@ -99,6 +113,9 @@ struct ImportResult {
     std::vector<std::string> conversions;
     /// What filling the slot changed, if asked to.
     FillResult filled;
+
+    /// {"id", "file", "points", "input", "input_min", "input_max", "conversions", "filled"}.
+    [[nodiscard]] json to_json() const;
 };
 
 /// Imports the table in `table_path` (CSV, as Flukt reads tables: a header, comments after
@@ -108,6 +125,12 @@ struct ImportResult {
 /// the options do not suit; nothing is written then.
 ImportResult import_table(const std::string& path, const std::string& table_path, const Catalogue& catalogue,
                           Files& files, const ImportOptions& options);
+
+/// A quantity written as "<number> [unit]", such as "200 cm^2", in the unit `target` ("m^2");
+/// a number without a unit is in `default_unit` (the target's if empty). Throws rigg::Error,
+/// naming `what`, for text that is not a number with a unit of the target's dimension.
+[[nodiscard]] double parse_quantity(const std::string& text, const std::string& target, const std::string& default_unit = {},
+                                    const std::string& what = "the quantity");
 
 /// A table of one input: its points, in order.
 struct Table1 {

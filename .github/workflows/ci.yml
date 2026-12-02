@@ -1,7 +1,8 @@
 name: CI
 
 # The repository is private, so build minutes are limited (Windows counts twice). Pushes and
-# pull requests therefore run one job, Linux GCC, with compiled objects cached between runs.
+# pull requests therefore run one job, Linux GCC with the Python package, with compiled objects
+# cached between runs.
 # Windows, and a build against Flukt's main branch instead of its release, run when started by
 # hand.
 #
@@ -63,9 +64,15 @@ jobs:
             echo "::warning::Flukt's $ref is not on GitHub yet, so there is nothing to build against (docs/building.md)."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-python@v6
+        if: steps.flukt.outputs.ok == 'true'
+        with:
+          python-version: "3.13"
       - name: Install tools
         if: steps.flukt.outputs.ok == 'true'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build ccache
+          python -m pip install "pybind11>=3.0" pytest
       - uses: actions/cache@v4
         if: steps.flukt.outputs.ok == 'true'
         with:
@@ -77,6 +84,7 @@ jobs:
         run: >
           cmake --preset gcc -DRIGG_WARNINGS_AS_ERRORS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DRIGG_BUILD_PYTHON=ON -DPython_EXECUTABLE="$(which python)" -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
           ${{ matrix.flukt == 'main' && '-DRIGG_FLUKT_VERSION=main' || '' }}
       - name: Build
         if: steps.flukt.outputs.ok == 'true'

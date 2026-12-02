@@ -7,6 +7,7 @@ project(rigg
 
 option(RIGG_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 option(RIGG_BUILD_CLI "Build the command-line program" ${PROJECT_IS_TOP_LEVEL})
+option(RIGG_BUILD_PYTHON "Build the Python package flukt_rigg (needs pybind11, or downloads it)" OFF)
 option(RIGG_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(RIGG_INSTALL "Install the command-line program" ${PROJECT_IS_TOP_LEVEL})
 
@@ -56,16 +57,22 @@ target_link_libraries(rigg PUBLIC flukt::flukt)
 set_target_properties(rigg PROPERTIES POSITION_INDEPENDENT_CODE ON)
 rigg_target_options(rigg)
 
-# The program before the tests, which run it too.
+if(RIGG_BUILD_TESTS)
+    enable_testing()
+endif()
+# The program and the bindings before the tests, which run them too.
 if(RIGG_BUILD_CLI)
     add_subdirectory(apps)
 endif()
+if(RIGG_BUILD_PYTHON)
+    add_subdirectory(bindings/python)
+endif()
 if(RIGG_BUILD_TESTS)
-    enable_testing()
     add_subdirectory(tests)
 endif()
 
-if(RIGG_INSTALL AND TARGET rigg_cli)
+# Installing the program; pip (scikit-build-core) installs the Python package instead.
+if(RIGG_INSTALL AND TARGET rigg_cli AND NOT SKBUILD)
     install(TARGETS rigg_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DATADIR}/rigg")
 endif()

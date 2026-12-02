@@ -2,6 +2,7 @@
 /build/
 /out/
 /dist/
+/wheelhouse/
 *.egg-info/
 
 # Local CMake settings, such as compiler paths on one machine

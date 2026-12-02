@@ -406,6 +406,24 @@ flukt::Conversion unit_conversion(const std::string& from, const std::string& to
 
 } // namespace
 
+double parse_quantity(const std::string& text, const std::string& target, const std::string& default_unit,
+                      const std::string& what) {
+    const std::string t = trim(text);
+    const std::size_t end = t.find_first_of(" 	");
+    double x = 0.0;
+    if (!parse_number(t.substr(0, end), x)) {
+        throw Error(what + ": expected a number, with a unit if it is not in " + (target.empty() ? "1" : target) +
+                    ", such as \"200 cm^2\"; not \"" + text + "\"");
+    }
+    const std::string unit = end == std::string::npos ? (default_unit.empty() ? target : default_unit)
+                                                       : trim(std::string_view(t).substr(end));
+    try {
+        return flukt::convert(x, unit, target);
+    } catch (const flukt::Error& e) {
+        throw Error(what + ": " + e.what());
+    }
+}
+
 Table1 read_csv_table(const std::string& text, const std::string& source, const std::string& input_column,
                       const std::string& value_column, const std::string& preferred) {
     std::vector<std::string> header;
@@ -503,6 +521,124 @@ Table1 read_csv_table(const std::string& text, const std::string& source, const 
         t.values.push_back(rows[r][out]);
     }
     return t;
+}
+
+namespace {
+
+/// Checks that an object of options has only known keys, with the closest for a wrong one.
+void check_option_keys(const json& j, const std::vector<std::string>& known, const std::string& what) {
+    if (!j.is_object()) {
+        throw Error(what + ": expected an object of options");
+    }
+    for (const auto& [key, value] : j.items()) {
+        if (std::find(known.begin(), known.end(), key) == known.end()) {
+            const std::string close = flukt::closest_match(key, known);
+            throw Error(what + ": unknown option \"" + key + "\"" + (close.empty() ? "" : "; did you mean \"" + close + "\"?"));
+        }
+    }
+}
+
+std::string option_text(const json& j, const char* key, const std::string& what) {
+    if (!j.contains(key) || j.at(key).is_null()) {
+        return {};
+    }
+    if (!j.at(key).is_string()) {
+        throw Error(what + ": \"" + key + "\" is text");
+    }
+    return j.at(key).get<std::string>();
+}
+
+bool option_flag(const json& j, const char* key, const std::string& what) {
+    if (!j.contains(key) || j.at(key).is_null()) {
+        return false;
+    }
+    if (!j.at(key).is_boolean()) {
+        throw Error(what + ": \"" + key + "\" is true or false");
+    }
+    return j.at(key).get<bool>();
+}
+
+/// A length or an area: a number in `si`, or text with a unit.
+std::optional<double> option_quantity(const json& j, const char* key, const std::string& si, const std::string& what) {
+    if (!j.contains(key) || j.at(key).is_null()) {
+        return std::nullopt;
+    }
+    const json& v = j.at(key);
+    if (v.is_number()) {
+        return v.get<double>();
+    }
+    if (v.is_string()) {
+        return parse_quantity(v.get<std::string>(), si, si, what + ": \"" + key + "\"");
+    }
+    throw Error(what + ": \"" + key + "\" is a number in " + si + ", or text with a unit");
+}
+
+} // namespace
+
+FillPlace FillPlace::from_json(const json& j) {
+    const std::string what = "where to fill";
+    if (j.is_null()) {
+        return {};
+    }
+    check_option_keys(j, {"phase", "profile", "mode"}, what);
+    return FillPlace{option_text(j, "mode", what), option_text(j, "phase", what), option_text(j, "profile", what)};
+}
+
+json FillResult::to_json() const {
+    return {{"places", places}, {"changes", changes}};
+}
+
+ImportOptions ImportOptions::from_json(const json& j) {
+    const std::string what = "import";
+    check_option_keys(j, {"slot", "id", "column", "input_column", "unit", "input_unit", "reference_area", "reference_length",
+                          "per", "origin", "forward", "out_of_range", "place", "overwrite", "fill", "phase", "profile",
+                          "mode"},
+                      what);
+    ImportOptions o;
+    o.slot = option_text(j, "slot", what);
+    if (o.slot.empty()) {
+        throw Error(what + ": \"slot\", the slot the table is for, is required");
+    }
+    o.id = option_text(j, "id", what);
+    o.value_column = option_text(j, "column", what);
+    o.input_column = option_text(j, "input_column", what);
+    o.convention.unit = option_text(j, "unit", what);
+    o.convention.input_unit = option_text(j, "input_unit", what);
+    o.convention.reference_area = option_quantity(j, "reference_area", "m^2", what);
+    o.convention.reference_length = option_quantity(j, "reference_length", "m", what);
+    if (const std::string per = option_text(j, "per", what); !per.empty()) {
+        if (per == "L/V") {
+            o.convention.rate_divisor = 1.0;
+        } else if (per != "L/(2V)" && per != "L/2V") {
+            throw Error(what + ": \"per\" is \"L/V\" or \"L/(2V)\", not \"" + per + "\"");
+        }
+    }
+    o.convention.origin = option_quantity(j, "origin", "m", what).value_or(0.0);
+    o.convention.forward = option_flag(j, "forward", what);
+    if (const std::string range = option_text(j, "out_of_range", what); !range.empty()) {
+        o.out_of_range = range;
+    }
+    if (const std::string place = option_text(j, "place", what); !place.empty()) {
+        if (place == "inline") {
+            o.place = Place::inline_table;
+        } else if (place == "file") {
+            o.place = Place::file;
+        } else if (place != "automatic") {
+            throw Error(what + ": \"place\" is \"automatic\", \"inline\" or \"file\", not \"" + place + "\"");
+        }
+    }
+    o.overwrite = option_flag(j, "overwrite", what);
+    o.fill = option_flag(j, "fill", what);
+    o.where = FillPlace{option_text(j, "mode", what), option_text(j, "phase", what), option_text(j, "profile", what)};
+    if (!o.fill && (!o.where.mode.empty() || !o.where.phase.empty() || !o.where.profile.empty())) {
+        throw Error(what + ": \"phase\", \"profile\" and \"mode\" say where \"fill\" fills the slot");
+    }
+    return o;
+}
+
+json ImportResult::to_json() const {
+    return {{"id", id},       {"file", file},           {"points", points},           {"input", input},
+            {"input_min", input_min}, {"input_max", input_max}, {"conversions", conversions}, {"filled", filled.to_json()}};
 }
 
 FillResult fill(const std::string& path, const std::string& slot, const json& value, const Catalogue& catalogue,

@@ -8,6 +8,7 @@
 #include <flukt/core/error.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace rigg {
 
@@ -340,6 +341,52 @@ Catalogue Catalogue::built_in() {
         return c;
     }();
     return catalogue;
+}
+
+namespace {
+
+/// The value of an environment variable, empty if it is not set.
+std::string environment_variable(const char* name) {
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t size = 0;
+    std::string out;
+    if (_dupenv_s(&value, &size, name) == 0 && value != nullptr) {
+        out = value;
+    }
+    std::free(value);
+    return out;
+#else
+    const char* value = std::getenv(name);
+    return value != nullptr ? std::string(value) : std::string();
+#endif
+}
+
+} // namespace
+
+Catalogue Catalogue::load(const std::vector<std::string>& folders, const Files& files, bool environment) {
+    Catalogue c = built_in();
+    std::vector<std::string> all;
+    if (const std::string list = environment ? environment_variable("RIGG_TEMPLATES") : std::string(); !list.empty()) {
+#ifdef _WIN32
+        const char separator = ';';
+#else
+        const char separator = ':';
+#endif
+        std::size_t start = 0;
+        while (start <= list.size()) {
+            const std::size_t end = std::min(list.find(separator, start), list.size());
+            if (end > start) {
+                all.push_back(list.substr(start, end - start));
+            }
+            start = end + 1;
+        }
+    }
+    all.insert(all.end(), folders.begin(), folders.end());
+    for (const std::string& folder : all) {
+        c.add_folder(folder, files);
+    }
+    return c;
 }
 
 void Catalogue::add_folder(const std::string& folder, const Files& files) {
