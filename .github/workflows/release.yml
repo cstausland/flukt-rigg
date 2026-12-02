@@ -160,7 +160,13 @@ jobs:
           name: npm
           path: package
       # Trusted publishing (npm 11.5 or newer) needs no token; --provenance links the package to
-      # this workflow.
+      # this workflow. A version already on npm is left alone: npm never takes a version twice,
+      # and the first version (0.1.0) was published by hand, as docs/releasing.md describes.
       - run: |
           npm install -g "npm@>=11.5.1"
-          npm publish ./package --access public --provenance
+          version=$(node -p "require('./package/package.json').version")
+          if npm view "flukt-rigg@$version" version >/dev/null 2>&1; then
+            echo "::notice::flukt-rigg $version is already on npm; nothing to publish there."
+          else
+            npm publish ./package --access public --provenance
+          fi

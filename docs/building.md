@@ -28,7 +28,7 @@ ctest --preset emscripten
 
 ## Flukt
 
-Rigg uses Flukt's library to check and run the files it writes, and its tests read Flukt's examples. CMake fetches Flukt from its public repository, https://github.com/cstausland/flukt, when it configures the build. Rigg is built against a release of Flukt, `RIGG_FLUKT_VERSION` in `cmake/Flukt.cmake`: Flukt's first public release, `v0.1.0`. To try Rigg with another release, a branch or a commit, give `-DRIGG_FLUKT_VERSION=<tag, branch or commit>`.
+Rigg uses Flukt's library to check and run the files it writes, and its tests read Flukt's examples. CMake fetches Flukt from its public repository, https://github.com/cstausland/flukt, when it configures the build. Rigg is built against a release of Flukt, `RIGG_FLUKT_VERSION` in `cmake/Flukt.cmake`, now `v0.2.0`. To try Rigg with another release, a branch or a commit, give `-DRIGG_FLUKT_VERSION=<tag, branch or commit>`.
 
 To build against a copy of Flukt on your machine, such as a checkout you are changing, give its folder:
 

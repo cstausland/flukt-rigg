@@ -8,7 +8,7 @@ set(RIGG_FLUKT_REPOSITORY "https://github.com/cstausland/flukt.git"
     CACHE STRING "Where Flukt is fetched from")
 # The release Rigg is built and tested against: a tag of Flukt's repository, or a branch or a
 # commit to try another. Change it in one place: here.
-set(RIGG_FLUKT_VERSION "v0.1.0"
+set(RIGG_FLUKT_VERSION "v0.2.0"
     CACHE STRING "The Flukt release (tag), branch or commit Rigg is built against")
 
 # Only Flukt's library: no tests, programs, bindings or installation of its own.
