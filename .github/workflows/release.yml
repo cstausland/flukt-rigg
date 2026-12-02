@@ -30,6 +30,10 @@ on:
 permissions:
   contents: read
 
+# A publishing job runs only when every build it needs succeeded: a build that GitHub cancels
+# (a macOS runner that never came, as on 2 December 2026) is not a failure, and would otherwise
+# let a release go out without its wheels.
+
 jobs:
   version:
     name: The tag matches the version
@@ -111,7 +115,8 @@ jobs:
   testpypi:
     name: Publish on TestPyPI
     needs: [wheels, sdist, javascript]
-    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi' }}
+    if: ${{ !cancelled() && needs.wheels.result == 'success' && needs.sdist.result == 'success' && needs.javascript.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi' }}
     runs-on: ubuntu-24.04
     environment: testpypi
     permissions:
@@ -129,7 +134,8 @@ jobs:
   pypi:
     name: Publish on PyPI
     needs: [wheels, sdist, javascript]
-    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.target == 'pypi-and-npm') }}
+    if: ${{ !cancelled() && needs.wheels.result == 'success' && needs.sdist.result == 'success' && needs.javascript.result == 'success' &&
+      (github.event_name == 'push' || inputs.target == 'pypi-and-npm') }}
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:
@@ -145,7 +151,7 @@ jobs:
   npm:
     name: Publish on npm
     needs: [pypi]
-    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.target == 'pypi-and-npm') }}
+    if: ${{ !cancelled() && needs.pypi.result == 'success' }}
     runs-on: ubuntu-24.04
     environment: npm
     permissions:
