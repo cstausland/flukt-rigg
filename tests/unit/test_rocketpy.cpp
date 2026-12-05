@@ -105,3 +105,59 @@ TEST_CASE("RocketPy: the rocket template flies RocketPy's rocket as RocketPy doe
     CHECK(result["passed"] == true);
     CHECK(r["passed"] == true);
 }
+
+TEST_CASE("RocketPy: the template's example rocket, from the methods, flies as RocketPy flies it") {
+    // The example inputs, without the nozzle's exit: RocketPy's thrust does not change with the
+    // ambient pressure, and RocketPy is given OpenRocket's drag, which keeps the base drag while
+    // the motor burns (tests/rocketpy/README.md, "The example rocket").
+    rigg::DiskFiles files;
+    const std::string design = RIGG_TEST_OUTPUT_DIR "/rocketpy_example_design";
+    std::filesystem::remove_all(std::filesystem::path(design));
+    const rigg::Catalogue catalogue = rigg::Catalogue::built_in();
+    (void)rigg::create(catalogue.get("rocket.passive_axisymmetric"), design, files,
+                       {.name = "The template's example rocket", .overwrite = false});
+    const std::string vehicle = design + "/vehicle.jsonc";
+    (void)rigg::write_example_inputs(vehicle, catalogue, files);
+    {
+        rigg::jsonc::Document doc(*files.read(vehicle), vehicle);
+        doc.remove("/extensions/flukt.rigg/inputs/motor/exit_diameter");
+        files.write(vehicle, doc.text());
+    }
+    const rigg::GenerateResult generated = rigg::generate(vehicle, catalogue, files);
+    CHECK(generated.left.empty());
+
+    // The check case: RocketPy's flight. The design flies to within 0.57 m north, 0.41 m east and
+    // 1.57 m in height of it, to 2499 m, and its axis within 0.0022 (tests/rocketpy/README.md);
+    // the tolerances are just above.
+    for (const char* file : {"example.jsonc", "example_atmosphere.jsonc", "example_reference.csv"}) {
+        files.write(design + "/checks/" + file, *files.read(source + "/example/" + file));
+    }
+    ordered_json tolerances = ordered_json::object();
+    tolerances["default"] = {{"atol", 0.003}};
+    tolerances["time"] = {{"atol", 1e-9}};
+    tolerances["cdm.north"] = {{"atol", 0.8}};
+    tolerances["cdm.east"] = {{"atol", 0.6}};
+    tolerances["cdm.altitude"] = {{"atol", 2.0}};
+    ordered_json check = ordered_json::object();
+    check["name"] = "rocketpy";
+    check["description"] = "RocketPy 1.14.0's flight of the example rocket, from the rail to shortly before the apogee";
+    check["scenario"] = "checks/example.jsonc";
+    check["recorder"] = "check";
+    check["reference"] = "checks/example_reference.csv";
+    check["tolerances"] = tolerances;
+    rigg::jsonc::Document doc(*files.read(vehicle), vehicle);
+    doc.set_ordered("/checks", ordered_json::array({check}),
+                    "RocketPy's flight of the same rocket (tests/rocketpy/README.md, \"The example rocket\").");
+    files.write(vehicle, doc.text());
+
+    const json r = rigg::check(vehicle, catalogue, files, {.flukt = true, .run = true});
+    const json& result = r["flukt"]["checks"][0];
+    for (const json& d : result["largest_differences"]) {
+        MESSAGE(d["column"].get<std::string>() << ": " << d["difference"].get<double>() << " at " << d["time"].get<double>()
+                                               << " s (allowed " << d["allowed"].get<double>() << ")");
+    }
+    INFO(r.dump(2));
+    CHECK(r["fits"] == true);
+    CHECK(result["passed"] == true);
+    CHECK(r["passed"] == true);
+}
