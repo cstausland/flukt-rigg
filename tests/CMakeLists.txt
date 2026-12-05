@@ -7,6 +7,8 @@ file(GLOB RIGG_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/unit/
 
 add_executable(rigg_tests ${RIGG_TEST_SOURCES})
 target_link_libraries(rigg_tests PRIVATE rigg rigg_doctest)
+# The library's own headers too, to test its methods directly (src/rocket.hpp).
+target_include_directories(rigg_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 rigg_target_options(rigg_tests)
 target_compile_definitions(rigg_tests PRIVATE
     RIGG_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
