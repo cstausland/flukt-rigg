@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 3 of the plan (section 12) are built; sections 13 to 15 record what was decided while building them.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 4 of the plan (section 12) are built; sections 13 to 16 record what was decided while building them. Section 17 proposes part 5, the template `aircraft.tables`, for review.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -185,6 +185,8 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated. *Done on 5 December 2026, with warnings of designs that may fly badly, and checked against OpenRocket and, in flight, against RocketPy.*
 
+**Part 5:** the template `aircraft.tables`, proposed in section 17.
+
 **Later:** more templates, and the GUI.
 
 ## 13. Decided while building part 1
@@ -243,3 +245,48 @@ Decided on 3 to 5 December 2026. The first five were questions to the user: the 
 - **The records hold a SHA-256 for each variable and file a method wrote,** and one of the inputs it read, rather than one for a section as section 4 had it, because a method's tables are spread over the variables, the phases and the parameters. `rigg check` says whether each method's are up to date, out of date, changed by hand or incomplete, as notes.
 - **Switching:** a slot that holds a table of the user's own is left as it is, and `rigg generate` says how to fill it anyway (`--slots`); filling a slot with the user's table leaves the method's variables in the file, unused, so that the two can be compared, and its record with them. A method always writes all its variables, so that they come from one set of inputs. Where section 4 would show both and let the user choose, `rigg generate` stops on a variable changed by hand and names it, and `--force` replaces it: a choice made by a flag, as a program without a GUI can offer it.
 
+## 17. Part 5, proposed: the template `aircraft.tables`
+
+Proposed on 5 December 2026. The questions at the end decide its layout, so it is built once they are answered.
+
+**What it covers.** An aircraft described by full tables, as NASA's F-16 in Flukt (Flukt's `docs/aircraft.md`): its aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number and the control surfaces, with damping by the body's rates; an engine's thrust from a table of the Mach number, the altitude and the throttle; its mass properties; and its controls, which a scenario's trim, controllers or expressions move. It flies with Flukt's `coefficients` model, as the F-16 does. Propellers belong to `aircraft.propeller`.
+
+**The build-up of the coefficients.** Each of the six coefficients is a sum of slots:
+
+```
+C = C_base + C_elevator + C_aileron + C_rudder + C_p p' + C_q q' + C_r r' + C_alpha_dot alpha_dot'
+```
+
+with the rates made non-dimensional as the F-16 and most data have them: p' = p b / (2 V), q' = q c / (2 V), r' = r b / (2 V) and alpha_dot' = alpha_dot c / (2 V), with the span b, the chord c and the airspeed V. An aircraft is symmetric about its plane of symmetry, so the longitudinal coefficients (cx, cz and cm) take the elevator, the pitch rate and the rate of the angle of attack, and the lateral ones (cy, cl and cn) the ailerons, the rudder and the roll and yaw rates:
+
+| Slots | Their tables may be over |
+|---|---|
+| `cx_base`, `cz_base`, `cm_base`, `cy_base`, `cl_base`, `cn_base` | the angle of attack, the sideslip and the Mach number |
+| `cx_elevator`, `cz_elevator`, `cm_elevator` | those, and the elevator |
+| `cy_aileron`, `cl_aileron`, `cn_aileron`, `cy_rudder`, `cl_rudder`, `cn_rudder` | those, and the aileron or the rudder |
+| `cx_q`, `cz_q`, `cm_q`, `cx_alpha_dot`, `cz_alpha_dot`, `cm_alpha_dot`, `cy_p`, `cl_p`, `cn_p`, `cy_r`, `cl_r`, `cn_r` | the angle of attack and the Mach number |
+
+That is 27 slots; those an aircraft has no data for stay at zero. A slot's table may be over any of the inputs listed, in any order, so that a pitching moment over the angle of attack alone fits as well as one over the angle of attack and the Mach number. The surfaces' slots are increments, tables of the deflection itself rather than derivatives per radian of it, so that a surface whose effect is not linear fits, as the F-16's elevator does; `rigg import` makes an increment of two points from a derivative.
+
+NASA's F-16 fits exactly. Its axial force over the angle of attack and the elevator is `cx_elevator`, with `cx_base` zero. Its rolling and yawing moments over the size of the sideslip become tables over the sideslip, mirrored, since they are zero at zero sideslip. Its engine's three tables, which the throttle blends, are one table over the Mach number, the altitude and the throttle, with the throttle at idle, military power and full afterburner. The factor (1 - beta^2) of its normal force stays an expression in `cz_base`.
+
+**The other slots.** The reference area, span and chord; the mass, the centre of mass and the moments of inertia (`ixx`, `iyy`, `izz` and the product `ixz`); the thrust and where it acts (question 4).
+
+**The controls** `elevator`, `aileron` and `rudder` (in radians) and `throttle` (0 to 1) are stored variables of the vehicle file that start at zero: a scenario's trim adjusts them, its controllers set them, or it defines them as expressions instead.
+
+**What Rigg gains for it,** whatever the answers:
+
+- `rigg import` of tables of more than one input: CSV grids of two inputs, as Flukt reads them, and CSV files with a column for each input for more, which Rigg writes as JSON tables in `data/`, since Flukt reads CSV tables of two inputs at most. Each input's unit and sign convert on their own.
+- Slots whose tables may be over any of their inputs.
+- Increments from derivatives, at import.
+- The envelope narrowed for each input of a table.
+- Uncertainty factors (question 6 of section 11): `cx_factor` to `cn_factor` and `thrust_factor`, as vehicle parameters.
+
+**Questions.**
+
+1. **The build-up.** (a) The 27 slots above. (b) One slot for each of the six coefficients, over whatever the user likes, with the build-up written by hand as expressions: fewer slots, but Rigg can check and convert little. (c) All eight terms for each of the six coefficients, 48 slots, for aircraft that are not symmetric. *Recommended: (a).* A later version can add slots for flaps, speed brakes or ground effect, which until then go into `C_base` as expressions.
+2. **The axes of the forces.** (a) Body axes, cx, cy and cz, as DAVE-ML's F-16 has them and Flukt's `coefficients` model takes them by default. `rigg import` turns a lift table and a drag table into cx and cz together, with points added between the angles of attack so that the result differs from turning the interpolated lift and drag by less than 1e-4. (b) Stability axes: drag, side force and lift, as most wind-tunnel data and DATCOM give them; the F-16's tables would then be turned the other way. *Recommended: (a)*, which fits the check case exactly. The moments are in body axes either way.
+3. **Conventions.** (a) The tables in SI units, with the angles in radians, which `rigg import` converts from degrees, so that the slots read Flukt's own `aero.alpha` and `aero.beta`. The surfaces' signs as NASA's F-16 has them: elevator trailing edge down, aileron left wing down, rudder trailing edge left, each giving a negative moment; `rigg import` can turn an input's sign. (b) As (a), but with signs by their effect, as Flukt's light aircraft has them: positive aileron rolls right, positive rudder yaws right. *Recommended: (a).*
+4. **Engine and mass.** (a) The thrust from a table over the Mach number, the altitude and the throttle, along the body x axis through a point in the plane of symmetry (`thrust_x`, `thrust_z`); a fuel flow over the same inputs, zero by default, by which the mass falls; the centre of mass and the inertia fixed, a simplification for flights that burn little of the mass. The engine follows the throttle at once; a scenario can lag it with an actuator. (b) As (a), without fuel. (c) As (a), with the centre of mass and the inertia as tables of the fuel's mass. *Recommended: (a).*
+5. **Control systems and landing gear.** (a) No actuators, control laws or landing gear in the template's layout, so that the starting scenario is in flight. A user may add them as Flukt models, which Rigg leaves alone. Landing gear comes with `aircraft.propeller`, which needs it, and can come to this template in a later version. (b) Landing gear in the layout (a nose wheel and two main wheels, with slots for their positions, stiffness and damping) and a takeoff scenario. *Recommended: (a).*
+6. **Starting scenario and check cases.** A scenario `level_flight`: trimmed by the elevator, the throttle and the pitch at a given altitude and airspeed, over the round, rotating Earth in the US Standard Atmosphere 1976, for a minute. Two check cases: (a) NASA's case 11 for the F-16, filled by `rigg import` from tables a script makes from Flukt's translation, against the range of the three tools every half second, as Flukt's own test does; (b) the same aircraft against Flukt's own F-16 in a flight where every surface and the throttle move in turn, which exercises every slot, to 1e-6. *Recommended: both.* The first compares with other tools; the second shows that the layout reproduces the DAVE-ML model.
