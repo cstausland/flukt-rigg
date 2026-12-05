@@ -4,37 +4,37 @@ What Rigg's templates leave out, as Flukt's `docs/simplifications.md` does for F
 
 ## rocket.passive_axisymmetric
 
-The RocketPy check case (`docs/validation.md`) measures the first three together: against RocketPy's surface-by-surface model of the same rocket, with the same terms for the changing mass, the template's layout moves the flight by 3.0 m at a 1535 m apogee, 430 m from the rail.
+The RocketPy check case (`docs/validation.md`) measures the first two together: against RocketPy's surface-by-surface model of the same rocket, with the same terms for the changing mass, the template's layout moves the flight by 1.6 m at a 1535 m apogee, 430 m from the rail.
 
 ### The aerodynamics are those of the whole rocket
 
 **What.** The template describes the rocket by its whole-rocket coefficients over Mach number. Tools that build the aerodynamics surface by surface, as RocketPy does, let each surface meet the air at its own speed, angle and Mach number as the rocket turns; tables of the whole rocket give the same forces only to first order in the angles and the rates.
 
-**Effect.** 1.6 m of the 3.0 m in the RocketPy check case, whose rocket meets angles of attack of up to 13 degrees just after its rail, in a 6 m/s crosswind.
+**Effect.** 1.6 m of the 3.7 m in the RocketPy check case, whose rocket meets angles of attack of up to 13 degrees just after its rail, in a 6 m/s crosswind.
 
 **Why acceptable.** Whole-rocket tables are what wind tunnels, CFD and most tools give, and the template is for them. The terms left out are of second order.
 
-**What would remove it.** A template with the surfaces as its slots, like `rocket.guided`'s full tables over Mach number and angle of attack, or the methods of part 4 computing surface by surface (`docs/design.md`).
+**What would remove it.** A template with the surfaces as its slots, like `rocket.guided`'s full tables over Mach number and angle of attack.
 
-### No normal force from the pitch rate
+### The normal force is linear in the angle of attack
 
-**What.** As a rocket pitches, its fins meet the air at another angle, which gives a damping moment (the slot `cmq`) and also a normal force. Flukt's `axisymmetric` model, and so the template, has the moment but not the force.
+**What.** The normal force coefficient is `cna alpha_total`, with `cna` a table of Mach number only, as in Barrowman's method and RocketPy. The body's own lift at larger angles, which grows with the square of the angle (OpenRocket adds it), is left out, and the fins' lift does not level off as they near the stall. Version 1 of the template took the sine of the angle instead; at 13 degrees the sine is 0.9 % smaller.
 
-**Effect.** 1.1 m in the RocketPy check case, and most of the difference in the rocket's axis there (0.16 of 0.20 degrees). The force is largest while the rocket weathercocks after the rail.
-
-**Why acceptable.** The force is usually left out of six-degree-of-freedom rocket models, and data for it (CNq) are seldom given.
-
-**What would remove it.** A slot for it, read by a force model in the template's layout: the RocketPy comparison did so with expressions.
-
-### The normal force is linear in the sine of the angle of attack
-
-**What.** The normal force coefficient is `cna sin(alpha_total)`, with `cna` a table of Mach number only. Barrowman's method and RocketPy take it linear in the angle itself; both have the same slope `cna` at small angles.
-
-**Effect.** At 13 degrees the sine is 0.9 % smaller than the angle. In the RocketPy check case, 0.4 m. The body's lift at larger angles, which grows with the square of the angle, is left out either way; below about 10 degrees it is small for a slender rocket.
+**Effect.** Below about 10 degrees the body's lift is a few per cent of the normal force for a slender rocket. A stable rocket is at such angles only briefly, after leaving the rail in a crosswind.
 
 **Why acceptable.** Passive rockets fly at small angles of attack, and their data are usually given as a slope.
 
-**What would remove it.** A table of the normal force over Mach number and angle of attack, as `rocket.guided` will have; or the angle instead of its sine, if users' data are defined so (a question for the next part).
+**What would remove it.** A table of the normal force over Mach number and angle of attack, as `rocket.guided` will have.
+
+### The rate force is quasi-steady
+
+**What.** The normal force from the pitch and yaw rates (the slot `cnq`) follows the rates at once: the lag of the downwash from the nose and the body to the fins, and the forces of the rate of change of the angle of attack, are left out, as they are in RocketPy and in OpenRocket. The starting file fills `cnq` from `cna`, `xcp` and `xcg`, which is exact under the same assumption; a measured `cnq` can replace it. The force is held below an airspeed of 1 m/s, where the vehicle file writes it from the dynamic pressure divided by the airspeed (a vehicle file cannot read the scenario's air density).
+
+**Effect.** The lag terms change the damping of the weathercocking by a few per cent for a finned rocket. Below 1 m/s the force is at most a few millinewtons.
+
+**Why acceptable.** Data for the lag terms are seldom available, and the tools users compare with leave them out too.
+
+**What would remove it.** A slot for the damping from the rate of change of the angle of attack (`cmalphadot`), read by a moment model in the template's layout.
 
 ### The axial force is the drag at zero angle of attack
 

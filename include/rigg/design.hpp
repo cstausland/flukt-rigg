@@ -19,11 +19,21 @@ class Files;
 inline constexpr const char* extension_name = "flukt.rigg";
 inline constexpr const char* extension_pointer = "/extensions/flukt.rigg";
 
-/// The extension flukt.rigg: the template a vehicle file was made from.
+/// The extension flukt.rigg: the template a vehicle file was made from, and for a design
+/// whose tables Rigg's methods make, their inputs and the records of what they made
+/// (docs/templates.md, "The extension").
 struct Extension {
     std::string template_name;
     int version = 0;
+    /// The methods' inputs: the rocket's parts, its motor and its finish. Null if none.
+    json inputs;
+    /// The records of what the methods made, by method. Null if none.
+    json generated;
+    /// The warnings' settings: false for none, or an object that changes their limits. Null
+    /// for the template's.
+    json warnings;
 
+    /// {"template": ..., "version": ...}, the extension of a new design.
     [[nodiscard]] json to_json() const;
 };
 
@@ -113,6 +123,25 @@ struct NewOptions {
 /// if files are there already, unless `options.overwrite`.
 std::vector<std::string> create(const Template& t, const std::string& folder, Files& files,
                                 const NewOptions& options = {});
+
+/// What updating a vehicle file to the latest version of its template changed.
+struct UpdateResult {
+    int from = 0;
+    int to = 0;
+    /// What changed, for people: what each version brought, and each place changed.
+    std::vector<std::string> changes;
+
+    /// {"from", "to", "changes"}.
+    [[nodiscard]] json to_json() const;
+};
+
+/// Updates a vehicle file made with an older version of its template to the template's
+/// version, by the template's updates (docs/templates.md, "Versions"): each changes only the
+/// places it names, so the rest of the file, comments included, stays as it was. Throws
+/// rigg::Error, saying why, if the file is not made from a template, is up to date, has been
+/// changed where an update needs it, or does not fit the template afterwards; nothing is
+/// written then.
+UpdateResult update(const std::string& path, const Catalogue& catalogue, Files& files);
 
 /// Marks a vehicle file written by hand as made from `t`, by adding the extension. Throws
 /// rigg::Error, listing why, if the file does not fit the template or already has one. Only

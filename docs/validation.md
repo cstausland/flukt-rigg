@@ -4,7 +4,7 @@ Rigg adds no physics of its own: what its templates compute, Flukt computes, and
 
 | Check | What it compares | Agreement |
 |---|---|---|
-| [RocketPy](#rocketpy) | `rocket.passive_axisymmetric`, filled with RocketPy's numbers by `rigg import` and `rigg fill`, against RocketPy 1.13.0's flight of a hobby rocket to its 1535 m apogee | 5.3 m and 0.36 degrees: 2.6 m from Flukt's terms for the changing mass, 3.0 m from the template's layout |
+| [RocketPy](#rocketpy) | `rocket.passive_axisymmetric`, filled with RocketPy's numbers by `rigg import` and `rigg fill`, against RocketPy 1.13.0's flight of a hobby rocket to its 1535 m apogee | 3.7 m and 0.17 degrees: 2.6 m from Flukt's terms for the changing mass, 1.6 m from the template's layout |
 
 The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`), and print their largest differences.
 
@@ -16,11 +16,11 @@ The rocket and its flight are those of Flukt's comparison with RocketPy 1.13.0: 
 - the pitch damping, which RocketPy computes from each surface's lift, per omega d / V (`--per L/V`);
 - the power-off drag, which fills the coast phase.
 
-The design flies to within 5.3 m of RocketPy's flight, and its axis within 0.36 degrees. The difference is understood part by part:
+The design flies to within 3.7 m of RocketPy's flight, and its axis within 0.17 degrees. The difference is understood part by part:
 
 | Cause | Moves the flight by |
 |---|---|
 | Flukt's terms for the changing mass, which differ from RocketPy's in three identified ways, the largest being RocketPy's jet damping, a quarter of the standard one (Flukt's `docs/validation.md`) | 2.6 m |
-| The template's layout: the normal force in the sine of the angle of attack, not the angle (0.4 m); no normal force from the pitch rate (1.1 m); tables of the whole rocket where RocketPy computes each surface (1.6 m) | 3.0 m |
+| The template's layout: tables of the whole rocket where RocketPy computes each surface | 1.6 m |
 
-Flukt set up with RocketPy's own physics reproduces RocketPy's flight to 0.2 mm and 0.005 degrees at the check's times, which checks the reference itself. `tests/rocketpy/README.md` has the details, the files and how to make them again, and `docs/simplifications.md` the three parts of the layout.
+Flukt set up with RocketPy's own physics reproduces RocketPy's flight to 0.2 mm and 0.005 degrees at the check's times, which checks the reference itself. `tests/rocketpy/README.md` has the details, the files and how to make them again, and `docs/simplifications.md` the layout's part. Version 1 of the template, with the normal force in the sine of the angle of attack and no normal force from the pitch rate, flew to within 5.3 m and 0.36 degrees.

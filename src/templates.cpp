@@ -78,7 +78,7 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
     if (!s.is_object()) {
         throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(s));
     }
-    flukt::check_keys(s, {"title", "description", "unit", "inputs", "at", "required", "kind"}, where);
+    flukt::check_keys(s, {"title", "description", "unit", "inputs", "at", "required", "kind", "default"}, where);
     Slot slot;
     slot.name = name;
     slot.title = text(s, "title", where, true);
@@ -106,10 +106,11 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
         if (!kind) {
             throw flukt::ConfigError(flukt::join_path(where, "kind"),
                                      "expected one of \"quantity\", \"force_coefficient\", \"moment_coefficient\", "
-                                     "\"damping_coefficient\" and \"position\"");
+                                     "\"damping_coefficient\", \"rate_force_coefficient\" and \"position\"");
         }
         slot.kind = *kind;
     }
+    slot.default_fill = text(s, "default", where, false);
     if (slot.kind == SlotKind::position && slot.unit != "m") {
         throw flukt::ConfigError(flukt::join_path(where, "unit"), "a position is in metres: \"unit\": \"m\"");
     }
@@ -157,6 +158,45 @@ Rule read_rule(const json& r, const std::string& where) {
     return rule;
 }
 
+UpdateEdit read_edit(const json& e, const nlohmann::ordered_json& ordered, const std::string& where) {
+    if (!e.is_object()) {
+        throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(e));
+    }
+    flukt::check_keys(e, {"at", "set", "replace", "with", "optional", "comment"}, where);
+    UpdateEdit edit;
+    edit.at = text(e, "at", where, true);
+    check_pointer(edit.at, flukt::join_path(where, "at"));
+    if (e.contains("set") == e.contains("replace")) {
+        throw flukt::ConfigError(where, "an edit gives \"set\", or \"replace\" with \"with\"");
+    }
+    if (e.contains("set")) {
+        edit.kind = UpdateEdit::Kind::set;
+        edit.value = e.at("set");
+        edit.ordered = ordered.at("set");
+        if (e.contains("with") || e.contains("optional")) {
+            throw flukt::ConfigError(where, "\"with\" and \"optional\" go with \"replace\"");
+        }
+    } else {
+        edit.kind = UpdateEdit::Kind::replace;
+        edit.value = e.at("replace");
+        if (!e.contains("with")) {
+            throw flukt::ConfigError(where, "\"replace\" needs \"with\", the new value");
+        }
+        edit.with = e.at("with");
+        if (e.contains("comment")) {
+            throw flukt::ConfigError(flukt::join_path(where, "comment"), "a comment goes with \"set\"");
+        }
+    }
+    if (e.contains("optional")) {
+        if (!e.at("optional").is_boolean()) {
+            throw flukt::ConfigError(flukt::join_path(where, "optional"), "expected true or false");
+        }
+        edit.optional = e.at("optional").get<bool>();
+    }
+    edit.comment = text(e, "comment", where, false);
+    return edit;
+}
+
 std::string rule_kind_name(Rule::Kind kind) {
     switch (kind) {
     case Rule::Kind::exists: return "exists";
@@ -191,13 +231,14 @@ std::string slot_kind_name(SlotKind kind) {
     case SlotKind::moment_coefficient: return "moment_coefficient";
     case SlotKind::damping_coefficient: return "damping_coefficient";
     case SlotKind::position: return "position";
+    case SlotKind::rate_force_coefficient: return "rate_force_coefficient";
     }
     return {};
 }
 
 std::optional<SlotKind> slot_kind(std::string_view name) {
     for (const SlotKind k : {SlotKind::quantity, SlotKind::force_coefficient, SlotKind::moment_coefficient,
-                             SlotKind::damping_coefficient, SlotKind::position}) {
+                             SlotKind::damping_coefficient, SlotKind::position, SlotKind::rate_force_coefficient}) {
         if (slot_kind_name(k) == name) {
             return k;
         }
@@ -225,7 +266,7 @@ json Template::describe() const {
     for (const Slot& s : slots) {
         out["slots"].push_back({{"name", s.name}, {"title", s.title}, {"description", s.description},
                                 {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required},
-                                {"kind", slot_kind_name(s.kind)}});
+                                {"kind", slot_kind_name(s.kind)}, {"default", s.default_fill}});
     }
     out["rules"] = json::array();
     for (const Rule& r : rules) {
@@ -256,7 +297,7 @@ Template read_template(const std::map<std::string, std::string>& files, const st
             throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(doc));
         }
         flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "vehicle",
-                                "scenarios", "slots", "rules"}, "");
+                                "scenarios", "slots", "rules", "updates"}, "");
         if (doc.value("format_version", json()) != 1) {
             throw flukt::ConfigError("format_version", "a template needs \"format_version\": 1");
         }
@@ -313,6 +354,44 @@ Template read_template(const std::map<std::string, std::string>& files, const st
             }
             for (std::size_t i = 0; i < rules.size(); ++i) {
                 t.rules.push_back(read_rule(rules[i], flukt::index_path("rules", i)));
+            }
+        }
+        if (doc.contains("updates")) {
+            const json& updates = doc.at("updates");
+            if (!updates.is_array()) {
+                throw flukt::ConfigError("updates", "expected a list of updates, one for each version from 2");
+            }
+            for (std::size_t i = 0; i < updates.size(); ++i) {
+                const std::string where = flukt::index_path("updates", i);
+                const json& u = updates[i];
+                if (!u.is_object()) {
+                    throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(u));
+                }
+                flukt::check_keys(u, {"to", "description", "edits"}, where);
+                TemplateUpdate update;
+                const int expected = static_cast<int>(i) + 2;
+                if (!u.contains("to") || u.at("to") != expected) {
+                    throw flukt::ConfigError(flukt::join_path(where, "to"),
+                                             "expected the version it updates to, " + std::to_string(expected) +
+                                                 ": the updates go from version 2 up, one for each version");
+                }
+                update.to = expected;
+                update.description = text(u, "description", where, true);
+                if (!u.contains("edits") || !u.at("edits").is_array()) {
+                    throw flukt::ConfigError(flukt::join_path(where, "edits"), "expected a list of edits");
+                }
+                const json& edits = u.at("edits");
+                // The same edits with their keys in order, for the text an update adds.
+                const nlohmann::ordered_json ordered = nlohmann::ordered_json::parse(found->second, nullptr, true, true);
+                for (std::size_t j = 0; j < edits.size(); ++j) {
+                    update.edits.push_back(read_edit(edits[j], ordered.at("updates").at(i).at("edits").at(j),
+                                                     flukt::index_path(flukt::join_path(where, "edits"), j)));
+                }
+                t.updates.push_back(std::move(update));
+            }
+            if (!t.updates.empty() && t.updates.back().to != t.version) {
+                throw flukt::ConfigError("updates", "the updates must reach the template's version, " +
+                                                        std::to_string(t.version));
             }
         }
     } catch (const flukt::ConfigError& e) {

@@ -11,7 +11,7 @@
 
   "name": "New rocket",
   "description": "A fin-stabilised rocket with a solid motor and a parachute",
-  "fidelity": "Rigid body with six degrees of freedom and jet damping; aerodynamic coefficients from tables of Mach number, the normal force linear in the sine of the angle of attack, the drag switching to a table of the burnt-out motor at burnout; mass properties from tables of time",
+  "fidelity": "Rigid body with six degrees of freedom and jet damping; aerodynamic coefficients from tables of Mach number, the normal force linear in the angle of attack and in the pitch and yaw rates, the drag switching to a table of the burnt-out motor at burnout; mass properties from tables of time",
 
   "parameters": {
     "cn_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5],
@@ -49,6 +49,7 @@
       "cna": "cna_example",
       "xcp": "xcp_example",
       "cmq": "cmq_example",
+      "cnq": "cnq_estimate",
       "clp": "clp_example",
       "cld": "cld_example",
       "cd": "cd_example",
@@ -61,6 +62,12 @@
 
       // Derived from the slots.
       "static_margin": "(xcp - xcg) / vehicle.reference_length",
+      // The normal force from the pitch rate, from the normal force and the centre of pressure:
+      // exact while each part's normal force follows the angle of attack the rotation gives it.
+      "cnq_estimate": "2 * cna * (xcp - xcg) / vehicle.reference_length",
+      // The rate force's size per radian per second of pitch or yaw rate: rho V S L cnq / 4, from
+      // the dynamic pressure (held below 1 m/s, where it is negligible).
+      "rate_force_scale": "cn_factor * cnq * aero.dynamic_pressure * vehicle.reference_area * vehicle.reference_length / (2 * max(aero.airspeed, 1))",
 
       // The tables, by ID.
       "cna_example": { "table": "data/cna.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
@@ -102,11 +109,18 @@
       "aerodynamics": {
         "type": "axisymmetric",
         "ca": "ca_factor * cd",
-        "cn": "cn_factor * cna * sin(aero.alpha_total)",
+        "cn": "cn_factor * cna * aero.alpha_total",
         "reference_point": ["-xcp", 0, 0],
         "cmq": "cmq",
         "clp": "clp",
         "cl": "cld * fin_cant"
+      },
+      // The normal force from the pitch and yaw rates (the slot cnq), at the centre of mass:
+      // the fins meet the air at another angle as the rocket turns. Its moment is in cmq.
+      "rate_force": {
+        "type": "force",
+        "frame": "body",
+        "components": [0, "rate_force_scale * aero.angular_velocity.z", "-rate_force_scale * aero.angular_velocity.y"]
       }
     }
   },
@@ -144,6 +158,6 @@
   "default_profile": "nominal",
 
   "extensions": {
-    "flukt.rigg": { "template": "rocket.passive_axisymmetric", "version": 1 }
+    "flukt.rigg": { "template": "rocket.passive_axisymmetric", "version": 2 }
   }
 }

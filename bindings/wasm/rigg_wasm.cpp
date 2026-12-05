@@ -48,6 +48,7 @@ EMSCRIPTEN_DECLARE_VAL_TYPE(Paths)
 EMSCRIPTEN_DECLARE_VAL_TYPE(CheckReport)
 EMSCRIPTEN_DECLARE_VAL_TYPE(ImportResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(FillResult)
+EMSCRIPTEN_DECLARE_VAL_TYPE(UpdateResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(Value)
 EMSCRIPTEN_DECLARE_VAL_TYPE(OptionalValue)
 EMSCRIPTEN_DECLARE_VAL_TYPE(Position)
@@ -232,6 +233,18 @@ void adopt_only(const std::string& path, const std::string& name, Files files) {
     adopt(path, name, files, AdoptOptions(val::undefined()));
 }
 
+UpdateResult update(const std::string& path, Files files, AdoptOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        check_keys(o, {"templates"}, "update");
+        JsFiles js(files);
+        const rigg::UpdateResult r = rigg::update(path, catalogue(o, js.files()), js.files());
+        js.write_back();
+        return UpdateResult(to_val(r.to_json()));
+    });
+}
+UpdateResult update_only(const std::string& path, Files files) { return update(path, files, AdoptOptions(val::undefined())); }
+
 ImportResult import_table(const std::string& vehicle, const std::string& table, Files files, ImportOptions options) {
     return guarded([&] {
         json o = to_json(options);
@@ -354,6 +367,7 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "{ id: string; file: string; points: number; input: string; input_min: number; input_max: number; "
         "conversions: string[]; filled: { places: string[]; changes: string[] } }");
     register_type<FillResult>("{ places: string[]; changes: string[] }");
+    register_type<UpdateResult>("{ from: number; to: number; changes: string[] }");
     register_type<Value>("any");
     register_type<OptionalValue>("any");
     register_type<Position>("{ line: number; column: number } | undefined");
@@ -372,6 +386,8 @@ EMSCRIPTEN_BINDINGS(rigg) {
     function("check", &check_only);
     function("adopt", &adopt);
     function("adopt", &adopt_only);
+    function("update", &update);
+    function("update", &update_only);
     function("importTable", &import_table);
     function("fill", &fill);
     function("fill", &fill_only);

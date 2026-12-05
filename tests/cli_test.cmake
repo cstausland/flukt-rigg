@@ -28,7 +28,7 @@ rigg_run(2 "unknown command \"frobnicate\"" frobnicate)
 rigg_run(2 "rigg check does not take --overwrite" check x.jsonc --overwrite)
 rigg_run(2 "rigg new needs --template" new rocket)
 
-rigg_run(0 "rocket\\.passive_axisymmetric +version 1 +Passive axisymmetric rocket" templates)
+rigg_run(0 "rocket\\.passive_axisymmetric +version 2 +Passive axisymmetric rocket" templates)
 rigg_run(0 "\"name\": \"rocket.passive_axisymmetric\"" templates --json)
 rigg_run(0 "cna +1/rad +over aero\\.mach +Normal force coefficient slope" template rocket.passive_axisymmetric)
 rigg_run(1 "did you mean \"rocket.passive_axisymmetric\"" template rocket.passive)
@@ -36,7 +36,7 @@ rigg_run(1 "did you mean \"rocket.passive_axisymmetric\"" template rocket.passiv
 # A new design, and its check.
 rigg_run(0 "Wrote 14 files from the template rocket\\.passive_axisymmetric" new rocket --template rocket.passive_axisymmetric --name "My rocket")
 rigg_run(1 "these files are there already" new rocket --template rocket.passive_axisymmetric)
-rigg_run(0 "rocket/vehicle.jsonc: a vehicle file\nFlukt: accepts it; the template's scenario launch sets it up\nTemplate: rocket.passive_axisymmetric, version 1 \\(Passive axisymmetric rocket\\)\nIt fits the template\\.\nSlots:\n  cna +table cna_example \\(data/cna.csv\\)"
+rigg_run(0 "rocket/vehicle.jsonc: a vehicle file\nFlukt: accepts it; the template's scenario launch sets it up\nTemplate: rocket.passive_axisymmetric, version 2 \\(Passive axisymmetric rocket\\)\nIt fits the template\\.\nSlots:\n  cna +table cna_example \\(data/cna.csv\\)"
          check rocket/vehicle.jsonc)
 rigg_run(0 "a scenario flying rocket/vehicle.jsonc\nFlukt: accepts it; it ran to [0-9.]+ s \\(stop condition"
          check rocket/scenarios/launch.jsonc --run)
@@ -54,14 +54,24 @@ rigg_run(0 "Filled the slot cmq with -160" fill rocket/vehicle.jsonc cmq -160)
 rigg_run(2 "--phase, --profile and --mode say where --fill fills the slot" import rocket/vehicle.jsonc tunnel.csv --slot cna --phase coast)
 rigg_run(2 "rigg import needs --slot" import rocket/vehicle.jsonc tunnel.csv)
 rigg_run(1 "has no slot \"cnaa\"; did you mean \"cna\"" fill rocket/vehicle.jsonc cnaa 1)
-rigg_run(0 "It fits the template\\.\nSlots:\n  cna +table cna_tunnel\n  xcp +table xcp_example \\(data/xcp\\.csv\\)\n  cmq +a number\n  clp"
+rigg_run(0 "It fits the template\\.\nSlots:\n  cna +table cna_tunnel\n  xcp +table xcp_example \\(data/xcp\\.csv\\)\n  cmq +a number\n  cnq +the variable cnq_estimate\n  clp"
          check rocket/vehicle.jsonc)
 
 # Hand edits: a comment survives Rigg's checks, and a broken layout is reported.
 file(READ "${WORK_DIR}/rocket/vehicle.jsonc" vehicle)
-string(REPLACE "\"cn\": \"cn_factor * cna * sin(aero.alpha_total)\"" "\"cn\": \"cna * aero.alpha_total\"" broken "${vehicle}")
+string(REPLACE "\"cn\": \"cn_factor * cna * aero.alpha_total\"" "\"cn\": \"cna * sin(aero.alpha_total)\"" broken "${vehicle}")
 file(WRITE "${WORK_DIR}/rocket/vehicle.jsonc" "${broken}")
 rigg_run(1 "It does not fit the template:\n  setup\\.models\\.aerodynamics\\.cn: the template's layout has" check rocket/vehicle.jsonc)
+
+# A file made with version 1 of the template is updated to the latest.
+string(REPLACE "\"cn\": \"cn_factor * cna * aero.alpha_total\"" "\"cn\": \"cn_factor * cna * sin(aero.alpha_total)\"" old "${vehicle}")
+string(REPLACE "\"version\": 2 }" "\"version\": 1 }" old "${old}")
+file(WRITE "${WORK_DIR}/rocket/vehicle.jsonc" "${old}")
+rigg_run(1 "made with version 1 of the template, which is now at version 2: rigg update rocket/vehicle\\.jsonc updates it"
+         check rocket/vehicle.jsonc --no-flukt)
+rigg_run(0 "Updated rocket/vehicle\\.jsonc from version 1 to version 2 of its template:\n  version 2: The normal force is linear in the angle of attack.*\n  changed setup\\.models\\.aerodynamics\\.cn"
+         update rocket/vehicle.jsonc)
+rigg_run(1 "there is nothing to update" update rocket/vehicle.jsonc)
 file(WRITE "${WORK_DIR}/rocket/vehicle.jsonc" "${vehicle}")
 
 # A file written by hand: Rigg says what it fits, and adopts it.
@@ -72,7 +82,7 @@ endif()
 file(WRITE "${WORK_DIR}/rocket/vehicle.jsonc" "${by_hand}")
 rigg_run(0 "Not made by Rigg: the vehicle has no extension flukt\\.rigg\\.\nIt fits the template rocket\\.passive_axisymmetric: rigg adopt rocket/vehicle\\.jsonc"
          check rocket/scenarios/launch.jsonc)
-rigg_run(0 "rocket/vehicle\\.jsonc is now marked as made from the template rocket\\.passive_axisymmetric, version 1"
+rigg_run(0 "rocket/vehicle\\.jsonc is now marked as made from the template rocket\\.passive_axisymmetric, version 2"
          adopt rocket/vehicle.jsonc --template rocket.passive_axisymmetric)
 rigg_run(0 "It fits the template\\." check rocket/vehicle.jsonc)
 file(READ "${WORK_DIR}/rocket/vehicle.jsonc" adopted)

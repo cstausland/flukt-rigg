@@ -2,6 +2,12 @@
 
 Every change that a user of Rigg may notice: in the templates, the files Rigg writes, the command-line program, and the C++, Python and JavaScript interfaces. Versions before 1.0 may change them; each such change is listed here, with what to do about it.
 
+## 0.2.0 (unreleased)
+
+- **`rocket.passive_axisymmetric` is at version 2.** The normal force is linear in the angle of attack, as in Barrowman's method, RocketPy and OpenRocket, not in its sine; and the pitch and yaw rates give a normal force too, by a new slot `cnq`, which the starting file fills from `cna`, `xcp` and `xcg`. Against RocketPy the design now flies to within 3.7 m and 0.17 degrees, from 5.3 m and 0.36 degrees. *What to do*: files made with Rigg 0.1.0 are at version 1 and no longer fit; `rigg update <vehicle file>` updates them, changing only the places the update names.
+- **`rigg update`**, and templates' `updates`, which say how to bring files made with older versions up to date (`docs/templates.md`, "Versions"). `rigg check` on an older file says to run it.
+- **A slot kind `rate_force_coefficient`**, for a force per rate, which `rigg import` converts by the reference area and length and by `--per L/V`; and a slot's `default`, an expression of the template's own that `rigg check` does not note as unchecked. Slots may be filled with a variable that holds an expression.
+
 ## 0.1.0 (2 December 2026)
 
 The first public release, built on Flukt 0.2.0.

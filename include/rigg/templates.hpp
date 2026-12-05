@@ -24,7 +24,8 @@ enum class SlotKind {
     force_coefficient,    ///< Also scales with the reference area: CN, CD, CN per angle.
     moment_coefficient,   ///< Also with the reference area and length: a roll moment.
     damping_coefficient,  ///< Also with the area and the length squared, and per omega L/V or L/(2V).
-    position              ///< A distance aft of the vehicle's reference point, from another origin.
+    position,             ///< A distance aft of the vehicle's reference point, from another origin.
+    rate_force_coefficient  ///< A force per omega L/V or L/(2V): with the area and the length.
 };
 
 /// The name of a kind as templates write it ("force_coefficient"), and back.
@@ -48,6 +49,10 @@ struct Slot {
     /// What kind of quantity it is, which says how a table given in another convention is
     /// converted (docs/templates.md, "Importing tables").
     SlotKind kind = SlotKind::quantity;
+    /// The variable the starting file fills it with, if that is an expression of the
+    /// template's own, such as an estimate from other slots: Rigg notes other expressions
+    /// as unchecked, but not this one.
+    std::string default_fill;
 };
 
 /// A condition a vehicle file must meet to fit its template.
@@ -60,6 +65,34 @@ struct Rule {
     json value;
     /// Why the template needs it, for the message when the file breaks it.
     std::string why;
+};
+
+/// One change that updates a vehicle file to a newer version of its template.
+struct UpdateEdit {
+    enum class Kind {
+        set,     ///< Adds `value` where there is nothing.
+        replace  ///< Replaces `value` with `with`.
+    };
+    /// Where, as a JSON pointer.
+    std::string at;
+    Kind kind = Kind::set;
+    json value;
+    json with;
+    /// For set: the value with its keys in the template's order, for the text it adds.
+    nlohmann::ordered_json ordered;
+    /// For replace: leave a place that holds something else alone, rather than fail. For
+    /// texts people may have written their own of, such as the fidelity.
+    bool optional = false;
+    /// For set: the comment above a member it adds.
+    std::string comment;
+};
+
+/// How to update a vehicle file from the version before `to` to the version `to`.
+struct TemplateUpdate {
+    int to = 2;
+    /// What changed, for people.
+    std::string description;
+    std::vector<UpdateEdit> edits;
 };
 
 /// A scenario that comes with the template.
@@ -79,6 +112,9 @@ struct Template {
     std::vector<StartingScenario> scenarios;
     std::vector<Slot> slots;
     std::vector<Rule> rules;
+    /// How to update files made with older versions, in order of the version reached: one
+    /// for each version from 2 to `version`, or none if older files cannot be updated.
+    std::vector<TemplateUpdate> updates;
     /// The starting files by their paths in the template's folder: every file except
     /// template.jsonc.
     std::map<std::string, std::string> files;

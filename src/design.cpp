@@ -220,7 +220,12 @@ void classify(const Slot& slot, const json& def, const std::string& at, const st
         } else if (target != nullptr) {
             fill.kind = SlotFill::Kind::expression;
             fill.table = name;
-            note("is the variable " + name + ", which is not a table or a number; Rigg does not check it");
+            if (name == slot.default_fill && target->is_string()) {
+                fit.slots.push_back(std::move(fill));
+                return;  // The template's own estimate.
+            }
+            note("is the variable " + name + (target->is_string() ? ", an expression; Rigg does not check what it depends on"
+                                                                  : ", which is not a table or a number; Rigg does not check it"));
         } else {
             fill.kind = SlotFill::Kind::expression;
             note("is the expression \"" + name + "\"; Rigg does not check what it depends on");
@@ -230,6 +235,45 @@ void classify(const Slot& slot, const json& def, const std::string& at, const st
         note("is not a table, a number or an expression; Rigg does not check it");
     }
     fit.slots.push_back(std::move(fill));
+}
+
+/// Applies the template's updates from `from` to its version to the document. Throws
+/// rigg::Error, naming the place, where the file has been changed where an update needs it.
+std::vector<std::string> apply_updates(jsonc::Document& doc, const Template& t, int from) {
+    if (static_cast<int>(t.updates.size()) != t.version - 1) {
+        throw Error("the template " + t.name + " has no updates from version " + std::to_string(from) +
+                    "; make the design again from the template, or change its file by hand");
+    }
+    std::vector<std::string> changes;
+    for (const TemplateUpdate& u : t.updates) {
+        if (u.to <= from) {
+            continue;
+        }
+        changes.push_back("version " + std::to_string(u.to) + ": " + u.description);
+        for (const UpdateEdit& e : u.edits) {
+            const std::string where = jsonc::describe_pointer(e.at);
+            const std::optional<json> found = doc.get(e.at);
+            if (e.kind == UpdateEdit::Kind::set) {
+                if (!found) {
+                    doc.set_ordered(e.at, e.ordered, e.comment);
+                    changes.push_back("added " + where);
+                } else if (*found != e.value) {
+                    throw Error(where + " is in the file already, as " + dump(*found) + "; version " +
+                                std::to_string(u.to) + " of the template has " + dump(e.value) +
+                                " there. Rename or remove the file's own, then update");
+                }
+            } else if (found && *found == e.value) {
+                doc.set(e.at, e.with);
+                changes.push_back("changed " + where);
+            } else if (!(found && *found == e.with) && !e.optional) {
+                throw Error(where + (found ? " has been changed to " + dump(*found) : std::string(" is missing")) +
+                            ", where version " + std::to_string(u.to) + " of the template changes " + dump(e.value) +
+                            " to " + dump(e.with) + ". Set it back, or make the change by hand and set the extension's version");
+            }
+        }
+    }
+    doc.set(std::string(extension_pointer) + "/version", t.version);
+    return changes;
 }
 
 std::string kind_name(SlotFill::Kind kind) {
@@ -321,6 +365,10 @@ json Extension::to_json() const {
     return {{"template", template_name}, {"version", version}};
 }
 
+json UpdateResult::to_json() const {
+    return {{"from", from}, {"to", to}, {"changes", changes}};
+}
+
 std::string Problem::where() const {
     return jsonc::describe_pointer(at);
 }
@@ -368,11 +416,34 @@ std::optional<Extension> read_extension(const json& file, std::vector<Problem>& 
         problems.push_back({at, "expected an object such as {\"template\": \"rocket.passive_axisymmetric\", \"version\": 1}"});
         return out;
     }
+    const std::vector<std::string> known{"template", "version", "inputs", "generated", "warnings"};
     for (const auto& [key, value] : e->items()) {
-        if (key != "template" && key != "version") {
-            const std::string close = flukt::closest_match(key, {"template", "version"});
+        if (std::find(known.begin(), known.end(), key) == known.end()) {
+            const std::string close = flukt::closest_match(key, known);
             problems.push_back({at + "/" + jsonc::escape_token(key),
                                 "Rigg does not know this key" + (close.empty() ? "" : "; did you mean \"" + close + "\"?")});
+        }
+    }
+    if (e->contains("inputs")) {
+        if (e->at("inputs").is_object()) {
+            out.inputs = e->at("inputs");
+        } else {
+            problems.push_back({at + "/inputs", "expected an object of the methods' inputs (rigg inputs --example writes one)"});
+        }
+    }
+    if (e->contains("generated")) {
+        if (e->at("generated").is_object()) {
+            out.generated = e->at("generated");
+        } else {
+            problems.push_back({at + "/generated", "expected an object of what the methods made, by method, as rigg generate writes it"});
+        }
+    }
+    if (e->contains("warnings")) {
+        if (e->at("warnings").is_object() || e->at("warnings") == false) {
+            out.warnings = e->at("warnings");
+        } else {
+            problems.push_back({at + "/warnings", "expected false for no warnings, or an object of the warnings' limits, "
+                                                  "such as {\"static_margin\": {\"min\": 1.5}}"});
         }
     }
     if (!e->contains("template") || !e->at("template").is_string()) {
@@ -447,6 +518,7 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
     // The file that holds the vehicle: this one, or the vehicle file a scenario names.
     std::string vehicle_path = path;
     json vehicle = value;
+    std::string vehicle_text = *text;
     bool have_vehicle = true;
     if (kind != "vehicle" && jsonc::lookup(value, extension_pointer) == nullptr) {
         const json* ref = jsonc::lookup(value, "/vehicle");
@@ -458,8 +530,9 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
         }
         if (!file.empty()) {
             vehicle_path = join_path(parent_folder(path), file);
-            if (const std::optional<std::string> vehicle_text = files.read(vehicle_path)) {
-                vehicle = jsonc::Document(*vehicle_text, vehicle_path).value();
+            if (std::optional<std::string> read = files.read(vehicle_path)) {
+                vehicle_text = *std::move(read);
+                vehicle = jsonc::Document(vehicle_text, vehicle_path).value();
             } else {
                 have_vehicle = false;
                 problems.push_back({"/vehicle", "cannot read the vehicle file '" + vehicle_path + "'"});
@@ -497,12 +570,31 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
                 problems.push_back({std::string(extension_pointer) + "/version",
                                     "made with version " + std::to_string(extension->version) + " of the template, but this Rigg knows only up to version " +
                                         std::to_string(t->version) + "; update Rigg"});
-            } else {
-                if (extension->version < t->version) {
-                    notes.push_back({std::string(extension_pointer) + "/version",
-                                     "made with version " + std::to_string(extension->version) + " of the template; it is now at version " +
-                                         std::to_string(t->version)});
+            } else if (extension->version < t->version) {
+                // Checked as it would be once updated, which is what the user is to do.
+                const std::string at = std::string(extension_pointer) + "/version";
+                const std::string made = "made with version " + std::to_string(extension->version) +
+                                         " of the template, which is now at version " + std::to_string(t->version);
+                try {
+                    jsonc::Document updated(vehicle_text, vehicle_path);
+                    const std::vector<std::string> changes = apply_updates(updated, *t, extension->version);
+                    std::string what;
+                    for (const TemplateUpdate& u : t->updates) {
+                        if (u.to > extension->version) {
+                            what += " " + u.description;
+                        }
+                    }
+                    problems.push_back({at, made + ": rigg update " + vehicle_path + " updates it." + what});
+                    const Fit fit = check_fit(*t, updated.value());
+                    for (const Problem& p : fit.problems) {
+                        problems.push_back({p.at, "after the update: " + p.message});
+                    }
+                    notes.insert(notes.end(), fit.notes.begin(), fit.notes.end());
+                    report["slots"] = fit.to_json()["slots"];
+                } catch (const Error& e) {
+                    problems.push_back({at, made + ", and rigg update cannot update it: " + e.what()});
                 }
+            } else {
                 Fit fit = check_fit(*t, vehicle);
                 problems.insert(problems.end(), fit.problems.begin(), fit.problems.end());
                 notes.insert(notes.end(), fit.notes.begin(), fit.notes.end());
@@ -556,7 +648,7 @@ std::vector<std::string> create(const Template& t, const std::string& folder, Fi
         std::string out = content;
         if (path == t.vehicle) {
             jsonc::Document doc(content, target);
-            doc.set(extension_pointer, Extension{t.name, t.version}.to_json());
+            doc.set(extension_pointer, json{{"template", t.name}, {"version", t.version}});
             if (!options.name.empty()) {
                 doc.set("/name", options.name);
             }
@@ -566,6 +658,50 @@ std::vector<std::string> create(const Template& t, const std::string& folder, Fi
         written.push_back(target);
     }
     return written;
+}
+
+UpdateResult update(const std::string& path, const Catalogue& catalogue, Files& files) {
+    const std::optional<std::string> text = files.read(path);
+    if (!text) {
+        throw Error("cannot read the file '" + path + "'");
+    }
+    jsonc::Document doc(*text, path);
+    std::vector<Problem> problems;
+    const std::optional<Extension> e = read_extension(doc.value(), problems);
+    if (!e) {
+        throw Error(path + " is not made from a template: it has no extension flukt.rigg");
+    }
+    if (!problems.empty()) {
+        throw Error(path + ": " + problems.front().where() + ": " + problems.front().message);
+    }
+    const Template& t = catalogue.get(e->template_name);
+    if (e->version == t.version) {
+        throw Error(path + " is made with version " + std::to_string(t.version) + " of the template " + t.name +
+                    ", its latest: there is nothing to update");
+    }
+    if (e->version > t.version) {
+        throw Error(path + " is made with version " + std::to_string(e->version) + " of the template " + t.name +
+                    ", but this Rigg knows only up to version " + std::to_string(t.version) + "; update Rigg");
+    }
+    UpdateResult r;
+    r.from = e->version;
+    r.to = t.version;
+    try {
+        r.changes = apply_updates(doc, t, e->version);
+    } catch (const Error& error) {
+        throw Error(path + ": cannot update it from version " + std::to_string(e->version) + ": " + error.what());
+    }
+    const Fit fit = check_fit(t, doc.value());
+    if (!fit.fits()) {
+        std::string message = path + " would not fit version " + std::to_string(t.version) + " of the template " +
+                              t.name + " once updated, so it is left as it was:";
+        for (const Problem& p : fit.problems) {
+            message += "\n  " + (p.at.empty() ? "" : p.where() + ": ") + p.message;
+        }
+        throw Error(message);
+    }
+    files.write(path, doc.text());
+    return r;
 }
 
 void adopt(const std::string& path, const Template& t, Files& files) {
@@ -600,7 +736,7 @@ void adopt(const std::string& path, const Template& t, Files& files) {
         }
         throw Error(message);
     }
-    doc.set(extension_pointer, Extension{t.name, t.version}.to_json());
+    doc.set(extension_pointer, json{{"template", t.name}, {"version", t.version}});
     files.write(path, doc.text());
 }
 

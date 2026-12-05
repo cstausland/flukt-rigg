@@ -225,7 +225,7 @@ TEST_CASE("design: checking files") {
         CHECK_FALSE(r.contains("flukt"));
     }
     SUBCASE("a newer version of the template") {
-        edit("/extensions/flukt.rigg/version", 2);
+        edit("/extensions/flukt.rigg/version", 3);
         const json r = rigg::check("r/vehicle.jsonc", catalogue, files, {.flukt = false});
         CHECK(r["problems"][0]["where"] == "extensions.flukt.rigg.version");
         CHECK(r["problems"][0]["message"].get<std::string>().find("update Rigg") != std::string::npos);
@@ -273,6 +273,70 @@ TEST_CASE("design: checking files") {
     }
 }
 
+TEST_CASE("design: updating a file made with an older version of its template") {
+    const rigg::Catalogue catalogue = rigg::Catalogue::built_in();
+    rigg::MemoryFiles files;
+    (void)rigg::create(rocket(), "r", files);
+    // The file as version 1 wrote it: version 2's changes undone.
+    rigg::jsonc::Document doc(*files.read("r/vehicle.jsonc"), "r/vehicle.jsonc");
+    doc.set("/setup/models/aerodynamics/cn", "cn_factor * cna * sin(aero.alpha_total)");
+    for (const char* p : {"/setup/variables/cnq", "/setup/variables/cnq_estimate", "/setup/variables/rate_force_scale",
+                          "/setup/models/rate_force"}) {
+        doc.remove(p);
+    }
+    doc.set("/extensions/flukt.rigg/version", 1);
+    const std::string version1 = doc.text();
+    files.write("r/vehicle.jsonc", version1);
+    const auto update_error = [&] {
+        try {
+            (void)rigg::update("r/vehicle.jsonc", catalogue, files);
+        } catch (const rigg::Error& e) {
+            return std::string(e.what());
+        }
+        return std::string();
+    };
+
+    SUBCASE("rigg check says to update it, and rigg update does") {
+        const json before = rigg::check("r/vehicle.jsonc", catalogue, files, {.flukt = false});
+        INFO(before.dump(2));
+        CHECK(before["passed"] == false);
+        REQUIRE(before["problems"].size() == 1);
+        CHECK(before["problems"][0]["message"].get<std::string>().find(
+                  "made with version 1 of the template, which is now at version 2: rigg update r/vehicle.jsonc updates it.") == 0);
+        CHECK(before["slots"].size() == rocket().slots.size() + 2);
+
+        const rigg::UpdateResult r = rigg::update("r/vehicle.jsonc", catalogue, files);
+        CHECK(r.from == 1);
+        CHECK(r.to == 2);
+        CHECK(r.changes == std::vector<std::string>{r.changes[0], "changed setup.models.aerodynamics.cn",
+                                                    "added setup.variables.cnq", "added setup.variables.cnq_estimate",
+                                                    "added setup.variables.rate_force_scale", "added setup.models.rate_force"});
+        const json after = rigg::check("r/vehicle.jsonc", catalogue, files, {.run = true});
+        INFO(after.dump(2));
+        CHECK(after["passed"] == true);
+        CHECK(after["notes"].empty());
+        // Only the places the update names change: comments elsewhere stay.
+        const std::string text = *files.read("r/vehicle.jsonc");
+        CHECK(text.find("// The template's slots: each names the table that fills it.") != std::string::npos);
+        CHECK(text.find("// The template's slot cnq (since version 2)") != std::string::npos);
+        CHECK(update_error().find("its latest: there is nothing to update") != std::string::npos);
+    }
+    SUBCASE("a file changed where an update needs it is left as it was") {
+        rigg::jsonc::Document changed_doc(version1, "r/vehicle.jsonc");
+        changed_doc.set("/setup/variables/cnq_estimate", 40);
+        files.write("r/vehicle.jsonc", changed_doc.text());
+        CHECK(update_error().find("setup.variables.cnq_estimate is in the file already, as 40") != std::string::npos);
+        CHECK(*files.read("r/vehicle.jsonc") == changed_doc.text());
+
+        changed_doc = rigg::jsonc::Document(version1, "r/vehicle.jsonc");
+        changed_doc.set("/setup/models/aerodynamics/cn", "cna * sin(aero.alpha_total)");
+        files.write("r/vehicle.jsonc", changed_doc.text());
+        CHECK(update_error().find("setup.models.aerodynamics.cn has been changed to") != std::string::npos);
+        const json report = rigg::check("r/vehicle.jsonc", catalogue, files, {.flukt = false});
+        CHECK(report["problems"][0]["message"].get<std::string>().find("and rigg update cannot update it") != std::string::npos);
+    }
+}
+
 TEST_CASE("design: Flukt's example rocket, written by hand") {
     rigg::DiskFiles files;
     const std::string path = RIGG_FLUKT_SOURCE_DIR "/examples/vehicles/example_rocket/vehicle.jsonc";
@@ -290,7 +354,7 @@ TEST_CASE("design: new designs") {
     CHECK(std::find(written.begin(), written.end(), "a/b/data/thrust.csv") != written.end());
     const rigg::jsonc::Document doc(*files.read("a/b/vehicle.jsonc"));
     CHECK(doc.get("/name") == json("Test rocket"));
-    CHECK(doc.get("/extensions/flukt.rigg/version") == json(1));
+    CHECK(doc.get("/extensions/flukt.rigg/version") == json(2));
     CHECK(doc.text().find("// The template's slots: each names the table that fills it.") != std::string::npos);
 
     try {

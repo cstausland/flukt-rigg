@@ -105,6 +105,20 @@ test("adopting a file written by hand", () => {
     assert.equal(rigg.check("rocket/vehicle.jsonc", files).fits, true);
 });
 
+test("updating a file made with an older version of its template", () => {
+    const files = design();
+    const doc = new rigg.Document(files["rocket/vehicle.jsonc"]);
+    doc.set("/setup/models/aerodynamics/cn", "cn_factor * cna * sin(aero.alpha_total)");
+    doc.set("/extensions/flukt.rigg/version", 1);
+    files["rocket/vehicle.jsonc"] = doc.text;
+    doc.delete();
+    assert.equal(rigg.check("rocket/vehicle.jsonc", files, { flukt: false }).fits, false);
+    const r = rigg.update("rocket/vehicle.jsonc", files);
+    assert.equal(r.from, 1);
+    assert.equal(r.to, 2);
+    assert.equal(rigg.check("rocket/vehicle.jsonc", files, { flukt: false }).fits, true);
+});
+
 test("the JSONC editor", () => {
     const doc = new rigg.Document('{\n  // The mass.\n  "mass": 25.0\n}\n', "rocket.jsonc");
     assert.deepEqual(doc.value, { mass: 25 });

@@ -31,7 +31,7 @@ from ._flukt_rigg import Document, Error, __version__, flukt_version  # noqa: F4
 from . import _flukt_rigg as _core
 
 __all__ = ["Document", "Error", "__version__", "flukt_version", "templates", "template", "new", "check",
-           "adopt", "import_table", "fill", "unfill"]
+           "adopt", "update", "import_table", "fill", "unfill"]
 
 
 def _folders(templates):
@@ -75,6 +75,14 @@ def adopt(path, template, templates=None):
     """Marks a vehicle file written by hand as made from `template`, by adding the extension
     flukt.rigg; nothing else in it changes. Raises Error, saying why, if it does not fit."""
     _core.adopt(_os.fspath(path), template, _folders(templates))
+
+
+def update(path, templates=None):
+    """Updates a vehicle file made with an older version of its template to the template's
+    latest version, changing only the places the template's updates name (docs/templates.md,
+    "Versions"). Raises Error, saying why, if it cannot; nothing is written then. Returns
+    {"from", "to", "changes"}."""
+    return _core.update(_os.fspath(path), _folders(templates))
 
 
 def import_table(vehicle, table, slot, *, id=None, column=None, input_column=None, unit=None, input_unit=None,

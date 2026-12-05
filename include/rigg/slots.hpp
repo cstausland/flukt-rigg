@@ -38,7 +38,7 @@ struct FillResult {
 
 /// Fills a slot of the vehicle file at `path` with `value`: the ID of a table among the
 /// variables (of the mode or phase, or of the setup), the name of a variable that holds a
-/// number, or a number. A table must be over the slot's inputs. When a table of anything but
+/// number or an expression, or a number. A table must be over the slot's inputs. When a table of anything but
 /// time fills a slot, the vehicle's envelope for its input is narrowed to the table's range,
 /// where it is wider. Throws rigg::Error, saying why, if the slot, the place or the value does
 /// not suit; the file is then left as it was.
@@ -61,7 +61,7 @@ struct Convention {
     /// vehicle's if not set.
     std::optional<double> reference_area;
     std::optional<double> reference_length;
-    /// For damping coefficients: k in "per omega L / (k V)", 2 as in Flukt or 1.
+    /// For damping and rate coefficients: k in "per omega L / (k V)", 2 as in Flukt or 1.
     double rate_divisor = 2.0;
     /// For positions: where they are measured from, as a distance (m) aft of the vehicle's
     /// reference point, and whether they count forward from there.

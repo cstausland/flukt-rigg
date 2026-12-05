@@ -83,7 +83,7 @@ A phase is named by its name, in every profile that has one of that name, or wit
 ```
 my_rocket/vehicle.jsonc: a vehicle file
 Flukt: accepts it; the template's scenario launch sets it up
-Template: rocket.passive_axisymmetric, version 1 (Passive axisymmetric rocket)
+Template: rocket.passive_axisymmetric, version 2 (Passive axisymmetric rocket)
 It fits the template.
 Slots:
   cna               table cna_tunnel (data/cna_tunnel.csv)
@@ -97,7 +97,7 @@ Slots:
 
   ```
   It does not fit the template:
-    setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * sin(aero.alpha_total)" here, not "cna * aero.alpha_total" (the normal force reads the slot cna)
+    setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * aero.alpha_total" here, not "cna * sin(aero.alpha_total)" (the normal force reads the slot cna)
     setup.variables.cna: the slot cna: the table cna_tunnel is over aero.mach and aero.alpha_total, but the slot is over aero.mach
   ```
 
@@ -111,6 +111,19 @@ rigg adopt vehicle.jsonc --template rocket.passive_axisymmetric
 ```
 
 `rigg adopt` adds only the extension; the rest of the file stays as it was. It refuses a file that does not fit, and says why.
+
+**A file made with an older version of its template** no longer fits it: `rigg check` says so, says what the newer version changed, and checks the file as it will be once updated. `rigg update` updates it:
+
+```
+rigg update my_rocket/vehicle.jsonc
+Updated my_rocket/vehicle.jsonc from version 1 to version 2 of its template:
+  version 2: The normal force is linear in the angle of attack, not in its sine; and the pitch and yaw rates give a normal force too, ...
+  changed setup.models.aerodynamics.cn
+  added setup.variables.cnq
+  ...
+```
+
+It changes only the places the template's updates name (`docs/templates.md`, "Versions"), with a comment above what it adds, and writes nothing if the file was changed by hand where an update needs it: it names the place instead. Files made with Rigg 0.1.0 are at version 1 of `rocket.passive_axisymmetric`.
 
 The exit status is 0 if all is well, 1 if Flukt rejects the file, the vehicle does not fit its template or an error occurs, and 2 for a wrong command.
 
@@ -154,4 +167,4 @@ New text follows the file: its indentation, and one line for a value that fits i
 - Rigg checks the setup, modes and phases of a vehicle file. Changes a scenario makes to the vehicle's settings in its own setup or phases are left to Flukt.
 - The template's starting scenarios are set up from the vehicle file's folder when Rigg checks a vehicle file; a starting scenario that reads files of its own beside it would not find them there. The built-in ones read none.
 - Group files are not handled yet.
-- Moving a design to another template, or to a newer version of its template, comes later (`docs/design.md`, sections 2 and 5).
+- Moving a design to another template comes later (`docs/design.md`, sections 2 and 5).

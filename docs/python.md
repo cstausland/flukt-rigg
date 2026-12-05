@@ -30,6 +30,7 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | `new(folder, template, name=None, overwrite=False, templates=None)` | Writes the template's starting files into the folder | The paths written |
 | `check(path, run=False, flukt=True, templates=None)` | Checks a vehicle file or a scenario, as `rigg check` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, templates=None)` | Marks a vehicle file written by hand as made from a template | None |
+| `update(path, templates=None)` | Updates a vehicle file made with an older version of its template, as `rigg update` | `{"from", "to", "changes"}` |
 | `import_table(vehicle, table, slot, **options)` | Converts a table and adds it to the vehicle file, as `rigg import` | `{"id", "file", "points", "input", "input_min", "input_max", "conversions", "filled"}` |
 | `fill(vehicle, slot, value, phase=None, profile=None, mode=None, templates=None)` | Fills a slot with a table's ID, a variable's name or a number | `{"places", "changes"}` |
 | `unfill(vehicle, slot, phase=None, profile=None, mode=None, templates=None)` | Removes a phase's or a mode's own filling | `{"places", "changes"}` |

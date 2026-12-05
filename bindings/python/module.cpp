@@ -157,6 +157,11 @@ PYBIND11_MODULE(_flukt_rigg, m) {
         rigg::adopt(path, catalogue(folders).get(name), files);
     });
 
+    m.def("update", [](const std::string& path, const std::vector<std::string>& folders) {
+        rigg::DiskFiles files;
+        return to_python(rigg::update(path, catalogue(folders), files).to_json());
+    });
+
     m.def("import_table", [](const std::string& vehicle, const std::string& table, py::handle options,
                              const std::vector<std::string>& folders) {
         rigg::DiskFiles files;

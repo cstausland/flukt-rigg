@@ -127,6 +127,19 @@ TEST_CASE("slots: importing with conversions") {
         CHECK(values_of(vehicle(files), "cmq_cmq")[0] ==
               doctest::Approx(-80 * 2 * 0.0127 * 0.127 * 0.127 / (s * l * l)).epsilon(1e-11));
     }
+    SUBCASE("a rate force per omega L / V, on another reference") {
+        files.write("cnq.csv", "mach,cnq\n0,10\n1,12\n");
+        rigg::ImportOptions o;
+        o.slot = "cnq";
+        o.convention.reference_area = 0.0127;
+        o.convention.reference_length = 0.127;
+        o.convention.rate_divisor = 1.0;
+        const auto r = rigg::import_table("r/vehicle.jsonc", "cnq.csv", catalogue(), files, o);
+        REQUIRE(r.conversions.size() == 3);
+        CHECK(r.conversions[2] == "values per omega L / V to per omega L / (2 V)");
+        // The same force: q S' C' (omega L' / V) is q S C (omega L / (2 V)).
+        CHECK(values_of(vehicle(files), "cnq_cnq")[1] == doctest::Approx(12 * 2 * 0.0127 * 0.127 / (s * l)).epsilon(1e-11));
+    }
     SUBCASE("a moment coefficient on another reference length") {
         files.write("cld.csv", "mach,cld\n0,3\n2,2\n");
         rigg::ImportOptions o;
@@ -221,10 +234,10 @@ TEST_CASE("slots: import errors") {
     CHECK(import(o).find("a table's ID is a variable's name") == 0);
     o.id.clear();
     o.convention.rate_divisor = 1.0;
-    CHECK(import(o) == "a damping normalisation is for damping coefficients, and the slot cd is not one");
+    CHECK(import(o) == "a rate's normalisation is for damping and rate coefficients, and the slot cd is not one");
     o.convention = {};
     o.convention.reference_length = 0.1;
-    CHECK(import(o) == "a reference length is for moment and damping coefficients, and the slot cd is a force coefficient");
+    CHECK(import(o) == "a reference length is for moment, damping and rate coefficients, and the slot cd is a force coefficient");
     o.convention = {};
     o.convention.origin = 1.0;
     CHECK(import(o) == "an origin and a direction are for positions, and the slot cd is not one");
@@ -268,7 +281,9 @@ TEST_CASE("slots: filling in the setup, a phase or a mode") {
     CHECK(fill("reference_area", "cd_example") == "the slot reference_area takes a single value, not a table");
     CHECK(fill("cd", "cd") == "the slot cd cannot be filled with itself");
     CHECK(fill("cd", "cd example") == "fill a slot with a table's ID, a variable's name or a number, not \"cd example\"");
-    CHECK(fill("cd", "static_margin") == "the variable static_margin is not a table or a number");
+    // A variable that is an expression, which Rigg does not check.
+    CHECK(rigg::fill(path, "cnq", "static_margin", catalogue(), files).places == std::vector<std::string>{"/setup/variables/cnq"});
+    (void)rigg::fill(path, "cnq", "cnq_estimate", catalogue(), files);
     CHECK(fill("cd", "cd_example", in_phase("glide")) == "the vehicle has no phase named \"glide\" in its profiles");
     CHECK(fill("cd", "cd_example", in_phase("coast", "x")) == "the vehicle has no profile \"x\"");
     CHECK(fill("cd", "cd_example", in_mode("drogue")) == "the vehicle has no mode \"drogue\"; its modes: parachute");

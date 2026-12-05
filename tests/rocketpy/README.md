@@ -50,24 +50,22 @@ RocketPy writes the centre of dry mass; the scenario records it from the nose ti
 
 ## Results
 
-The design flies to within 5.3 m of RocketPy's flight: 1.1 m north, 5.0 m east and 1.5 m in height at the apogee, 430 m from the rail, and the axis within 0.36 degrees. The check allows 1.5 m, 6 m and 2 m, and 0.006 in each component of the axis.
+The design flies to within 3.7 m of RocketPy's flight: 0.7 m north, 3.4 m east and 1.1 m in height at the apogee, 430 m from the rail, and the axis within 0.17 degrees. The check allows 1.0 m, 4.0 m and 1.5 m, and 0.003 in each component of the axis.
 
-The difference has two causes, found once by flying each part of it with Flukt's program, which gives the check's own numbers to the last digit (1.126 m, 4.968 m and 1.507 m), and comparing at the check's times:
+The difference has two causes, found once by flying each part of it with Flukt's program, which gives the check's own numbers to the last digit, and comparing at the check's times. The rows below were measured with version 1 of the template, which had the normal force in the sine of the angle of attack and no normal force from the pitch rate; version 2 has both, as the last row:
 
 | Comparison | Largest difference of the centre of mass | Axis | Height at 18.3 s |
 |---|---|---|---|
 | Flukt with RocketPy's own physics (Flukt's hand-written configuration) | 0.0002 m | 0.005 degrees | 0.00 m |
 | ... with Flukt's own terms for the changing mass | 2.60 m | 0.18 degrees | -0.04 m |
-| The Rigg design | 5.31 m | 0.36 degrees | +1.51 m |
+| The Rigg design, version 1 of the template | 5.31 m | 0.36 degrees | +1.51 m |
+| The Rigg design, version 2 of the template | 3.70 m | 0.17 degrees | +1.13 m |
 | The Rigg design without terms for the changing mass, against Flukt's configuration without them | 3.02 m | 0.20 degrees | +1.56 m |
 | ... with the normal force linear in the angle of attack, not its sine | 2.63 m | 0.17 degrees | +1.49 m |
 | ... and the normal force of the pitch rate added | 1.56 m | 0.01 degrees | +1.17 m |
 
 - **The terms for the changing mass**, 2.6 m: Flukt's terms differ from RocketPy's in three identified ways (Flukt's `docs/validation.md`), the largest being RocketPy's jet damping, a quarter of the standard one. The template takes Flukt's.
-- **The template's layout**, 3.0 m: the template describes the whole rocket by tables of Mach number, where RocketPy computes each surface. Three things make up the difference (`docs/simplifications.md`):
-  - the normal force is linear in the sine of the angle of attack, where RocketPy's is linear in the angle: 0.4 m. Right after the rail the angle reaches 13 degrees in the crosswind;
-  - the template has no normal force from the pitch rate, which RocketPy's surfaces give as they turn: 1.1 m, and most of the axis' difference;
-  - the rest, 1.6 m: each of RocketPy's surfaces meets the air at its own speed, angle and Mach number as the rocket turns, which tables of the whole rocket average.
+- **The template's layout**, 1.6 m: the template describes the whole rocket by tables of Mach number, where RocketPy computes each surface, and each of RocketPy's surfaces meets the air at its own speed, angle and Mach number as the rocket turns, which tables of the whole rocket average (`docs/simplifications.md`). Version 1 of the template added 1.5 m more: its normal force was linear in the sine of the angle of attack, where RocketPy's is linear in the angle (0.4 m; right after the rail the angle reaches 13 degrees in the crosswind), and it had no normal force from the pitch rate, which RocketPy's surfaces give as they turn (1.1 m, and most of the axis' difference). Version 2's `cnq`, from `cna`, `xcp` and `xcg`, is RocketPy's own sum over its surfaces.
 
 ## Making the files again
 

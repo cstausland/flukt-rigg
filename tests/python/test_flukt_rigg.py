@@ -26,7 +26,7 @@ def test_templates():
     names = [t["name"] for t in rigg.templates()]
     assert ROCKET in names
     t = rigg.template(ROCKET)
-    assert t["version"] == 1
+    assert t["version"] == 2
     cna = next(s for s in t["slots"] if s["name"] == "cna")
     assert cna["unit"] == "1/rad" and cna["inputs"] == ["aero.mach"] and cna["kind"] == "force_coefficient"
     with pytest.raises(rigg.Error, match='there is no template "rocket.passive"; did you mean'):
@@ -96,6 +96,21 @@ def test_adopt(design):
     assert "// The template's slots: each names the table that fills it." in path.read_text(encoding="utf-8")
     with pytest.raises(rigg.Error, match="already"):
         rigg.adopt(path, template=ROCKET)
+
+
+def test_update(design):
+    path = design / "vehicle.jsonc"
+    doc = rigg.Document(path.read_text(encoding="utf-8"), str(path))
+    doc.set("/setup/models/aerodynamics/cn", "cn_factor * cna * sin(aero.alpha_total)")
+    doc.set("/extensions/flukt.rigg/version", 1)
+    path.write_text(doc.text, encoding="utf-8")
+    assert not rigg.check(path, flukt=False)["fits"]
+    result = rigg.update(path)
+    assert result["from"] == 1 and result["to"] == 2
+    assert "changed setup.models.aerodynamics.cn" in result["changes"]
+    assert rigg.check(path, flukt=False)["fits"]
+    with pytest.raises(rigg.Error, match="nothing to update"):
+        rigg.update(path)
 
 
 def test_document():

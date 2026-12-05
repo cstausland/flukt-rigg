@@ -28,6 +28,7 @@ A page has no disk, so every function that reads or writes files takes them as a
 | `create(template, folder, files, options?)` | Writes the template's starting files into `files` under `folder`; options `name`, `overwrite` | The paths written |
 | `check(path, files, options?)` | Checks a vehicle file or a scenario; options `run`, `flukt` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, files, options?)` | Marks a vehicle file written by hand as made from a template | Nothing |
+| `update(path, files, options?)` | Updates a vehicle file made with an older version of its template | `{ from, to, changes }` |
 | `importTable(vehicle, table, files, options)` | Converts a table and adds it to the vehicle file; the options of `rigg import` | `{ id, file, points, input, input_min, input_max, conversions, filled }` |
 | `fill(vehicle, slot, value, files, options?)` | Fills a slot; options `phase`, `profile`, `mode` | `{ places, changes }` |
 | `unfill(vehicle, slot, files, options)` | Removes a phase's or a mode's own filling | `{ places, changes }` |

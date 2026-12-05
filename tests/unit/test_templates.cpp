@@ -33,7 +33,7 @@ std::map<std::string, std::string> minimal(const std::string& extra = "", const 
 TEST_CASE("templates: the built-in ones") {
     const rigg::Catalogue catalogue = rigg::Catalogue::built_in();
     const rigg::Template& t = catalogue.get("rocket.passive_axisymmetric");
-    CHECK(t.version == 1);
+    CHECK(t.version == 2);
     CHECK(t.origin == "built in");
     CHECK(t.vehicle == "vehicle.jsonc");
     REQUIRE(t.scenarios.size() == 1);
@@ -76,6 +76,13 @@ TEST_CASE("templates: mistakes are named with their place") {
     CHECK(error_of(minimal(R"(, "rules": [{ "at": "/kind", "type": "text" }])")).find("rules[0].type") != std::string::npos);
     CHECK(error_of(minimal(R"(, "scenarios": { "s": { "file": "s.jsonc" } })"))
               .find("scenarios.s.file: the file 's.jsonc' is not in the template's folder") != std::string::npos);
+
+    CHECK(error_of(minimal(R"(, "updates": [{ "to": 3, "description": "x", "edits": [] }])"))
+              .find("updates[0].to: expected the version it updates to, 2") != std::string::npos);
+    CHECK(error_of(minimal(R"(, "updates": [{ "to": 2, "description": "x", "edits": [] }])"))
+              .find("updates: the updates must reach the template's version, 1") != std::string::npos);
+    CHECK(error_of(minimal(R"(, "updates": [{ "to": 2, "description": "x", "edits": [{ "at": "/a", "set": 1, "replace": 2 }] }])"))
+              .find("updates[0].edits[0]: an edit gives") != std::string::npos);
 
     auto bad_name = minimal();
     bad_name["template.jsonc"].replace(bad_name["template.jsonc"].find("\"x.y\""), 5, "\"Rocket\"");

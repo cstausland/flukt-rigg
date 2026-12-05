@@ -25,7 +25,7 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
   "format_version": 1,
   "kind": "rigg.template",
   "name": "rocket.passive_axisymmetric",
-  "version": 1,
+  "version": 2,
   "title": "Passive axisymmetric rocket",
   "description": "A fin-stabilised rocket without guidance ...",
 
@@ -42,8 +42,14 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
 
   "rules": [
     { "at": "/setup/models/aerodynamics/type", "equals": "axisymmetric" },
-    { "at": "/setup/models/aerodynamics/cn", "equals": "cn_factor * cna * sin(aero.alpha_total)",
+    { "at": "/setup/models/aerodynamics/cn", "equals": "cn_factor * cna * aero.alpha_total",
       "why": "the normal force reads the slot cna" }
+  ],
+
+  "updates": [
+    { "to": 2, "description": "The normal force is linear in the angle of attack ...",
+      "edits": [ { "at": "/setup/models/aerodynamics/cn", "replace": "cn_factor * cna * sin(aero.alpha_total)",
+                   "with": "cn_factor * cna * aero.alpha_total" } ] }
   ]
 }
 ```
@@ -52,12 +58,13 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
 |---|---|
 | `format_version`, `kind` | Required: `1` and `"rigg.template"` |
 | `name` | Required: the kind of vehicle and the level of detail, in lower case and joined by dots: `rocket.passive_axisymmetric`. The folder has the same name |
-| `version` | Required: the template's version, a whole number from 1. Raise it when a change means older vehicle files no longer fit |
+| `version` | Required: the template's version, a whole number from 1. Raise it when a change means older vehicle files no longer fit, and add an update (below) |
 | `title`, `description` | The template's name for people, required; and what it covers |
 | `vehicle` | Required: the starting vehicle file, in the template's folder |
 | `scenarios` | The starting scenarios by name: each with its `file` and a `description` |
 | `slots` | Required: what the user fills in (below), in the order front ends show them |
 | `rules` | What a vehicle file must meet to fit the template (below) |
+| `updates` | How `rigg update` brings files made with older versions up to this one (below, "Versions") |
 
 As in Flukt, a key Rigg does not know is an error, with the closest key it does know.
 
@@ -73,7 +80,8 @@ A slot is a quantity the user fills in, usually with a table they already have: 
 | `inputs` | The variables its table is over, in order: `["aero.mach"]`, `["time"]`. Without it, the slot takes a single value |
 | `at` | Where it is in the vehicle file, as a JSON pointer. The default is the variable of the slot's name, `/setup/variables/<name>` |
 | `required` | Whether the vehicle must fill it; `true` by default |
-| `kind` | What kind of quantity it is, which says how `rigg import` converts a table given in another convention (below): `quantity` (the default), `force_coefficient`, `moment_coefficient`, `damping_coefficient` or `position` |
+| `kind` | What kind of quantity it is, which says how `rigg import` converts a table given in another convention (below): `quantity` (the default), `force_coefficient`, `moment_coefficient`, `damping_coefficient`, `rate_force_coefficient` or `position` |
+| `default` | The variable the starting file fills the slot with, when that is an expression of the template's own, such as an estimate from other slots. Rigg notes other expressions as unchecked, but not this one |
 
 Most slots are variables. The template's layout reads the variable, and the variable names the table that fills it:
 
@@ -91,7 +99,7 @@ A slot can be filled in four ways, and `rigg check` shows which:
 | A table, by its ID | `"cna": "cna_tunnel"`, with `cna_tunnel` a table among the variables | that the table is over the slot's inputs |
 | A table in place | `"cna": { "table": "data/cna.csv", "inputs": ["aero.mach"] }` | the same |
 | A number | `"cmq": -150`, or `{"value": 0.35, "unit": "m"}` | nothing more: a constant fits any slot |
-| An expression | `"cld": "2.5 * cld_tunnel"` | nothing: it says so in a note |
+| An expression, or a variable that holds one | `"cld": "2.5 * cld_tunnel"` | nothing: it says so in a note, unless it is the slot's `default` |
 
 A slot without inputs takes a single value; a table there is an error.
 
@@ -114,8 +122,19 @@ Each rule gives `at`, a JSON pointer into the vehicle file, and exactly one cond
 A message reads like this:
 
 ```
-setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * sin(aero.alpha_total)" here, not "cna * aero.alpha_total" (the normal force reads the slot cna)
+setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * aero.alpha_total" here, not "cna * sin(aero.alpha_total)" (the normal force reads the slot cna)
 ```
+
+### Versions
+
+A template's version goes up when its layout changes, so that files made with the older version no longer fit its rules. `updates` says how to bring them up to date: one update for each version from 2, each a list of edits, which `rigg update <vehicle file>` applies in order. `rigg check` on an older file says to run it, and checks the file as it will be once updated.
+
+| Edit | What it does |
+|---|---|
+| `{"at": <pointer>, "set": <value>, "comment": <text>}` | Adds the value where there is nothing, with the comment above it. A file that has something else there is not updated: the update names the place, so that the user can rename their own |
+| `{"at": <pointer>, "replace": <old>, "with": <new>}` | Replaces the old value with the new one. A file that has something else there is not updated, unless the edit is `"optional": true`, as for a description people may have written their own of |
+
+An update changes only the places it names, so the rest of the file, its comments included, stays as it was; and it writes nothing unless the file fits the template afterwards. A template without updates cannot update older files: they are made again, or changed by hand.
 
 ## Importing tables
 
@@ -127,6 +146,7 @@ Users' tables come in many conventions: per degree, on another reference area, w
 | `force_coefficient` | The reference area: a coefficient C' on the area S' is C' S' / S on the vehicle's S | `--reference-area` |
 | `moment_coefficient` | The reference area and length: C' S' L' / (S L) | `--reference-area`, `--reference-length` |
 | `damping_coefficient` | The reference area and the square of the length, C' S' L'^2 / (S L^2), and the normalisation of the rate: a coefficient per omega L / V is twice as large per omega L / (2 V) | `--reference-area`, `--reference-length`, `--per L/V` |
+| `rate_force_coefficient` | A force per rate, such as the normal force from the pitch rate: the reference area and the length, C' S' L' / (S L), and the rate's normalisation as for damping | `--reference-area`, `--reference-length`, `--per L/V` |
 | `position` | The origin and the direction: a distance x from an origin o metres aft of the vehicle's reference point becomes o + x, or o - x if x counts forward | `--origin`, `--forward` |
 
 The vehicle's reference area and length are its own settings (`setup.vehicle.reference_area` and `reference_length`), which must be numbers when a coefficient converts: fill them first. A table of at most ten points goes into the vehicle file, a larger one into `data/<id>.csv` beside it, with a comment saying where it came from and what was converted. Converted values are written to twelve significant digits.
@@ -139,7 +159,7 @@ Rigg keeps one thing in the vehicle file: the template it was made from. It goes
 
 ```jsonc
 "extensions": {
-  "flukt.rigg": { "template": "rocket.passive_axisymmetric", "version": 1 }
+  "flukt.rigg": { "template": "rocket.passive_axisymmetric", "version": 2 }
 }
 ```
 
@@ -160,9 +180,10 @@ A fin-stabilised rocket without guidance, possibly spun by canted fins, with a s
 
 | Slot | Unit | Over | Kind | Convention |
 |---|---|---|---|---|
-| `cna` | 1/rad | Mach number | force coefficient | Normal force coefficient slope of the whole rocket. The normal force coefficient is `cna sin(alpha_total)` |
+| `cna` | 1/rad | Mach number | force coefficient | Normal force coefficient slope of the whole rocket. The normal force coefficient is `cna alpha_total` |
 | `xcp` | m | Mach number | position | Centre of pressure, aft of the nose tip |
 | `cmq` | 1 | Mach number | damping coefficient | Pitch and yaw damping moment coefficient per q L / (2 V), L the reference length, as a moment about the centre of mass |
+| `cnq` | 1 | Mach number | rate force coefficient | Normal force coefficient per q L / (2 V) about the centre of mass, from the pitch and yaw rates, applied at the centre of mass. The starting file fills it with `cnq_estimate`, `2 cna (xcp - xcg) / L`, which is exact while each part's normal force follows the angle of attack the rotation gives it |
 | `clp` | 1 | Mach number | damping coefficient | Roll damping moment coefficient per p L / (2 V) |
 | `cld` | 1/rad | Mach number | moment coefficient | Roll moment coefficient per radian of fin cant |
 | `cd` | 1 | Mach number | force coefficient | Drag coefficient at zero angle of attack, taken as the axial force coefficient. The coast phases fill it with the burnt-out motor's |
@@ -201,14 +222,20 @@ The starting vehicle file reads the slots like this (the template's rules):
   "aerodynamics": {
     "type": "axisymmetric",
     "ca": "ca_factor * cd",
-    "cn": "cn_factor * cna * sin(aero.alpha_total)",
+    "cn": "cn_factor * cna * aero.alpha_total",
     "reference_point": ["-xcp", 0, 0],
     "cmq": "cmq", "clp": "clp", "cl": "cld * fin_cant"
+  },
+  "rate_force": {
+    "type": "force", "frame": "body",
+    "components": [0, "rate_force_scale * aero.angular_velocity.z", "-rate_force_scale * aero.angular_velocity.y"]
   }
 }
 ```
 
 Flukt's body axes point forward from a reference point, here the nose tip, so the slots' distances aft of the tip are negated. The forces act at the centre of pressure, so there is no pitching moment coefficient about it.
+
+**The rate force.** As the rocket pitches or yaws, its fins meet the air at another angle, which gives the damping moment (`cmq`) and a normal force (`cnq`). The force acts at the centre of mass, its moment being in `cmq`: Flukt's `force` model in the body frame, with `rate_force_scale` = `cn_factor cnq rho V S L / 4` (written from the dynamic pressure, as a vehicle file cannot read the scenario's air, and held below 1 m/s). A pitch rate q gives the force `-rate_force_scale q` along the body's z axis, and a yaw rate r gives `rate_force_scale r` along its y axis. Version 1 of the template had neither the rate force nor the angle in place of its sine; `rigg update` adds them.
 
 **The changing mass.** The whole rocket is one Flukt part whose mass, centre of mass and inertia are the slots. Flukt finds their rates of change from the tables, and the motor's mass flow is the rate at which the mass falls: the propellant always leaves as fast as the mass table says, and Flukt adds the jet damping and the other terms of the changing mass (Flukt's `docs/user_guide.md`, "The changing mass"). The thrust is as measured at sea level (101325 Pa); with a nozzle exit area, it grows as the ambient pressure falls.
 

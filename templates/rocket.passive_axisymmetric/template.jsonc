@@ -3,7 +3,7 @@
   "format_version": 1,
   "kind": "rigg.template",
   "name": "rocket.passive_axisymmetric",
-  "version": 1,
+  "version": 2,
   "title": "Passive axisymmetric rocket",
   "description": "A fin-stabilised rocket without guidance, possibly spun by canted fins, with a solid motor and a parachute. Its aerodynamics are tables of Mach number, with the drag switching to that of the burnt-out motor at burnout; its mass properties and thrust are tables of time since ignition, and the propellant leaving through the nozzle damps pitch and yaw.",
 
@@ -19,11 +19,13 @@
   "slots": {
     "cna": { "title": "Normal force coefficient slope", "unit": "1/rad", "inputs": ["aero.mach"],
              "kind": "force_coefficient",
-             "description": "Slope of the normal force coefficient of the whole rocket, per radian; Flukt takes the normal force coefficient as cna sin(alpha_total)" },
+             "description": "Slope of the normal force coefficient of the whole rocket, per radian; the template takes the normal force coefficient as cna alpha_total" },
     "xcp": { "title": "Centre of pressure", "unit": "m", "inputs": ["aero.mach"], "kind": "position",
              "description": "Distance of the centre of pressure aft of the nose tip" },
     "cmq": { "title": "Pitch damping coefficient", "unit": "1", "inputs": ["aero.mach"], "kind": "damping_coefficient",
              "description": "Pitch and yaw damping moment coefficient per q L / (2 V), L the reference length; Flukt applies it as a moment about the centre of mass" },
+    "cnq": { "title": "Normal force from the pitch rate", "unit": "1", "inputs": ["aero.mach"], "kind": "rate_force_coefficient", "default": "cnq_estimate",
+             "description": "Normal force coefficient per q L / (2 V), L the reference length, about the centre of mass; the template applies it at the centre of mass. The starting file fills it from cna, xcp and xcg (the variable cnq_estimate), which is exact while each part's normal force follows the angle of attack the rotation gives it" },
     "clp": { "title": "Roll damping coefficient", "unit": "1", "inputs": ["aero.mach"], "kind": "damping_coefficient",
              "description": "Roll damping moment coefficient per p L / (2 V), L the reference length" },
     "cld": { "title": "Roll forcing coefficient", "unit": "1/rad", "inputs": ["aero.mach"], "kind": "moment_coefficient",
@@ -70,7 +72,7 @@
     { "at": "/setup/models/aerodynamics/type", "equals": "axisymmetric" },
     { "at": "/setup/models/aerodynamics/ca", "equals": "ca_factor * cd",
       "why": "the axial force reads the slot cd" },
-    { "at": "/setup/models/aerodynamics/cn", "equals": "cn_factor * cna * sin(aero.alpha_total)",
+    { "at": "/setup/models/aerodynamics/cn", "equals": "cn_factor * cna * aero.alpha_total",
       "why": "the normal force reads the slot cna" },
     { "at": "/setup/models/aerodynamics/reference_point", "equals": ["-xcp", 0, 0],
       "why": "the forces act at the slot xcp, aft of the nose tip" },
@@ -81,9 +83,41 @@
     { "at": "/setup/models/aerodynamics/cl", "equals": "cld * fin_cant",
       "why": "the roll moment is the slot cld times the fin cant" },
 
+    { "at": "/setup/variables/rate_force_scale",
+      "equals": "cn_factor * cnq * aero.dynamic_pressure * vehicle.reference_area * vehicle.reference_length / (2 * max(aero.airspeed, 1))",
+      "why": "the rate force reads the slot cnq" },
+    { "at": "/setup/models/rate_force", "equals": { "type": "force", "frame": "body",
+        "components": [0, "rate_force_scale * aero.angular_velocity.z", "-rate_force_scale * aero.angular_velocity.y"] },
+      "why": "the pitch and yaw rates give a normal force, at the centre of mass, by the slot cnq" },
+
     { "at": "/parameters/cn_factor", "exists": true },
     { "at": "/parameters/ca_factor", "exists": true },
     { "at": "/parameters/thrust_factor", "exists": true },
     { "at": "/parameters/fin_cant", "exists": true }
+  ],
+
+  // How rigg update brings a vehicle file made with an older version up to this one. Each
+  // edit changes one place; a file changed by hand where an edit needs it is left alone.
+  "updates": [
+    { "to": 2,
+      "description": "The normal force is linear in the angle of attack, not in its sine; and the pitch and yaw rates give a normal force too, by the new slot cnq, which starts as its value from cna, xcp and xcg.",
+      "edits": [
+        { "at": "/setup/models/aerodynamics/cn", "replace": "cn_factor * cna * sin(aero.alpha_total)",
+          "with": "cn_factor * cna * aero.alpha_total" },
+        { "at": "/setup/variables/cnq", "set": "cnq_estimate",
+          "comment": "The template's slot cnq (since version 2): the normal force from the pitch rate." },
+        { "at": "/setup/variables/cnq_estimate", "set": "2 * cna * (xcp - xcg) / vehicle.reference_length",
+          "comment": "The normal force from the pitch rate, from the normal force and the centre of pressure:\nexact while each part's normal force follows the angle of attack the rotation gives it." },
+        { "at": "/setup/variables/rate_force_scale",
+          "set": "cn_factor * cnq * aero.dynamic_pressure * vehicle.reference_area * vehicle.reference_length / (2 * max(aero.airspeed, 1))",
+          "comment": "The rate force's size per radian per second of pitch or yaw rate: rho V S L cnq / 4, from\nthe dynamic pressure (held below 1 m/s, where it is negligible)." },
+        { "at": "/setup/models/rate_force",
+          "set": { "type": "force", "frame": "body",
+                   "components": [0, "rate_force_scale * aero.angular_velocity.z", "-rate_force_scale * aero.angular_velocity.y"] },
+          "comment": "The normal force from the pitch and yaw rates (the slot cnq), at the centre of mass:\nthe fins meet the air at another angle as the rocket turns. Its moment is in cmq." },
+        { "at": "/fidelity", "optional": true,
+          "replace": "Rigid body with six degrees of freedom and jet damping; aerodynamic coefficients from tables of Mach number, the normal force linear in the sine of the angle of attack, the drag switching to a table of the burnt-out motor at burnout; mass properties from tables of time",
+          "with": "Rigid body with six degrees of freedom and jet damping; aerodynamic coefficients from tables of Mach number, the normal force linear in the angle of attack and in the pitch and yaw rates, the drag switching to a table of the burnt-out motor at burnout; mass properties from tables of time" }
+      ] }
   ]
 }

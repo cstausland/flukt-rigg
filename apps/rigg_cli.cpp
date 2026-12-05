@@ -44,6 +44,9 @@ void usage(std::FILE* out) {
                  "      template, and how each slot is filled. For a file without Rigg's\n"
                  "      extension, it says which templates the file fits. --run also runs a\n"
                  "      scenario, or a vehicle file's check cases; --no-flukt leaves Flukt out.\n"
+                 "  rigg update <vehicle file> [--json]\n"
+                 "      Updates a vehicle file made with an older version of its template to the\n"
+                 "      latest, changing only the places the template's updates name.\n"
                  "  rigg adopt <vehicle file> --template <name>\n"
                  "      Marks a vehicle file written by hand as made from a template it fits,\n"
                  "      by adding the extension flukt.rigg. Nothing else in it changes.\n"
@@ -461,6 +464,21 @@ int command_adopt(const Args& a, rigg::Files& files) {
     return exit_ok;
 }
 
+int command_update(const Args& a, rigg::Files& files) {
+    allow(a, {"--json"}, 1);
+    const rigg::Catalogue c = catalogue(a, files);
+    const rigg::UpdateResult r = rigg::update(a.positional[0], c, files);
+    if (a.flag("--json")) {
+        std::printf("%s\n", r.to_json().dump(2).c_str());
+        return exit_ok;
+    }
+    std::printf("Updated %s from version %d to version %d of its template:\n", a.positional[0].c_str(), r.from, r.to);
+    for (const std::string& change : r.changes) {
+        std::printf("  %s\n", change.c_str());
+    }
+    return exit_ok;
+}
+
 rigg::FillPlace fill_place(const Args& a) {
     return rigg::FillPlace{.mode = a.value("--mode"), .phase = a.value("--phase"), .profile = a.value("--profile")};
 }
@@ -592,6 +610,9 @@ int main(int argc, char** argv) {
         }
         if (a.command == "check") {
             return command_check(a, files);
+        }
+        if (a.command == "update") {
+            return command_update(a, files);
         }
         if (a.command == "adopt") {
             return command_adopt(a, files);

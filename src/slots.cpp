@@ -293,10 +293,10 @@ std::optional<json> check_value(const json& v, const Slot& slot, const json& val
         }
         return *def;
     }
-    if (def->is_number() || flukt::has_unit(*def)) {
-        return std::nullopt;
+    if (def->is_number() || flukt::has_unit(*def) || def->is_string()) {
+        return std::nullopt;  // A number, or an expression, which Rigg does not check.
     }
-    throw Error("the variable " + name + " is not a table or a number");
+    throw Error("the variable " + name + " is not a table, a number or an expression");
 }
 
 /// The range of a table's input: from the table in the file, or from its own axes.
@@ -748,13 +748,14 @@ ImportResult import_table(const std::string& path, const std::string& table_path
         }
     }
     const std::string given = c.unit.empty() ? slot.unit : c.unit;
-    const bool coefficient = slot.kind == SlotKind::force_coefficient || slot.kind == SlotKind::moment_coefficient ||
-                             slot.kind == SlotKind::damping_coefficient;
-    if (c.rate_divisor != 2.0 && slot.kind != SlotKind::damping_coefficient) {
-        throw Error("a damping normalisation is for damping coefficients, and the slot " + slot.name + " is not one");
+    const bool per_rate = slot.kind == SlotKind::damping_coefficient || slot.kind == SlotKind::rate_force_coefficient;
+    const bool coefficient = slot.kind == SlotKind::force_coefficient || slot.kind == SlotKind::moment_coefficient || per_rate;
+    if (c.rate_divisor != 2.0 && !per_rate) {
+        throw Error("a rate's normalisation is for damping and rate coefficients, and the slot " + slot.name +
+                    " is not one");
     }
     if (c.rate_divisor != 2.0 && c.rate_divisor != 1.0) {
-        throw Error("damping coefficients are per omega L / V or per omega L / (2 V)");
+        throw Error("damping and rate coefficients are per omega L / V or per omega L / (2 V)");
     }
     if ((c.reference_area || c.reference_length) && !coefficient) {
         throw Error("a reference area or length is for coefficients, and the slot " + slot.name + " is not one");
@@ -792,20 +793,26 @@ ImportResult import_table(const std::string& path, const std::string& table_path
         if (sg != s) {
             r.conversions.push_back("reference area " + number(sg) + " m^2 to " + number(s) + " m^2");
         }
-        if (slot.kind == SlotKind::moment_coefficient || slot.kind == SlotKind::damping_coefficient) {
+        if (slot.kind == SlotKind::moment_coefficient || per_rate) {
+            // A force per omega L / (k V) has one length in its normalisation; a moment one
+            // more, and a damping moment both.
             factor *= lg / l;
             if (slot.kind == SlotKind::damping_coefficient) {
-                factor *= (lg / l) * (2.0 / c.rate_divisor);
+                factor *= lg / l;
+            }
+            if (per_rate) {
+                factor *= 2.0 / c.rate_divisor;
             }
             if (lg != l) {
                 r.conversions.push_back("reference length " + number(lg) + " m to " + number(l) + " m");
             }
         } else if (c.reference_length) {
-            throw Error("a reference length is for moment and damping coefficients, and the slot " + slot.name +
+            throw Error("a reference length is for moment, damping and rate coefficients, and the slot " + slot.name +
                         " is a force coefficient");
         }
         if (c.rate_divisor == 1.0) {
-            r.conversions.push_back("damping per omega L / V to per omega L / (2 V)");
+            r.conversions.push_back(std::string(slot.kind == SlotKind::damping_coefficient ? "damping" : "values") +
+                                    " per omega L / V to per omega L / (2 V)");
         }
         for (double& x : table.values) {
             x *= factor;
