@@ -11,10 +11,11 @@ flukt run my_rocket/scenarios/launch.jsonc
 
 - **Templates** say what a kind of vehicle needs: the slots you fill (for the rocket: its normal force slope, centre of pressure, damping and drag over Mach number; its mass, centre of mass, inertia and thrust over time), and how Flukt's models read them. Templates are data, and you can write your own.
 - **Your tables, as they come**: per degree or per radian, on another reference area, with the damping per omega L / V, with positions from the base or from the centre of mass. Rigg converts them and says what it converted.
-- **Checks**: whether Flukt accepts the files, whether they still fit their template after hand edits and why not, and how each slot is filled, in each phase.
+- **Or tables from the rocket's shape**: with no tables yet, Rigg computes them from a description of the rocket, its parts, fins, masses and motor file, by Barrowman's method, OpenRocket's drag build-up and the mass of the parts (`rigg generate`), and says when they are out of date with the description.
+- **Checks**: whether Flukt accepts the files, whether they still fit their template after hand edits and why not, how each slot is filled, in each phase, and warnings of a design that may fly badly, such as a small static margin.
 - **Ordinary files**: nothing of Rigg's is needed to run them, and Rigg edits them without losing your comments.
 
-The rocket template is checked against RocketPy: filled with RocketPy's numbers, it flies RocketPy's rocket to within 5.3 m at a 1535 m apogee, and every part of that difference is explained ([docs/validation.md](docs/validation.md)).
+The rocket template is checked against RocketPy: filled with RocketPy's numbers, it flies RocketPy's rocket to within 3.7 m at a 1535 m apogee, and every part of that difference is explained. Its methods give OpenRocket's normal force, drag and mass for the same rocket ([docs/validation.md](docs/validation.md)).
 
 ## Installing
 
@@ -28,15 +29,16 @@ Or build it from the source with CMake and a C++20 compiler ([docs/building.md](
 ## Documentation
 
 - [docs/user_guide.md](docs/user_guide.md): using Rigg: new designs, filling slots and importing tables, checking files, templates of your own, how Rigg edits files
+- [docs/methods.md](docs/methods.md): computing the rocket's tables from its shape, and the inputs
 - [docs/templates.md](docs/templates.md): the template format, importing tables in other conventions, the extension `flukt.rigg`, and the rocket template
 - [docs/python.md](docs/python.md) and [docs/javascript.md](docs/javascript.md): Rigg from Python and from JavaScript
 - [docs/simplifications.md](docs/simplifications.md): what the templates leave out, and how much it matters
-- [docs/validation.md](docs/validation.md): the templates checked against other tools
+- [docs/validation.md](docs/validation.md): the templates and the methods checked against other tools
 - [docs/building.md](docs/building.md): building Rigg, and how it gets Flukt
 - [docs/design.md](docs/design.md): the design, and what comes next
 - [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)
 
-**Status:** version 0.1.0, the first release, with the template `rocket.passive_axisymmetric`. Next: methods that compute a rocket's tables from its shape (Barrowman's method, a drag build-up), more templates, and a graphical interface ([docs/design.md](docs/design.md), section 12).
+**Status:** version 0.1.0 is released, with the template `rocket.passive_axisymmetric`. The main branch adds the methods that compute a rocket's tables from its shape and the warnings, for 0.2.0 ([CHANGELOG.md](CHANGELOG.md)). Next: more templates, and a graphical interface ([docs/design.md](docs/design.md), section 12).
 
 Rigg is a working name, from the Norwegian *rigge*, to rig or set up.
 

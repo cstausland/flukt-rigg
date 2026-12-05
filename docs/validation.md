@@ -1,12 +1,31 @@
 # Validation
 
-Rigg adds no physics of its own: what its templates compute, Flukt computes, and Flukt's `docs/validation.md` compares Flukt with other tools and published data. What Rigg's checks add is the templates: that a template's layout, filled with another tool's numbers through Rigg's conversions, flies as that tool flies.
+What Rigg's templates fly, Flukt computes, and Flukt's `docs/validation.md` compares Flukt with other tools and published data. Rigg's checks add two things: that a template's layout, filled with another tool's numbers through Rigg's conversions, flies as that tool flies; and that the methods that compute a template's tables (`docs/methods.md`) give what the established tools give for the same rocket.
 
 | Check | What it compares | Agreement |
 |---|---|---|
+| [OpenRocket](#openrocket) | The methods `barrowman`, `drag`, `components` and `motor` against OpenRocket 24.12, for the template's example rocket | The normal force slope to twelve digits; the centre of pressure to 0.2 mm to Mach 0.5, 7.3 mm at Mach 0.8; the drag to 0.002 %; the mass and centre of mass to a micrometre, the pitch inertia to 0.03 % |
+| RocketPy's Barrowman method | The method `barrowman` against RocketPy 1.13.0's, for the RocketPy check case's rocket (`tests/unit/test_rocket.cpp`) | The normal force slope to nine digits, the centre of pressure to a few micrometres |
 | [RocketPy](#rocketpy) | `rocket.passive_axisymmetric`, filled with RocketPy's numbers by `rigg import` and `rigg fill`, against RocketPy 1.13.0's flight of a hobby rocket to its 1535 m apogee | 3.7 m and 0.17 degrees: 2.6 m from Flukt's terms for the changing mass, 1.6 m from the template's layout |
 
-The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`), and print their largest differences.
+The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"` and `-tc="OpenRocket*"`), and print their largest differences.
+
+## OpenRocket
+
+OpenRocket (https://openrocket.info, GNU GPL v3) is the most used design tool for hobby and research rockets, and the methods follow its build-up of the drag and its mass of the parts. The check builds the template's example rocket (`docs/methods.md`) in OpenRocket 24.12, part by part from the same inputs, and compares OpenRocket's numbers with the methods':
+
+| Quantity | Agreement | Why they differ |
+|---|---|---|
+| Normal force slope, Mach 0.1 to 0.8 | 3e-16 | |
+| Centre of pressure, Mach 0.1 to 0.5 | 0.2 mm | The nose's centre of pressure, from OpenRocket's own integration of its volume |
+| Centre of pressure, Mach 0.6 to 0.8 | 7.3 mm, at Mach 0.8 | OpenRocket moves the fins' centre of pressure aft above Mach 0.5, towards its supersonic place; Rigg keeps it at a quarter of the mean chord, as Barrowman and RocketPy do |
+| Drag, and its friction, pressure and base parts, Mach 0.1 to 0.8 | 0.002 % | The sea-level air's viscosity in the Reynolds number |
+| Mass and centre of mass, without the motor, at launch and at burnout | 1 µm | |
+| The motor's mass, at each point of its thrust curve | 2e-15 kg | |
+| Pitch inertia | 0.03 % | |
+| Roll inertia | 1 % without the motor, 5 % with it | The fins' roll inertia; OpenRocket takes the motor as a solid cylinder, Rigg as a casing and a hollow grain |
+
+The roll damping and forcing are not compared: the tools differ there by design (`docs/simplifications.md`, "Barrowman's method"), and OpenRocket gives them only within its simulation. The drag while the motor burns is not either, since OpenRocket keeps the base drag then. `tests/openrocket/README.md` says how the numbers were made.
 
 ## RocketPy
 

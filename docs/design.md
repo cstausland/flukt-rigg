@@ -183,7 +183,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 3:** the Python and WebAssembly front ends. *Done on 2 December 2026, with everything ready for a first public release.*
 
-**Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated.
+**Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated. *Done on 5 December 2026, with warnings of designs that may fly badly, and checked against OpenRocket.*
 
 **Later:** more templates, and the GUI.
 
@@ -234,7 +234,7 @@ Decided on 3 to 5 December 2026. The first five were questions to the user: the 
 - **Warnings, on by default.** `rigg check` warns of a design that may fly badly: a static margin below 1 calibre, a thrust-to-weight ratio below 5, a speed leaving the rail below 15 m/s (with `--run`), a thrust table that does not end at zero, a mass that falls after burnout. They never fail a check, and the extension's optional `warnings` changes their limits or turns them off. Like the methods, they are built into Rigg, and a template names those it has, with its limits.
 - **A slot for the normal force of the pitch rate,** `cnq`, which the starting file fills with an estimate from `cna`, `xcp` and `xcg`, and Barrowman's method leaves to that estimate.
 - **The methods hold below Mach 0.8** and narrow the envelope to it, so that Flukt stops a flight that goes faster. Above it the fins' lift and the wave drag need methods of their own.
-- **The methods follow RocketPy and OpenRocket closely,** so that they can be checked against them: Barrowman's method as RocketPy 1.13 has it, the drag build-up as OpenRocket 24.12 has it. Where the two differ, as for the fins' interference, the choice is in `docs/simplifications.md`.
+- **The methods follow RocketPy and OpenRocket closely,** so that they can be checked against them: Barrowman's method as RocketPy 1.13 has it, the drag build-up and the mass of the parts as OpenRocket 24.12 has them. Where the two differ, as for the roll damping, the choice is in `docs/simplifications.md`. OpenRocket's numbers for the example rocket were made once with its own program, through a script, and are kept with the tests (`tests/openrocket/`), so that the tests need neither Java nor OpenRocket.
 - **The methods are built into Rigg, and a template chooses among them.** A template's `methods` say which method's outputs fill which slots, in the setup and in phases, and which parameters they set (`docs/templates.md`, "Methods"). Methods written as data, or as scripts, would need a language of their own; the four the rocket needs are written in C++ and tested there.
 - **The inputs are in the extension, under `inputs`,** in metres and kilograms, positions aft of the nose tip as the slots have them. The template's `example_inputs` are a rocket to start from, with a motor file, which `rigg inputs --example` writes and `rigg new` does not, so that a design of tables only has no inputs it does not use.
 - **The mass comes as tables of time,** not as `vehicle.parts` as section 4 had it: the template's layout makes the rocket one Flukt part whose mass properties are the slots, so that the motor's mass flow is the rate at which the mass falls (section 14). The method `components` adds up the parts, the masses inside and the burning motor into those tables, over the motor file's times.
