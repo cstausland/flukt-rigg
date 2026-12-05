@@ -257,7 +257,7 @@ Proposed on 5 December 2026. The questions at the end decide its layout, so it i
 C = C_base + C_elevator + C_aileron + C_rudder + C_p p' + C_q q' + C_r r' + C_alpha_dot alpha_dot'
 ```
 
-with the rates made non-dimensional as the F-16 and most data have them: p' = p b / (2 V), q' = q c / (2 V), r' = r b / (2 V) and alpha_dot' = alpha_dot c / (2 V), with the span b, the chord c and the airspeed V. An aircraft is symmetric about its plane of symmetry, so the longitudinal coefficients (cx, cz and cm) take the elevator, the pitch rate and the rate of the angle of attack, and the lateral ones (cy, cl and cn) the ailerons, the rudder and the roll and yaw rates:
+with the rates made non-dimensional as the F-16 and most data have them: p' = p b / (2 V), q' = q c / (2 V), r' = r b / (2 V) and alpha_dot' = alpha_dot c / (2 V), with the span b, the chord c and the airspeed V. An aircraft is symmetric from left to right, so the longitudinal coefficients (cx, cz and cm) take the elevator, the pitch rate and the rate of the angle of attack, and the lateral ones (cy, cl and cn) the ailerons, the rudder and the roll and yaw rates:
 
 | Slots | Their tables may be over |
 |---|---|
