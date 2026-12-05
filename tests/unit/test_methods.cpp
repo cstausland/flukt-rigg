@@ -98,8 +98,11 @@ TEST_CASE("methods: rigg generate fills the slots, and rigg check follows the re
     CHECK(v.at("setup").at("variables").at("cmq_barrowman") ==
           "-2 * (cna_x2_barrowman - 2 * xcg * cna_barrowman * xcp_barrowman + xcg^2 * cna_barrowman) / "
           "vehicle.reference_length^2");
-    CHECK(v.at("setup").at("variables").at("mass_components").at("table").at("values")[0] ==
-          doctest::Approx(24.359).epsilon(1e-4));
+    // The mass tables have the thrust curve's times and times between them: more than ten points,
+    // so they go into files of their own.
+    CHECK(v.at("setup").at("variables").at("mass_components").at("table") == "data/mass_components.csv");
+    const std::string mass = *files.read("rocket/data/mass_components.csv");
+    CHECK(mass.find("\ntime,mass_components\n0.0,24.3590828805\n") != std::string::npos);
     CHECK(v.at("setup").at("models").at("motor").at("exit_area") == doctest::Approx(0.0012566).epsilon(1e-4));
 
     json report = rigg::check("rocket/vehicle.jsonc", catalogue(), files, {.flukt = false});

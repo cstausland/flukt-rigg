@@ -126,18 +126,18 @@ TEST_CASE("RocketPy: the template's example rocket, from the methods, flies as R
     const rigg::GenerateResult generated = rigg::generate(vehicle, catalogue, files);
     CHECK(generated.left.empty());
 
-    // The check case: RocketPy's flight. The design flies to within 0.57 m north, 0.41 m east and
-    // 1.57 m in height of it, to 2499 m, and its axis within 0.0022 (tests/rocketpy/README.md);
+    // The check case: RocketPy's flight. The design flies to within 0.39 m north, 0.29 m east and
+    // 1.04 m in height of it, to 2499 m, and its axis within 0.0003 (tests/rocketpy/README.md);
     // the tolerances are just above.
     for (const char* file : {"example.jsonc", "example_atmosphere.jsonc", "example_reference.csv"}) {
         files.write(design + "/checks/" + file, *files.read(source + "/example/" + file));
     }
     ordered_json tolerances = ordered_json::object();
-    tolerances["default"] = {{"atol", 0.003}};
+    tolerances["default"] = {{"atol", 0.0005}};
     tolerances["time"] = {{"atol", 1e-9}};
-    tolerances["cdm.north"] = {{"atol", 0.8}};
-    tolerances["cdm.east"] = {{"atol", 0.6}};
-    tolerances["cdm.altitude"] = {{"atol", 2.0}};
+    tolerances["cdm.north"] = {{"atol", 0.5}};
+    tolerances["cdm.east"] = {{"atol", 0.4}};
+    tolerances["cdm.altitude"] = {{"atol", 1.3}};
     ordered_json check = ordered_json::object();
     check["name"] = "rocketpy";
     check["description"] = "RocketPy 1.14.0's flight of the example rocket, from the rail to shortly before the apogee";

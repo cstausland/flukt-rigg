@@ -188,7 +188,7 @@ struct MassProperties {
 };
 /// The rocket without its motor.
 [[nodiscard]] MassProperties dry_mass(const Rocket& r);
-/// The rocket with its motor, at the motor's times.
+/// The rocket with its motor, at the thrust curve's times and between them, where the mass curves.
 struct MassTables {
     std::vector<double> time;
     std::vector<MassProperties> values;

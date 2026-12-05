@@ -8,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <fstream>
@@ -190,7 +191,22 @@ Example 100 600 0 3.1 5.1 Rigg
     })");
     const rk::Rocket r = rk::read_rocket(inputs, "inputs", read, {.body = true, .masses = true, .motor = true});
     const rk::MassTables tables = rk::mass_tables(r);
-    REQUIRE(tables.time.size() == 6);
+    // The thrust curve's times, and times between them where the mass curves: a straight line
+    // between two times of the table stays within 1e-4 of the propellant of the mass, which falls
+    // with the impulse.
+    REQUIRE(tables.time.size() > r.motor->times.size());
+    for (const double t : r.motor->times) {
+        CHECK(std::find(tables.time.begin(), tables.time.end(), t) != tables.time.end());
+    }
+    const double burnt_out = tables.values.back().mass;
+    for (std::size_t i = 0; i < tables.time.size(); ++i) {
+        CHECK(tables.values[i].mass == doctest::Approx(burnt_out + r.motor->propellant_at(tables.time[i])));
+        if (i + 1 < tables.time.size()) {
+            const double middle = (tables.time[i] + tables.time[i + 1]) / 2.0;
+            const double line = (tables.values[i].mass + tables.values[i + 1].mass) / 2.0;
+            CHECK(std::abs(line - burnt_out - r.motor->propellant_at(middle)) <= 1e-4 * 3.1);
+        }
+    }
     CHECK(tables.values.front().mass == doctest::Approx(10.1));
     CHECK(tables.values.back().mass == doctest::Approx(7.0));
     // The motor's centre stays put; the centre of mass moves forwards as the grain burns.

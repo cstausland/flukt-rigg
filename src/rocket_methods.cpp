@@ -573,7 +573,24 @@ MassTables mass_tables(const Rocket& r) {
     const double centre = m.position - m.length / 2.0;
     const double outer = m.diameter / 2.0;
     const double casing = m.total_mass - m.propellant_mass;
-    for (const double t : m.times) {
+    // The thrust curve's times, and times between them. The propellant falls with the impulse,
+    // which is quadratic in time where the thrust changes, and a straight line between two times
+    // differs from it by at most the thrust's change times the interval over 8, in impulse: the
+    // interval is cut into pieces short enough that this stays below 1e-4 of the propellant.
+    std::vector<double> times;
+    const double per_impulse = m.propellant_mass / m.impulse();
+    for (std::size_t i = 0; i + 1 < m.times.size(); ++i) {
+        const double a = m.times[i];
+        const double dt = m.times[i + 1] - a;
+        const double error = per_impulse * std::abs(m.thrusts[i + 1] - m.thrusts[i]) * dt / 8.0;
+        const int pieces = std::max(1, static_cast<int>(std::ceil(std::sqrt(error / (1e-4 * m.propellant_mass)))));
+        times.push_back(a);
+        for (int j = 1; j < pieces; ++j) {
+            times.push_back(a + dt * j / pieces);
+        }
+    }
+    times.push_back(m.times.back());
+    for (const double t : times) {
         MassSum sum = dry;
         // The casing, a thin tube.
         sum.add(casing, centre, casing * outer * outer, casing * (outer * outer / 2.0 + m.length * m.length / 12.0));

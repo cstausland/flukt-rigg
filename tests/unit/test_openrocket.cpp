@@ -98,10 +98,12 @@ TEST_CASE("OpenRocket: Barrowman's method, the drag build-up and the mass") {
     const json& launch = ref.at("launch");
     const json& burnout = ref.at("burnout");
     const json& motor = ref.at("motor");
-    REQUIRE(tables.time == numbers(motor.at("time")));
+    // OpenRocket's numbers are at the thrust curve's times, which the tables have among others.
     std::vector<double> motor_mass;
-    for (const rk::MassProperties& m : tables.values) {
-        motor_mass.push_back(m.mass - dry.mass);
+    for (const double t : numbers(motor.at("time"))) {
+        const auto at = std::find(tables.time.begin(), tables.time.end(), t);
+        REQUIRE(at != tables.time.end());
+        motor_mass.push_back(tables.values[static_cast<std::size_t>(at - tables.time.begin())].mass - dry.mass);
     }
     const double motor_mass_difference = largest(motor_mass, numbers(motor.at("mass")), false);
     MESSAGE("dry mass: ", dry.mass, " kg against ", structure.at("mass").get<double>(), "; centre of mass ", dry.xcg,
