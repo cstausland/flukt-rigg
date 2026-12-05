@@ -6,7 +6,7 @@ What Rigg's templates fly, Flukt computes, and Flukt's `docs/validation.md` comp
 |---|---|---|
 | [OpenRocket](#openrocket) | The methods `barrowman`, `drag`, `components` and `motor` against OpenRocket 24.12, for the template's example rocket | The normal force slope to twelve digits; the centre of pressure to 0.2 mm to Mach 0.5, 7.3 mm at Mach 0.8; the drag to 0.002 %; the mass and centre of mass to a micrometre, the pitch inertia to 0.03 % |
 | RocketPy's Barrowman method | The method `barrowman` against RocketPy 1.13.0's, for the RocketPy check case's rocket (`tests/unit/test_rocket.cpp`) | The normal force slope to nine digits, the centre of pressure to a few micrometres |
-| [RocketPy](#rocketpy) | `rocket.passive_axisymmetric`, filled with RocketPy's numbers by `rigg import` and `rigg fill`, against RocketPy 1.13.0's flight of a hobby rocket to its 1535 m apogee | 3.7 m and 0.17 degrees: 2.6 m from Flukt's terms for the changing mass, 1.6 m from the template's layout |
+| [RocketPy](#rocketpy) | `rocket.passive_axisymmetric`, filled with RocketPy's numbers by `rigg import` and `rigg fill`, against RocketPy 1.14.0's flight of a hobby rocket to its 1535 m apogee | 1.9 m and 0.05 degrees: 0.5 m from Flukt's terms for the changing mass, 1.6 m from the template's layout |
 | [RocketPy, the example rocket](#rocketpy-the-example-rocket) | The template's example rocket, with every table made by the methods, against RocketPy 1.14.0's flight of the same rocket built from its parts, to 2499 m | 1.1 m: 0.39 m north, 0.29 m east, 1.04 m in height; the axis 0.023 degrees |
 
 The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"` and `-tc="OpenRocket*"`), and print their largest differences.
@@ -30,20 +30,20 @@ The roll damping and forcing are not compared: the tools differ there by design 
 
 ## RocketPy
 
-The rocket and its flight are those of Flukt's comparison with RocketPy 1.13.0: a made-up 5-inch hobby rocket of 17.5 kg with a nose cone, four fins and a boat tail, from a 5.2 m rail at 85 degrees into a 6 m/s crosswind, to 1535 m. The test makes a new design from the template, fills it with RocketPy's numbers in RocketPy's own conventions, and flies it as a check case of the vehicle file against RocketPy's flight. It converts on the way:
+The rocket and its flight are those of Flukt's comparison with RocketPy 1.14.0: a made-up 5-inch hobby rocket of 17.5 kg with a nose cone, four fins and a boat tail, from a 5.2 m rail at 85 degrees into a 6 m/s crosswind, to 1535 m. The test makes a new design from the template, fills it with RocketPy's numbers in RocketPy's own conventions, and flies it as a check case of the vehicle file against RocketPy's flight. It converts on the way:
 
 - the centre of pressure, which RocketPy measures from the centre of dry mass, positive towards the nose (`--origin 1.28 --forward`);
 - the pitch damping, which RocketPy computes from each surface's lift, per omega d / V (`--per L/V`);
 - the power-off drag, which fills the coast phase.
 
-The design flies to within 3.7 m of RocketPy's flight, and its axis within 0.17 degrees. The difference is understood part by part:
+The design flies to within 1.9 m of RocketPy's flight, and its axis within 0.05 degrees. The difference is understood part by part:
 
 | Cause | Moves the flight by |
 |---|---|
-| Flukt's terms for the changing mass, which differ from RocketPy's in three identified ways, the largest being RocketPy's jet damping, a quarter of the standard one (Flukt's `docs/validation.md`) | 2.6 m |
+| Flukt's terms for the changing mass, which differ from RocketPy's in two identified ways, nearly all of it RocketPy's force for the changing flow inside the motor, which a thrust measured on a test stand already contains (Flukt's `docs/validation.md`) | 0.5 m |
 | The template's layout: tables of the whole rocket where RocketPy computes each surface | 1.6 m |
 
-Flukt set up with RocketPy's own physics reproduces RocketPy's flight to 0.2 mm and 0.005 degrees at the check's times, which checks the reference itself. `tests/rocketpy/README.md` has the details, the files and how to make them again, and `docs/simplifications.md` the layout's part. Version 1 of the template, with the normal force in the sine of the angle of attack and no normal force from the pitch rate, flew to within 5.3 m and 0.36 degrees.
+Both raise the rocket, so they add up in the height. Flukt set up with RocketPy's own physics reproduces RocketPy's flight to 0.1 mm and 0.0005 degrees at the check's times, which checks the reference itself. `tests/rocketpy/README.md` has the details, the files and how to make them again, and `docs/simplifications.md` the layout's part. Against RocketPy 1.13.0, whose jet damping was a quarter of the standard one and whose Coriolis force of the flow pointed the other way, the terms for the changing mass made 2.6 m and the design flew to within 3.7 m; version 1 of the template, with the normal force in the sine of the angle of attack and no normal force from the pitch rate, to within 5.3 m and 0.36 degrees.
 
 ## RocketPy, the example rocket
 
@@ -51,4 +51,4 @@ The second RocketPy check tests the methods and the template's layout together, 
 
 The design flies to within 0.39 m north, 0.29 m east and 1.04 m in height of RocketPy's flight, 670 m from the rail at 22.1 s, and its axis within 0.023 degrees. To 16 s the two are within 0.3 m; the difference grows in the last seconds before the apogee, with or without wind, as the rocket slows and its angle of attack grows, and has not been traced further. The check found one error of the methods' own: the mass tables had only the thrust curve's points, with straight lines between them, which made the rocket up to 48 g heavier during the burn and moved it by 0.5 m; they now have times between them.
 
-The check was first made with RocketPy 1.13.0, and the design then flew 41 m east of RocketPy's flight. RocketPy 1.13.0 applies the distance between its centre of dry mass and the centre of mass with the wrong sign, so that it turned this rocket, whose motor puts the centre of mass 7.8 cm behind the centre of dry mass, into the crosswind with a moment about 40 % too large. RocketPy 1.14.0 corrects it (RocketPy's issue [#1186](https://github.com/RocketPy-Team/RocketPy/issues/1186)), and with the sign turned by hand 1.13.0 agreed with the design too. The first check's rocket has its propellant centred on the centre of dry mass, so the error does not touch it. RocketPy 1.14.0 also corrects the jet damping that Flukt's comparison found to be a quarter of the standard one; the first check keeps Flukt's numbers, made with 1.13.0, until Flukt's comparison is made again. `tests/rocketpy/README.md` has the details.
+The check was first made with RocketPy 1.13.0, and the design then flew 41 m east of RocketPy's flight. RocketPy 1.13.0 applies the distance between its centre of dry mass and the centre of mass with the wrong sign, so that it turned this rocket, whose motor puts the centre of mass 7.8 cm behind the centre of dry mass, into the crosswind with a moment about 40 % too large. RocketPy 1.14.0 corrects it (RocketPy's issue [#1186](https://github.com/RocketPy-Team/RocketPy/issues/1186)), and with the sign turned by hand 1.13.0 agreed with the design too. The first check's rocket has its propellant centred on the centre of dry mass, so the error does not touch it. RocketPy 1.14.0 also corrects the jet damping that Flukt's comparison found to be a quarter of the standard one, and the first check, made again from Flukt's comparison with 1.14.0, now finds 0.5 m from the terms for the changing mass instead of 2.6 m. `tests/rocketpy/README.md` has the details.

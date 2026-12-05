@@ -1,4 +1,4 @@
-# Made by make_check_case.py from RocketPy 1.13.0's numbers (Flukt's tests/data/rocketpy).
+# Made by make_check_case.py from RocketPy 1.14.0's numbers (Flukt's tests/data/rocketpy).
 # Normal force coefficient slope [1/rad] on RocketPy's reference area.
 mach,cna
 0.0,7.211108369322

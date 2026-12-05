@@ -10,7 +10,7 @@ The RocketPy check case (`docs/validation.md`) measures the first two together: 
 
 **What.** The template describes the rocket by its whole-rocket coefficients over Mach number. Tools that build the aerodynamics surface by surface, as RocketPy does, let each surface meet the air at its own speed, angle and Mach number as the rocket turns; tables of the whole rocket give the same forces only to first order in the angles and the rates.
 
-**Effect.** 1.6 m of the 3.7 m in the RocketPy check case, whose rocket meets angles of attack of up to 13 degrees just after its rail, in a 6 m/s crosswind.
+**Effect.** 1.6 m of the 1.9 m in the RocketPy check case, whose rocket meets angles of attack of up to 13 degrees just after its rail, in a 6 m/s crosswind.
 
 **Why acceptable.** Whole-rocket tables are what wind tunnels, CFD and most tools give, and the template is for them. The terms left out are of second order.
 

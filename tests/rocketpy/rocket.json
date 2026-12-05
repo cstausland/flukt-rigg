@@ -1,5 +1,5 @@
 {
-  "comment": "Made by make_check_case.py from RocketPy 1.13.0's numbers (Flukt's tests/data/rocketpy). Lengths in m, areas in m^2.",
+  "comment": "Made by make_check_case.py from RocketPy 1.14.0's numbers (Flukt's tests/data/rocketpy). Lengths in m, areas in m^2.",
   "reference_area": 0.012667686977437444,
   "reference_length": 0.127,
   "nose_tip_ahead_of_centre_of_dry_mass": 1.28,

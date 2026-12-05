@@ -76,16 +76,16 @@ TEST_CASE("RocketPy: the rocket template flies RocketPy's rocket as RocketPy doe
         files.write(design + "/checks/" + file, *files.read(source + "/checks/" + file));
     }
     // Just above the differences the comparison finds (tests/rocketpy/README.md): the centre of
-    // mass 0.7 m north, 3.4 m east and 1.1 m in height at the apogee, the axis 0.0022.
+    // mass 0.54 m north, 0.78 m east and 1.70 m in height at the apogee, the axis 0.0009.
     ordered_json tolerances = ordered_json::object();
-    tolerances["default"] = {{"atol", 0.003}};
+    tolerances["default"] = {{"atol", 0.0015}};
     tolerances["time"] = {{"atol", 1e-9}};
-    tolerances["cdm.north"] = {{"atol", 1.0}};
-    tolerances["cdm.east"] = {{"atol", 4.0}};
-    tolerances["cdm.altitude"] = {{"atol", 1.5}};
+    tolerances["cdm.north"] = {{"atol", 0.7}};
+    tolerances["cdm.east"] = {{"atol", 1.0}};
+    tolerances["cdm.altitude"] = {{"atol", 2.0}};
     ordered_json check = ordered_json::object();
     check["name"] = "rocketpy";
-    check["description"] = "RocketPy 1.13.0's flight of the same rocket, from the rail to the apogee";
+    check["description"] = "RocketPy 1.14.0's flight of the same rocket, from the rail to the apogee";
     check["scenario"] = "checks/rocketpy.jsonc";
     check["recorder"] = "check";
     check["reference"] = "checks/rocketpy_reference.csv";

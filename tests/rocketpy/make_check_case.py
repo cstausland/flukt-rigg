@@ -1,8 +1,9 @@
 """Makes the RocketPy check case of the template rocket.passive_axisymmetric (README.md).
 
-The rocket and its flight are those of Flukt's comparison with RocketPy 1.13.0, in Flukt's
-tests/data/rocketpy: rocketpy_values.jsonc has the rocket's numbers as RocketPy computes them,
-rocketpy_flight.csv RocketPy's flight. This script writes, into the folder it is in:
+The rocket and its flight are those of Flukt's comparison with RocketPy, in Flukt's
+tests/data/rocketpy, which names the version of RocketPy that made it: rocketpy_values.jsonc
+has the rocket's numbers as RocketPy computes them, rocketpy_flight.csv RocketPy's flight.
+This script writes, into the folder it is in:
 
 - tables/*.csv: the rocket's tables in RocketPy's conventions, which the test imports with
   rigg import: positions from the centre of dry mass, positive towards the nose; the pitch
@@ -65,7 +66,10 @@ def main():
     rp = v["variables"]
     os.makedirs(os.path.join(HERE, "tables"), exist_ok=True)
     os.makedirs(os.path.join(HERE, "checks"), exist_ok=True)
-    made_from = "Made by make_check_case.py from RocketPy 1.13.0's numbers (Flukt's tests/data/rocketpy)."
+    # Flukt's flight file starts "# RocketPy <version>, made by ...".
+    with open(os.path.join(source, "rocketpy_flight.csv"), encoding="utf-8") as f:
+        version = f.readline().split()[2].rstrip(",")
+    made_from = f"Made by make_check_case.py from RocketPy {version}'s numbers (Flukt's tests/data/rocketpy)."
 
     # Aerodynamics: each surface's lift slope on the reference area, at its position ahead of
     # the centre of dry mass, which is also the centre of mass: the propellant is centred on it.
@@ -144,7 +148,7 @@ def main():
     atmosphere = {"format_version": 1, "setup": {"variables": {
         name: rp[name] for name in ("rp.density", "rp.pressure", "rp.temperature", "rp.gas_constant")}}}
     with open(os.path.join(HERE, "checks", "rocketpy_atmosphere.jsonc"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("// RocketPy 1.13.0's standard atmosphere as tables of altitude. " + made_from + "\n")
+        f.write(f"// RocketPy {version}'s standard atmosphere as tables of altitude. " + made_from + "\n")
         json.dump(atmosphere, f, indent=2)
         f.write("\n")
 
@@ -176,7 +180,7 @@ def main():
         axis_up = 1 - 2 * (e1 * e1 + e2 * e2)
         out.append([t, pos[1], pos[0], pos[2], axis_north, axis_east, -axis_up])
     with open(os.path.join(HERE, "checks", "rocketpy_reference.csv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("# RocketPy 1.13.0's flight of its 5-inch hobby rocket to the apogee, every 0.25 s.\n")
+        f.write(f"# RocketPy {version}'s flight of its 5-inch hobby rocket to the apogee, every 0.25 s.\n")
         f.write("# " + made_from + "\n")
         f.write("# cdm.*: the centre of dry mass, m; body.x_axis: the rocket's axis in north, east, down.\n")
         f.write("time,cdm.north,cdm.east,cdm.altitude,body.x_axis.x,body.x_axis.y,body.x_axis.z\n")

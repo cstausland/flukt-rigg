@@ -1,4 +1,4 @@
-# Made by make_check_case.py from RocketPy 1.13.0's numbers (Flukt's tests/data/rocketpy).
+# Made by make_check_case.py from RocketPy 1.14.0's numbers (Flukt's tests/data/rocketpy).
 # Drag coefficient, along the rocket's axis, with the motor burning.
 mach,cd
 0.0,0.4

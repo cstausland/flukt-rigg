@@ -1,4 +1,4 @@
-# Made by make_check_case.py from RocketPy 1.13.0's numbers (Flukt's tests/data/rocketpy).
+# Made by make_check_case.py from RocketPy 1.14.0's numbers (Flukt's tests/data/rocketpy).
 # Thrust [N] against the time since ignition.
 time,thrust
 0.0,0.0
