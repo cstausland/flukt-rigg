@@ -35,7 +35,7 @@ json check(const rigg::MemoryFiles& files, bool run = false) {
                        {.flukt = run, .run = run});
 }
 
-const json& warning(const json& report, const std::string& name) {
+json warning(const json& report, const std::string& name) {
     for (const json& w : report.at("warnings")) {
         if (w.at("warning") == name) {
             return w;
@@ -66,7 +66,7 @@ TEST_CASE("warnings: the template's, on the starting design") {
 
     // A flight notes the speed leaving the rail.
     const json flown = check(files, true);
-    const json& rail = warning(flown, "rail_exit_speed");
+    const json rail = warning(flown, "rail_exit_speed");
     CHECK(rail.at("state") == "ok");
     CHECK(rail.at("value").get<double>() == doctest::Approx(29.2).epsilon(1e-2));
 }
