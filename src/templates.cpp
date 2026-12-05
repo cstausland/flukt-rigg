@@ -4,6 +4,7 @@
 #include <rigg/templates.hpp>
 
 #include "builtin_templates.hpp"
+#include "internal.hpp"
 
 #include <flukt/core/error.hpp>
 
@@ -255,6 +256,15 @@ const Slot* Template::find_slot(std::string_view slot) const {
     return nullptr;
 }
 
+const TemplateMethod* Template::find_method(std::string_view method) const {
+    for (const TemplateMethod& m : methods) {
+        if (m.name == method) {
+            return &m;
+        }
+    }
+    return nullptr;
+}
+
 json Template::describe() const {
     json out = {{"name", name}, {"version", version}, {"title", title}, {"description", description},
                 {"origin", origin}, {"vehicle", vehicle}};
@@ -268,6 +278,23 @@ json Template::describe() const {
                                 {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required},
                                 {"kind", slot_kind_name(s.kind)}, {"default", s.default_fill}});
     }
+    out["methods"] = json::array();
+    for (const TemplateMethod& m : methods) {
+        json method = {{"name", m.name}, {"title", m.title}, {"description", m.description}, {"fills", json::array()},
+                       {"parameters", json::object()}};
+        for (const MethodFill& f : m.fills) {
+            json fill = {{"slot", f.slot}, {"output", f.output}};
+            if (!f.phase.empty()) {
+                fill["phase"] = f.phase;
+            }
+            method["fills"].push_back(fill);
+        }
+        for (const auto& [parameter, output] : m.parameters) {
+            method["parameters"][parameter] = output;
+        }
+        out["methods"].push_back(method);
+    }
+    out["example_inputs"] = !example_inputs.is_null();
     out["rules"] = json::array();
     for (const Rule& r : rules) {
         json rule = {{"at", r.at}, {"kind", rule_kind_name(r.kind)}};
@@ -281,6 +308,110 @@ json Template::describe() const {
     }
     return out;
 }
+
+namespace {
+
+/// A method of the template: one of Rigg's built-in methods, and where its outputs go.
+TemplateMethod read_method(const std::string& name, const json& m, const std::string& where, const Template& t,
+                           const jsonc::Document& source) {
+    const detail::BuiltinMethod* builtin = detail::find_builtin_method(name);
+    if (builtin == nullptr) {
+        std::vector<std::string> names;
+        for (const detail::BuiltinMethod& b : detail::builtin_methods()) {
+            names.push_back(b.name);
+        }
+        const std::string close = flukt::closest_match(name, names);
+        throw flukt::ConfigError(where, "Rigg has no method \"" + name + "\"" +
+                                            (close.empty() ? "" : "; did you mean \"" + close + "\"?") +
+                                            " Its methods are " + detail::join(names));
+    }
+    if (!m.is_object()) {
+        throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(m));
+    }
+    flukt::check_keys(m, {"title", "description", "fills", "phases", "parameters"}, where);
+    TemplateMethod out;
+    out.name = name;
+    out.title = text(m, "title", where, false);
+    if (out.title.empty()) {
+        out.title = builtin->title;
+    }
+    out.description = text(m, "description", where, false);
+    const auto output_of = [&](const json& value, const std::string& at) -> const detail::MethodOutput& {
+        if (!value.is_string()) {
+            throw flukt::ConfigError(at, "expected the name of one of the method's outputs");
+        }
+        const detail::MethodOutput* o = builtin->find_output(value.get<std::string>());
+        if (o == nullptr) {
+            std::vector<std::string> names;
+            for (const detail::MethodOutput& known : builtin->outputs) {
+                names.push_back(known.name);
+            }
+            throw flukt::ConfigError(at, "the method " + name + " has no output \"" + value.get<std::string>() +
+                                             "\"; its outputs are " + detail::join(names));
+        }
+        return *o;
+    };
+    const std::string pointer = "/methods/" + jsonc::escape_token(name);
+    const auto read_fills = [&](const json& fills, const std::string& at, const std::string& phase, const std::string& in) {
+        if (!fills.is_object()) {
+            throw flukt::ConfigError(at, "expected an object of the outputs that fill the slots, by slot");
+        }
+        // In the template's own order.
+        for (const std::string& slot_name : source.keys(in)) {
+            const json& value = fills.at(slot_name);
+            const std::string place = flukt::join_path(at, slot_name);
+            const Slot* slot = t.find_slot(slot_name);
+            if (slot == nullptr) {
+                throw flukt::ConfigError(place, "the template has no slot \"" + slot_name + "\"");
+            }
+            const detail::MethodOutput& o = output_of(value, place);
+            const bool fits = o.kind == detail::MethodOutput::Kind::number
+                                  ? slot->inputs.empty()
+                                  : !slot->inputs.empty() &&
+                                        (o.kind == detail::MethodOutput::Kind::expression || slot->inputs == std::vector<std::string>{o.input});
+            if (!fits) {
+                throw flukt::ConfigError(place, "the output " + o.name + " cannot fill the slot " + slot_name +
+                                                    (slot->inputs.empty() ? ", which takes a single value"
+                                                                          : ", which is over " + detail::join(slot->inputs)));
+            }
+            out.fills.push_back({slot_name, o.name, phase});
+        }
+    };
+    if (m.contains("fills")) {
+        read_fills(m.at("fills"), flukt::join_path(where, "fills"), "", pointer + "/fills");
+    }
+    if (m.contains("phases")) {
+        const json& phases = m.at("phases");
+        const std::string at = flukt::join_path(where, "phases");
+        if (!phases.is_object()) {
+            throw flukt::ConfigError(at, "expected an object of the phases' own fillings, by phase");
+        }
+        for (const std::string& phase : source.keys(pointer + "/phases")) {
+            read_fills(phases.at(phase), flukt::join_path(at, phase), phase, pointer + "/phases/" + jsonc::escape_token(phase));
+        }
+    }
+    if (m.contains("parameters")) {
+        const json& parameters = m.at("parameters");
+        const std::string at = flukt::join_path(where, "parameters");
+        if (!parameters.is_object()) {
+            throw flukt::ConfigError(at, "expected an object of the outputs that set the parameters' defaults, by parameter");
+        }
+        for (const std::string& parameter : source.keys(pointer + "/parameters")) {
+            const json& value = parameters.at(parameter);
+            const std::string place = flukt::join_path(at, parameter);
+            if (output_of(value, place).kind != detail::MethodOutput::Kind::number) {
+                throw flukt::ConfigError(place, "a parameter's default is a single value, from a number of the method's");
+            }
+            out.parameters.emplace_back(parameter, value.get<std::string>());
+        }
+    }
+    if (out.fills.empty()) {
+        throw flukt::ConfigError(where, "the method fills no slot: give its \"fills\"");
+    }
+    return out;
+}
+
+} // namespace
 
 Template read_template(const std::map<std::string, std::string>& files, const std::string& origin) {
     const auto found = files.find(template_file);
@@ -297,7 +428,7 @@ Template read_template(const std::map<std::string, std::string>& files, const st
             throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(doc));
         }
         flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "vehicle",
-                                "scenarios", "slots", "rules", "updates"}, "");
+                                "scenarios", "slots", "rules", "updates", "methods", "example_inputs"}, "");
         if (doc.value("format_version", json()) != 1) {
             throw flukt::ConfigError("format_version", "a template needs \"format_version\": 1");
         }
@@ -392,6 +523,40 @@ Template read_template(const std::map<std::string, std::string>& files, const st
             if (!t.updates.empty() && t.updates.back().to != t.version) {
                 throw flukt::ConfigError("updates", "the updates must reach the template's version, " +
                                                         std::to_string(t.version));
+            }
+        }
+        if (doc.contains("methods")) {
+            const json& methods = doc.at("methods");
+            if (!methods.is_object()) {
+                throw flukt::ConfigError("methods", "expected an object of the methods the slots can be computed by, by name");
+            }
+            for (const std::string& name : source.keys("/methods")) {
+                t.methods.push_back(read_method(name, methods.at(name), flukt::join_path("methods", name), t, source));
+            }
+        }
+        if (doc.contains("example_inputs")) {
+            const json& example = doc.at("example_inputs");
+            if (!example.is_object()) {
+                throw flukt::ConfigError("example_inputs", "expected {\"inputs\": {...}, \"files\": [...]}");
+            }
+            flukt::check_keys(example, {"inputs", "files"}, "example_inputs");
+            if (!example.contains("inputs") || !example.at("inputs").is_object()) {
+                throw flukt::ConfigError("example_inputs.inputs", "expected an object of inputs for the methods");
+            }
+            // In the template's own order, for the text rigg inputs --example writes.
+            t.example_inputs = nlohmann::ordered_json::parse(found->second, nullptr, true, true).at("example_inputs").at("inputs");
+            if (example.contains("files")) {
+                const json& list = example.at("files");
+                if (!list.is_array()) {
+                    throw flukt::ConfigError("example_inputs.files", "expected a list of the files the inputs name");
+                }
+                for (std::size_t i = 0; i < list.size(); ++i) {
+                    const std::string where = flukt::index_path("example_inputs.files", i);
+                    if (!list[i].is_string() || files.find(list[i].get<std::string>()) == files.end()) {
+                        throw flukt::ConfigError(where, "expected the path of a file in the template's folder");
+                    }
+                    t.example_files.push_back(list[i].get<std::string>());
+                }
             }
         }
     } catch (const flukt::ConfigError& e) {

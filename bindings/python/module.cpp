@@ -185,6 +185,24 @@ PYBIND11_MODULE(_flukt_rigg, m) {
                 .to_json());
     });
 
+    m.def("inputs", [](const std::string& path, const std::vector<std::string>& folders) {
+        rigg::DiskFiles files;
+        return to_python(rigg::describe_inputs(path, catalogue(folders), files));
+    });
+
+    m.def("example_inputs", [](const std::string& path, bool overwrite, const std::vector<std::string>& folders) {
+        rigg::DiskFiles files;
+        return rigg::write_example_inputs(path, catalogue(folders), files, overwrite);
+    });
+
+    m.def("generate", [](const std::string& path, const std::vector<std::string>& methods,
+                         const std::vector<std::string>& slots, bool force, const std::vector<std::string>& folders) {
+        rigg::DiskFiles files;
+        return to_python(rigg::generate(path, catalogue(folders), files,
+                                        rigg::GenerateOptions{.methods = methods, .slots = slots, .force = force})
+                             .to_json());
+    });
+
     m.def("parse_quantity", &rigg::parse_quantity);
 
     using rigg::jsonc::Document;

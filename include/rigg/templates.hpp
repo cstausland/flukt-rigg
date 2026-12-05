@@ -95,6 +95,27 @@ struct TemplateUpdate {
     std::vector<UpdateEdit> edits;
 };
 
+/// Where one of a method's outputs goes: a slot, filled in the setup or in phases.
+struct MethodFill {
+    std::string slot;
+    std::string output;
+    /// Empty for the setup; otherwise the name of the phases, in every profile, whose own
+    /// filling of the slot it is.
+    std::string phase;
+};
+
+/// A way the template's slots can be computed from a description of the vehicle, the inputs
+/// in the vehicle file's extension (docs/methods.md): one of Rigg's built-in methods, and
+/// where its outputs go.
+struct TemplateMethod {
+    std::string name;
+    std::string title;
+    std::string description;
+    std::vector<MethodFill> fills;
+    /// The parameters whose default it sets, and from which of its outputs.
+    std::vector<std::pair<std::string, std::string>> parameters;
+};
+
 /// A scenario that comes with the template.
 struct StartingScenario {
     std::string name;
@@ -115,6 +136,12 @@ struct Template {
     /// How to update files made with older versions, in order of the version reached: one
     /// for each version from 2 to `version`, or none if older files cannot be updated.
     std::vector<TemplateUpdate> updates;
+    /// The methods the slots can be computed by, in the template's order.
+    std::vector<TemplateMethod> methods;
+    /// Inputs for the methods to start from (rigg inputs --example), null if none, and the
+    /// files they name, which rigg new does not write.
+    nlohmann::ordered_json example_inputs;
+    std::vector<std::string> example_files;
     /// The starting files by their paths in the template's folder: every file except
     /// template.jsonc.
     std::map<std::string, std::string> files;
@@ -122,9 +149,10 @@ struct Template {
     std::string origin;
 
     [[nodiscard]] const Slot* find_slot(std::string_view slot) const;
+    [[nodiscard]] const TemplateMethod* find_method(std::string_view method) const;
 
     /// What a front end needs to show the template: its name, version, title, description,
-    /// slots, starting scenarios and origin.
+    /// slots, starting scenarios, methods and origin.
     [[nodiscard]] json describe() const;
 };
 

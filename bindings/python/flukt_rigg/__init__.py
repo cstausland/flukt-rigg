@@ -31,7 +31,7 @@ from ._flukt_rigg import Document, Error, __version__, flukt_version  # noqa: F4
 from . import _flukt_rigg as _core
 
 __all__ = ["Document", "Error", "__version__", "flukt_version", "templates", "template", "new", "check",
-           "adopt", "update", "import_table", "fill", "unfill"]
+           "adopt", "update", "import_table", "fill", "unfill", "inputs", "example_inputs", "generate"]
 
 
 def _folders(templates):
@@ -132,3 +132,27 @@ def unfill(vehicle, slot, *, phase=None, profile=None, mode=None, templates=None
     Returns {"places", "changes"}."""
     return _core.unfill(_os.fspath(vehicle), slot, {"phase": phase, "profile": profile, "mode": mode},
                         _folders(templates))
+
+
+def inputs(path, templates=None):
+    """What the vehicle file's inputs for the template's methods describe (docs/methods.md): for
+    each method, whether the inputs are complete for it ("ready", or "missing" saying what is
+    not) and whether what it made is up to date ("generated"); and a summary of the rocket."""
+    return _core.inputs(_os.fspath(path), _folders(templates))
+
+
+def example_inputs(path, overwrite=False, templates=None):
+    """Writes the template's example inputs into the vehicle file, and the files they name (a
+    motor file) beside it. Raises Error if the file has inputs already, unless `overwrite`.
+    Returns the paths written."""
+    return _core.example_inputs(_os.fspath(path), overwrite, _folders(templates))
+
+
+def generate(path, methods=None, slots=None, force=False, templates=None):
+    """Runs the template's methods on the vehicle file's inputs and fills the slots with what they
+    give (docs/methods.md): all of them, or the `methods` named. A slot that holds a table of
+    your own is left as it is, unless `slots` names it. `force` also replaces variables and files
+    that rigg generate did not make, or that were changed since. Raises Error, saying why, if it
+    cannot; nothing is written then. Returns {"methods", "variables", "files", "filled",
+    "changes", "left"}."""
+    return _core.generate(_os.fspath(path), list(methods or []), list(slots or []), force, _folders(templates))

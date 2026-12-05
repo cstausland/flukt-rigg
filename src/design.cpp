@@ -3,6 +3,8 @@
 #include <rigg/files.hpp>
 #include <rigg/jsonc.hpp>
 
+#include "internal.hpp"
+
 #include <flukt/core/error.hpp>
 #include <flukt/io/files.hpp>
 #include <flukt/models/registry.hpp>
@@ -599,6 +601,39 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
                 problems.insert(problems.end(), fit.problems.begin(), fit.problems.end());
                 notes.insert(notes.end(), fit.notes.begin(), fit.notes.end());
                 report["slots"] = fit.to_json()["slots"];
+                // What the methods made: up to date with the inputs?
+                const std::vector<detail::GeneratedStatus> status =
+                    detail::generated_status(vehicle, *extension, *t, parent_folder(vehicle_path), files);
+                if (!status.empty()) {
+                    report["generated"] = json::array();
+                    // Rigg knows what the expressions it wrote depend on.
+                    std::vector<std::string> expressions;
+                    for (const auto& [method, record] : extension->generated.items()) {
+                        if (const json* variables = jsonc::lookup(record, "/variables"); variables != nullptr && variables->is_object()) {
+                            for (const auto& [id, hash] : variables->items()) {
+                                expressions.push_back("is the variable " + id + ", an expression;");
+                            }
+                        }
+                    }
+                    std::erase_if(notes, [&](const Problem& p) {
+                        return std::any_of(expressions.begin(), expressions.end(),
+                                           [&](const std::string& e) { return p.message.find(e) != std::string::npos; });
+                    });
+                }
+                for (const detail::GeneratedStatus& s : status) {
+                    report["generated"].push_back(s.to_json());
+                    if (s.state != "up to date") {
+                        std::string message = "what the method " + s.method + " made is " +
+                                              (s.state == "outdated" ? "out of date" : s.state == "changed" ? "changed" : s.state == "missing" ? "incomplete" : "unknown") + ": ";
+                        for (std::size_t i = 0; i < s.details.size(); ++i) {
+                            message += (i == 0 ? "" : "; ") + s.details[i];
+                        }
+                        if (s.state != "unknown") {
+                            message += ". rigg generate " + vehicle_path + " --method " + s.method + " makes it again";
+                        }
+                        notes.push_back({std::string(extension_pointer) + "/generated/" + jsonc::escape_token(s.method), message});
+                    }
+                }
             }
         }
     }
@@ -628,10 +663,14 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
 }
 
 std::vector<std::string> create(const Template& t, const std::string& folder, Files& files, const NewOptions& options) {
+    // The example inputs' files are rigg inputs --example's to write.
+    const auto example = [&](const std::string& path) {
+        return std::find(t.example_files.begin(), t.example_files.end(), path) != t.example_files.end();
+    };
     std::vector<std::string> there;
     for (const auto& [path, content] : t.files) {
         const std::string target = join_path(folder, path);
-        if (files.exists(target)) {
+        if (!example(path) && files.exists(target)) {
             there.push_back(target);
         }
     }
@@ -644,6 +683,9 @@ std::vector<std::string> create(const Template& t, const std::string& folder, Fi
     }
     std::vector<std::string> written;
     for (const auto& [path, content] : t.files) {
+        if (example(path)) {
+            continue;
+        }
         const std::string target = join_path(folder, path);
         std::string out = content;
         if (path == t.vehicle) {

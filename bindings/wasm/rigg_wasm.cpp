@@ -49,6 +49,10 @@ EMSCRIPTEN_DECLARE_VAL_TYPE(CheckReport)
 EMSCRIPTEN_DECLARE_VAL_TYPE(ImportResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(FillResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(UpdateResult)
+EMSCRIPTEN_DECLARE_VAL_TYPE(ExampleOptions)
+EMSCRIPTEN_DECLARE_VAL_TYPE(GenerateOptions)
+EMSCRIPTEN_DECLARE_VAL_TYPE(GenerateResult)
+EMSCRIPTEN_DECLARE_VAL_TYPE(InputsReport)
 EMSCRIPTEN_DECLARE_VAL_TYPE(Value)
 EMSCRIPTEN_DECLARE_VAL_TYPE(OptionalValue)
 EMSCRIPTEN_DECLARE_VAL_TYPE(Position)
@@ -295,6 +299,62 @@ FillResult unfill(const std::string& vehicle, const std::string& slot, Files fil
     });
 }
 
+InputsReport inputs(const std::string& path, Files files, AdoptOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        check_keys(o, {"templates"}, "inputs");
+        JsFiles js(files);
+        return InputsReport(to_val(rigg::describe_inputs(path, catalogue(o, js.files()), js.files())));
+    });
+}
+InputsReport inputs_only(const std::string& path, Files files) { return inputs(path, files, AdoptOptions(val::undefined())); }
+
+Paths example_inputs(const std::string& path, Files files, ExampleOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        check_keys(o, {"overwrite", "templates"}, "exampleInputs");
+        JsFiles js(files);
+        const json overwrite = option(o, "overwrite");
+        const std::vector<std::string> written = rigg::write_example_inputs(
+            path, catalogue(o, js.files()), js.files(), overwrite.is_boolean() && overwrite.get<bool>());
+        js.write_back();
+        return Paths(to_val(written));
+    });
+}
+Paths example_inputs_only(const std::string& path, Files files) {
+    return example_inputs(path, files, ExampleOptions(val::undefined()));
+}
+
+/// A list of names from the options, or none.
+std::vector<std::string> names(const json& o, const char* key) {
+    const json list = option(o, key);
+    if (list.is_null()) {
+        return {};
+    }
+    if (!list.is_array() || !std::all_of(list.begin(), list.end(), [](const json& n) { return n.is_string(); })) {
+        throw rigg::Error(std::string("generate: \"") + key + "\" is a list of names");
+    }
+    return list.get<std::vector<std::string>>();
+}
+
+GenerateResult generate(const std::string& path, Files files, GenerateOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        check_keys(o, {"methods", "slots", "force", "templates"}, "generate");
+        JsFiles js(files);
+        const json force = option(o, "force");
+        const rigg::GenerateResult r =
+            rigg::generate(path, catalogue(o, js.files()), js.files(),
+                           rigg::GenerateOptions{.methods = names(o, "methods"), .slots = names(o, "slots"),
+                                                 .force = force.is_boolean() && force.get<bool>()});
+        js.write_back();
+        return GenerateResult(to_val(r.to_json()));
+    });
+}
+GenerateResult generate_only(const std::string& path, Files files) {
+    return generate(path, files, GenerateOptions(val::undefined()));
+}
+
 /// The JSONC editor (rigg::jsonc::Document): edits keep comments and layout.
 class Document {
 public:
@@ -360,7 +420,10 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "{ name: string; version: number; title: string; description: string; origin: string; vehicle: string; "
         "scenarios: { name: string; file: string; description: string }[]; "
         "slots: { name: string; title: string; description: string; unit: string; inputs: string[]; at: string; "
-        "required: boolean; kind: string }[]; rules: { at: string; kind: string; value?: unknown; why?: string }[] }");
+        "required: boolean; kind: string; default: unknown }[]; "
+        "methods: { name: string; title: string; description: string; "
+        "fills: { slot: string; output: string; phase?: string }[]; parameters: Record<string, string> }[]; "
+        "example_inputs: boolean; rules: { at: string; kind: string; value?: unknown; why?: string }[] }");
     register_type<Paths>("string[]");
     register_type<CheckReport>("Record<string, any>");
     register_type<ImportResult>(
@@ -368,6 +431,11 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "conversions: string[]; filled: { places: string[]; changes: string[] } }");
     register_type<FillResult>("{ places: string[]; changes: string[] }");
     register_type<UpdateResult>("{ from: number; to: number; changes: string[] }");
+    register_type<ExampleOptions>("{ overwrite?: boolean; templates?: string[] } | undefined");
+    register_type<GenerateOptions>("{ methods?: string[]; slots?: string[]; force?: boolean; templates?: string[] } | undefined");
+    register_type<GenerateResult>(
+        "{ methods: string[]; variables: string[]; files: string[]; filled: string[]; changes: string[]; left: string[] }");
+    register_type<InputsReport>("Record<string, any>");
     register_type<Value>("any");
     register_type<OptionalValue>("any");
     register_type<Position>("{ line: number; column: number } | undefined");
@@ -392,6 +460,12 @@ EMSCRIPTEN_BINDINGS(rigg) {
     function("fill", &fill);
     function("fill", &fill_only);
     function("unfill", &unfill);
+    function("inputs", &inputs);
+    function("inputs", &inputs_only);
+    function("exampleInputs", &example_inputs);
+    function("exampleInputs", &example_inputs_only);
+    function("generate", &generate);
+    function("generate", &generate_only);
 
     class_<Document>("Document")
         .constructor(&Document::make)

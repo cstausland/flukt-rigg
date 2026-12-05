@@ -31,6 +31,8 @@ rigg_run(2 "rigg new needs --template" new rocket)
 rigg_run(0 "rocket\\.passive_axisymmetric +version 2 +Passive axisymmetric rocket" templates)
 rigg_run(0 "\"name\": \"rocket.passive_axisymmetric\"" templates --json)
 rigg_run(0 "cna +1/rad +over aero\\.mach +Normal force coefficient slope" template rocket.passive_axisymmetric)
+rigg_run(0 "Starting files: 14,.*Methods \\(docs/methods\\.md\\):\n  barrowman +Barrowman's method, for cna, xcp, cmq, clp and cld"
+         template rocket.passive_axisymmetric)
 rigg_run(1 "did you mean \"rocket.passive_axisymmetric\"" template rocket.passive)
 
 # A new design, and its check.
@@ -98,3 +100,16 @@ file(COPY "${WORK_DIR}/rocket/" DESTINATION "${WORK_DIR}/mine/rocket.copy")
 file(READ "${WORK_DIR}/mine/rocket.copy/vehicle.jsonc" copy)
 file(WRITE "${WORK_DIR}/mine/rocket.copy/template.jsonc" "{ \"format_version\": 1, \"kind\": \"rigg.template\", \"name\": \"rocket.copy\", \"version\": 1, \"title\": \"A copy\", \"vehicle\": \"vehicle.jsonc\", \"slots\": { \"cna\": { \"title\": \"CNA\", \"inputs\": [\"aero.mach\"] } } }")
 rigg_run(0 "rocket\\.copy +version 1 +A copy \\(mine/rocket\\.copy\\)" templates --templates mine)
+
+# The methods: the example inputs, and the slots generated from them.
+rigg_run(0 "Wrote 14 files" new methods --template rocket.passive_axisymmetric)
+rigg_run(0 "has no inputs for the methods: rigg inputs methods/vehicle\\.jsonc --example writes an example" inputs methods/vehicle.jsonc)
+rigg_run(0 "Wrote the template's example inputs into methods/vehicle\\.jsonc\\.\nWrote methods/motors/example\\.eng\\."
+         inputs methods/vehicle.jsonc --example)
+rigg_run(0 "The rocket: 1\\.85 m long, 0\\.15 m across; 2 parts of the body, 1 fin set, 4 masses inside\\." inputs methods/vehicle.jsonc)
+rigg_run(0 "Methods:\n  barrowman +Barrowman's method \\(cna, xcp, cmq, clp, cld\\): ready" inputs methods/vehicle.jsonc)
+rigg_run(2 "rigg generate does not take --example" generate methods/vehicle.jsonc --example)
+rigg_run(0 "Ran barrowman, drag, components and motor on the inputs of methods/vehicle\\.jsonc\\.\nWrote the variables cna_barrowman, xcp_barrowman"
+         generate methods/vehicle.jsonc)
+rigg_run(0 "Nothing changed" generate methods/vehicle.jsonc --method barrowman,motor)
+rigg_run(0 "Made by rigg generate:\n  barrowman   up to date\n  drag        up to date" check methods/scenarios/launch.jsonc --run)

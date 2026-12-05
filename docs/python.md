@@ -26,7 +26,7 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | Function | What it does | Returns |
 |---|---|---|
 | `templates(templates=None)` | Lists the templates | `[{"name", "version", "title", "origin"}]` |
-| `template(name, templates=None)` | What a template asks for | Its name, version, title, description, starting scenarios, slots (title, description, unit, inputs, place, kind, required) and rules |
+| `template(name, templates=None)` | What a template asks for | Its name, version, title, description, starting scenarios, slots (title, description, unit, inputs, place, kind, required), methods and rules |
 | `new(folder, template, name=None, overwrite=False, templates=None)` | Writes the template's starting files into the folder | The paths written |
 | `check(path, run=False, flukt=True, templates=None)` | Checks a vehicle file or a scenario, as `rigg check` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, templates=None)` | Marks a vehicle file written by hand as made from a template | None |
@@ -34,6 +34,9 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | `import_table(vehicle, table, slot, **options)` | Converts a table and adds it to the vehicle file, as `rigg import` | `{"id", "file", "points", "input", "input_min", "input_max", "conversions", "filled"}` |
 | `fill(vehicle, slot, value, phase=None, profile=None, mode=None, templates=None)` | Fills a slot with a table's ID, a variable's name or a number | `{"places", "changes"}` |
 | `unfill(vehicle, slot, phase=None, profile=None, mode=None, templates=None)` | Removes a phase's or a mode's own filling | `{"places", "changes"}` |
+| `inputs(path, templates=None)` | What the inputs for the template's methods describe, as `rigg inputs` (`docs/methods.md`) | `{"inputs", "methods", "rocket"}`: each method, whether it is `ready` (or what is `missing`), and the state of what it `generated` |
+| `example_inputs(path, overwrite=False, templates=None)` | Writes the template's example inputs into the vehicle file, as `rigg inputs --example` | The paths written |
+| `generate(path, methods=None, slots=None, force=False, templates=None)` | Runs the template's methods and fills the slots with what they give, as `rigg generate` | `{"methods", "variables", "files", "filled", "changes", "left"}` |
 
 `templates` names folders of templates of your own (a folder, or a list of them), as `--templates` does; the folders the environment variable `RIGG_TEMPLATES` names count too.
 

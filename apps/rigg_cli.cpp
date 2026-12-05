@@ -35,7 +35,8 @@ void usage(std::FILE* out) {
                  "  rigg templates [--json]\n"
                  "      Lists the templates.\n"
                  "  rigg template <name> [--json]\n"
-                 "      Shows what a template asks for: its slots and its starting scenarios.\n"
+                 "      Shows what a template asks for: its slots, its starting scenarios and\n"
+                 "      the methods that can compute its slots.\n"
                  "  rigg new <folder> --template <name> [--name <text>] [--overwrite]\n"
                  "      Writes the template's starting files into the folder: a vehicle file,\n"
                  "      its scenarios and its tables. --name gives the vehicle's name.\n"
@@ -71,6 +72,16 @@ void usage(std::FILE* out) {
                  "      Fills a slot with a table or a number: in the setup, or in a phase (of\n"
                  "      every profile that has one of that name, or of one) or a mode. --reset\n"
                  "      removes a phase's or a mode's own filling, so that the setup's holds.\n"
+                 "  rigg inputs <vehicle file> [--example [--overwrite]] [--json]\n"
+                 "      Shows what the inputs of the template's methods describe, and whether\n"
+                 "      they are complete for each method. --example writes the template's\n"
+                 "      example inputs into the vehicle file, with the files they name.\n"
+                 "  rigg generate <vehicle file> [--method <name>[,<name>...]]\n"
+                 "                [--slots <slot>[,<slot>...]] [--force] [--json]\n"
+                 "      Runs the template's methods on the vehicle file's inputs (docs/methods.md)\n"
+                 "      and fills the slots with what they give. A slot that holds a table of\n"
+                 "      your own is left as it is unless --slots names it; --force also\n"
+                 "      replaces variables and files that rigg generate did not make.\n"
                  "  rigg --version\n"
                  "\n"
                  "Exit status: 0 if all is well, 1 if a check fails or an error occurs, 2 for a\n"
@@ -93,9 +104,9 @@ public:
 const std::vector<std::string_view> value_options{
     "--templates", "--template", "--name", "--slot", "--id", "--column", "--input-column", "--unit",
     "--input-unit", "--reference-area", "--reference-length", "--per", "--origin", "--out-of-range",
-    "--phase", "--profile", "--mode"};
+    "--phase", "--profile", "--mode", "--method", "--slots"};
 const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
-                                                 "--inline", "--file", "--fill", "--reset"};
+                                                 "--inline", "--file", "--fill", "--reset", "--example", "--force"};
 
 struct Args {
     std::string command;
@@ -250,14 +261,36 @@ int command_template(const Args& a, const rigg::Files& files) {
         std::printf("  %s  %s  %s  %s\n", pad(s.name, width).c_str(), pad(s.unit, unit_width).c_str(),
                     pad(overs[i], over_width).c_str(), s.title.c_str());
     }
-    std::printf("\nStarting files: %zu, with the vehicle file %s\n", t.files.size(), t.vehicle.c_str());
+    std::printf("\nStarting files: %zu, with the vehicle file %s\n", t.files.size() - t.example_files.size(),
+                t.vehicle.c_str());
     if (!t.scenarios.empty()) {
         std::printf("Starting scenarios:\n");
         for (const rigg::StartingScenario& s : t.scenarios) {
             std::printf("  %s  %s  %s\n", s.name.c_str(), s.file.c_str(), s.description.c_str());
         }
     }
-    std::printf("\nrigg template %s --json gives the slots' descriptions and the rules.\n", t.name.c_str());
+    if (!t.methods.empty()) {
+        std::size_t method_width = 0;
+        for (const rigg::TemplateMethod& m : t.methods) {
+            method_width = std::max(method_width, m.name.size());
+        }
+        std::printf("Methods (docs/methods.md):\n");
+        for (const rigg::TemplateMethod& m : t.methods) {
+            std::vector<std::string> slots;
+            for (const rigg::MethodFill& f : m.fills) {
+                if (std::find(slots.begin(), slots.end(), f.slot) == slots.end()) {
+                    slots.push_back(f.slot);
+                }
+            }
+            std::string list;
+            for (std::size_t i = 0; i < slots.size(); ++i) {
+                list += (i == 0 ? "" : i + 1 == slots.size() ? " and " : ", ") + slots[i];
+            }
+            std::printf("  %s  %s, for %s\n", pad(m.name, method_width).c_str(), m.title.c_str(), list.c_str());
+        }
+    }
+    std::printf("\nrigg template %s --json gives the slots' descriptions, the methods and the rules.\n",
+                t.name.c_str());
     return exit_ok;
 }
 
@@ -447,6 +480,21 @@ int command_check(const Args& a, rigg::Files& files) {
             previous = slot;
         }
     }
+    if (r.contains("generated")) {
+        std::size_t width = 0;
+        for (const json& g : r.at("generated")) {
+            width = std::max(width, str(g, "method").size());
+        }
+        std::printf("Made by rigg generate:\n");
+        for (const json& g : r.at("generated")) {
+            const std::string state = str(g, "state");
+            std::printf("  %s  %s\n", pad(str(g, "method"), width).c_str(),
+                        state == "outdated" ? "out of date: see the notes"
+                        : state == "changed" ? "changed since: see the notes"
+                        : state == "missing" ? "incomplete: see the notes"
+                                             : state.c_str());
+        }
+    }
     print_problems("Notes:", r.at("notes"));
     return r.value("passed", false) ? exit_ok : exit_failed;
 }
@@ -584,6 +632,140 @@ int command_fill(const Args& a, rigg::Files& files) {
     return exit_ok;
 }
 
+/// "a,b,c" as a list.
+std::vector<std::string> list(const std::string& text) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        const std::size_t comma = std::min(text.find(',', start), text.size());
+        if (comma > start) {
+            out.push_back(text.substr(start, comma - start));
+        }
+        start = comma + 1;
+    }
+    return out;
+}
+
+int command_generate(const Args& a, rigg::Files& files) {
+    allow(a, {"--method", "--slots", "--force", "--json"}, 1);
+    const rigg::Catalogue c = catalogue(a, files);
+    const rigg::GenerateResult r = rigg::generate(
+        a.positional[0], c, files,
+        rigg::GenerateOptions{.methods = list(a.value("--method")), .slots = list(a.value("--slots")), .force = a.flag("--force")});
+    if (a.flag("--json")) {
+        std::printf("%s\n", r.to_json().dump(2).c_str());
+        return exit_ok;
+    }
+    std::string methods;
+    for (std::size_t i = 0; i < r.methods.size(); ++i) {
+        methods += (i == 0 ? "" : i + 1 == r.methods.size() ? " and " : ", ") + r.methods[i];
+    }
+    std::printf("Ran %s on the inputs of %s.\n", methods.c_str(), a.positional[0].c_str());
+    if (r.variables.empty() && r.files.empty() && r.filled.empty() && r.changes.empty() && r.left.empty()) {
+        std::printf("Nothing changed: the vehicle file has what they give already.\n");
+    }
+    if (!r.variables.empty()) {
+        std::string variables;
+        for (std::size_t i = 0; i < r.variables.size(); ++i) {
+            variables += (i == 0 ? "" : ", ") + r.variables[i];
+        }
+        std::printf("Wrote the variables %s.\n", variables.c_str());
+    }
+    for (const std::string& file : r.files) {
+        std::printf("Wrote %s.\n", file.c_str());
+    }
+    for (const std::string& filled : r.filled) {
+        std::printf("Filled the slot %s.\n", filled.c_str());
+    }
+    for (const std::string& change : r.changes) {
+        std::printf("Changed the %s.\n", change.c_str());
+    }
+    if (!r.left.empty()) {
+        std::printf("Left as they were, since they hold something of your own:\n");
+        for (const std::string& left : r.left) {
+            std::printf("  %s\n", left.c_str());
+        }
+    }
+    return exit_ok;
+}
+
+int command_inputs(const Args& a, rigg::Files& files) {
+    allow(a, {"--example", "--overwrite", "--json"}, 1);
+    if (a.flag("--overwrite") && !a.flag("--example")) {
+        throw UsageError("--overwrite goes with --example");
+    }
+    const rigg::Catalogue c = catalogue(a, files);
+    if (a.flag("--example")) {
+        const std::vector<std::string> written = rigg::write_example_inputs(a.positional[0], c, files, a.flag("--overwrite"));
+        if (a.flag("--json")) {
+            std::printf("%s\n", json{{"written", written}}.dump(2).c_str());
+            return exit_ok;
+        }
+        std::printf("Wrote the template's example inputs into %s.\n", a.positional[0].c_str());
+        for (const std::string& file : written) {
+            if (file != a.positional[0]) {
+                std::printf("Wrote %s.\n", file.c_str());
+            }
+        }
+        std::printf("rigg generate %s runs the methods on them.\n", a.positional[0].c_str());
+        return exit_ok;
+    }
+    const json r = rigg::describe_inputs(a.positional[0], c, files);
+    if (a.flag("--json")) {
+        std::printf("%s\n", r.dump(2).c_str());
+        return exit_ok;
+    }
+    if (!r.value("inputs", false)) {
+        std::printf("%s has no inputs for the methods: rigg inputs %s --example writes an example to start from.\n",
+                    a.positional[0].c_str(), a.positional[0].c_str());
+    } else if (r.contains("rocket")) {
+        const json& k = r.at("rocket");
+        const auto count = [&](const char* key, const char* one, const char* many) {
+            const std::size_t n = k.value(key, std::size_t{0});
+            return std::to_string(n) + " " + (n == 1 ? one : many);
+        };
+        std::printf("The rocket: %s m long, %s m across; %s of the body, %s, %s inside.\n",
+                    number(k.value("length", 0.0)).c_str(), number(k.value("diameter", 0.0)).c_str(),
+                    count("parts", "part", "parts").c_str(), count("fin_sets", "fin set", "fin sets").c_str(),
+                    count("masses", "mass", "masses").c_str());
+        if (k.contains("dry_mass")) {
+            const json& m = k.at("dry_mass");
+            std::printf("Without its motor: %s kg, its centre of mass %s m aft of the nose tip.\n",
+                        number(m.value("mass", 0.0)).c_str(), number(m.value("xcg", 0.0)).c_str());
+        }
+        if (k.contains("motor")) {
+            const json& m = k.at("motor");
+            std::printf("The motor %s (%s): %s N s in %s s, %s kg of propellant in %s kg.\n", str(m, "name").c_str(),
+                        str(m, "file").c_str(), number(m.value("impulse", 0.0)).c_str(),
+                        number(m.value("burn_time", 0.0)).c_str(), number(m.value("propellant_mass", 0.0)).c_str(),
+                        number(m.value("total_mass", 0.0)).c_str());
+        }
+    } else if (r.contains("problem")) {
+        std::printf("The inputs: %s\n", str(r, "problem").c_str());
+    }
+    std::printf("Methods:\n");
+    std::size_t width = 0;
+    for (const json& m : r.at("methods")) {
+        width = std::max(width, str(m, "name").size());
+    }
+    for (const json& m : r.at("methods")) {
+        std::string slots;
+        for (const json& s : m.at("slots")) {
+            slots += (slots.empty() ? "" : ", ") + s.get<std::string>();
+        }
+        std::string state = m.value("ready", false) ? "ready" : "not ready: " + str(m, "missing");
+        if (str(m, "generated") != "not generated") {
+            state += "; generated, " + str(m, "generated");
+        }
+        std::printf("  %s  %s (%s): %s\n", pad(str(m, "name"), width).c_str(), str(m, "title").c_str(), slots.c_str(),
+                    state.c_str());
+        for (const json& d : m.value("details", json::array())) {
+            std::printf("  %s    %s\n", pad("", width).c_str(), d.get<std::string>().c_str());
+        }
+    }
+    return exit_ok;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -622,6 +804,12 @@ int main(int argc, char** argv) {
         }
         if (a.command == "fill") {
             return command_fill(a, files);
+        }
+        if (a.command == "inputs") {
+            return command_inputs(a, files);
+        }
+        if (a.command == "generate") {
+            return command_generate(a, files);
         }
         throw UsageError("unknown command \"" + a.command + "\"");
     } catch (const UsageError& e) {

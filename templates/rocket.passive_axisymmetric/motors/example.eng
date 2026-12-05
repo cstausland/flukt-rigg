@@ -1,0 +1,13 @@
+; A made-up motor for the template's example rocket, in RASP's format (.eng): the motor of
+; Flukt's example rocket, as the template's thrust table data/thrust.csv. Real motors' files
+; are at https://www.thrustcurve.org.
+;
+; Its name, diameter (mm), length (mm), delays, propellant mass (kg), total mass (kg) and maker,
+; then the thrust (N) against the time since ignition (s).
+Example 100 600 P 3.1 5.1 Rigg
+0.1 2500
+0.5 2200
+3.0 2000
+3.5 300
+3.6 0
+;

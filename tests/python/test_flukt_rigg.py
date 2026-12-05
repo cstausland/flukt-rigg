@@ -113,6 +113,27 @@ def test_update(design):
         rigg.update(path)
 
 
+def test_methods(design):
+    path = design / "vehicle.jsonc"
+    assert [m["name"] for m in rigg.template(ROCKET)["methods"]] == ["barrowman", "drag", "components", "motor"]
+    with pytest.raises(rigg.Error, match="has no inputs for the methods"):
+        rigg.generate(path)
+    written = rigg.example_inputs(path)
+    assert (design / "motors" / "example.eng").is_file() and len(written) == 2
+    with pytest.raises(rigg.Error, match="has inputs already"):
+        rigg.example_inputs(path)
+    described = rigg.inputs(path)
+    assert all(m["ready"] for m in described["methods"])
+    assert math.isclose(described["rocket"]["length"], 1.85)
+    result = rigg.generate(path, methods=["barrowman"])
+    assert result["methods"] == ["barrowman"]
+    assert "cna with cna_barrowman at setup.variables.cna" in result["filled"]
+    report = rigg.check(path, flukt=False)
+    assert report["fits"]
+    assert next(g for g in report["generated"] if g["method"] == "barrowman")["state"] == "up to date"
+    assert rigg.generate(path, methods=["barrowman"])["variables"] == []
+
+
 def test_document():
     doc = rigg.Document('{\n  // The mass.\n  "mass": 25.0\n}\n', "rocket.jsonc")
     assert doc.value == {"mass": 25.0}

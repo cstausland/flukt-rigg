@@ -78,8 +78,6 @@ TEST_CASE("rocket methods: Barrowman's method gives RocketPy's normal force and 
         CAPTURE(mach[i]);
         // RocketPy's centre of pressure is from the centre of dry mass, 1.28 m aft of the nose
         // tip, positive forwards.
-        MESSAGE("M " << mach[i] << " cna " << b.cna[i] << " vs " << cna.at(mach[i]) << "  xcp " << b.xcp[i] << " vs "
-                     << 1.28 - cp.at(mach[i]) << " clp " << b.clp[i] << " cld " << b.cld[i]);
         CHECK(b.cna[i] == doctest::Approx(cna.at(mach[i])).epsilon(1e-9));
         CHECK(b.xcp[i] == doctest::Approx(1.28 - cp.at(mach[i])).epsilon(1e-6));
     }
@@ -201,7 +199,7 @@ Example 100 600 0 3.1 5.1 Rigg
 
     json missing = inputs;
     missing["motor"]["file"] = "motors/other.eng";
-    CHECK(message_of([&] { (void)rk::read_rocket(missing, "inputs", read, {.body = true}); }) ==
+    CHECK(message_of([&] { (void)rk::read_rocket(missing, "inputs", read, {.motor = true}); }) ==
           "inputs.motor.file: cannot read the motor file 'motors/other.eng'");
 }
 

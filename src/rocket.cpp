@@ -631,20 +631,24 @@ Rocket read_rocket(const json& inputs, const std::string& where,
         if (file.empty()) {
             fail(at, "\"file\", the motor's RASP file (.eng), relative to the vehicle file, is required");
         }
-        const std::optional<std::string> content = read_file(file);
-        if (!content) {
-            fail(at + ".file", "cannot read the motor file '" + file + "'");
+        Motor motor;
+        // The file is read only for the methods that need it.
+        if (needs.motor) {
+            const std::optional<std::string> content = read_file(file);
+            if (!content) {
+                fail(at + ".file", "cannot read the motor file '" + file + "'");
+            }
+            motor = read_eng(*content, file);
         }
-        Motor motor = read_eng(*content, file);
         motor.file = file;
         motor.position = required(m, "position", "m", at, "where the nozzle's exit is, aft of the nose tip");
         if (const auto d = quantity(m, "exit_diameter", "m", at)) {
             motor.exit_diameter = positive(*d, at + ".exit_diameter");
-            if (*motor.exit_diameter > motor.diameter) {
+            if (needs.motor && *motor.exit_diameter > motor.diameter) {
                 fail(at + ".exit_diameter", "the nozzle's exit is wider than the motor");
             }
         }
-        if (motor.position - motor.length < 0.0) {
+        if (needs.motor && motor.position - motor.length < 0.0) {
             fail(at + ".position", "the motor, " + number(motor.length) + " m long, would stick out of the nose");
         }
         r.motor = std::move(motor);

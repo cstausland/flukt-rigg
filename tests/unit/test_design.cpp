@@ -51,7 +51,7 @@ TEST_CASE("design: every built-in template's starting files fit it, pass Flukt a
         INFO(t.name);
         rigg::MemoryFiles files;
         const auto written = rigg::create(t, "design", files);
-        CHECK(written.size() == t.files.size());
+        CHECK(written.size() == t.files.size() - t.example_files.size());
 
         const json vehicle = rigg::check("design/" + t.vehicle, catalogue, files, {.flukt = true, .run = true});
         INFO(vehicle.dump(2));

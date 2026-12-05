@@ -52,6 +52,57 @@
                           "description": "Reference length of the moment and damping coefficients, usually the body's diameter" }
   },
 
+  // How Rigg can compute the slots from a description of the rocket, the inputs in the vehicle
+  // file's extension flukt.rigg (docs/methods.md). rigg generate runs them; each fills the
+  // slots below with its outputs, which it writes as the variables <output>_<method>.
+  "methods": {
+    "barrowman": {
+      "title": "Barrowman's method",
+      "description": "The normal force, its centre of pressure, the pitch damping and the roll moments, from the body and the fins, to Mach 0.8",
+      "fills": { "cna": "cna", "xcp": "xcp", "cmq": "cmq", "clp": "clp", "cld": "cld" },
+      "parameters": { "fin_cant": "cant" }
+    },
+    "drag": {
+      "title": "Drag build-up",
+      "description": "The drag at zero angle of attack, from the body, the fins and the finish, as OpenRocket's, to Mach 0.8: without the nozzle's base drag while the motor burns, and with it in the coast phases",
+      "fills": { "cd": "cd_power_on" },
+      "phases": { "coast": { "cd": "cd_power_off" } }
+    },
+    "components": {
+      "title": "Mass from the parts",
+      "description": "The mass, the centre of mass and the inertia against time, from the parts' materials and the masses inside, with the motor burning",
+      "fills": { "mass": "mass", "xcg": "xcg", "ixx": "ixx", "iyy": "iyy" }
+    },
+    "motor": {
+      "title": "Motor file",
+      "description": "The thrust, the nozzle's position and its exit's area, from a RASP motor file (.eng) and where the motor is",
+      "fills": { "thrust": "thrust", "nozzle_position": "nozzle_position", "nozzle_exit_area": "nozzle_exit_area" }
+    }
+  },
+
+  // The inputs rigg inputs --example writes, for the example rocket: a 15 cm rocket of 1.85 m
+  // with the motor of the starting file's thrust table.
+  "example_inputs": {
+    "inputs": {
+      "body": [
+        { "type": "nose", "shape": "ogive", "length": 0.45, "diameter": 0.15,
+          "material": "fibreglass", "thickness": 0.003 },
+        { "type": "tube", "length": 1.4, "material": "fibreglass", "thickness": 0.003 }
+      ],
+      "fins": { "count": 4, "root_chord": 0.25, "tip_chord": 0.1, "span": 0.14, "sweep": 0.12,
+                "position": 1.58, "thickness": 0.005, "profile": "rounded", "material": "fibreglass" },
+      "masses": [
+        { "name": "payload", "mass": 9.0, "position": 0.6, "length": 0.3, "diameter": 0.14 },
+        { "name": "recovery", "mass": 2.5, "position": 0.9, "length": 0.25, "diameter": 0.14 },
+        { "name": "electronics", "mass": 1.5, "position": 1.1, "length": 0.15, "diameter": 0.14 },
+        { "name": "motor mount", "mass": 1.0, "position": 1.55, "length": 0.6, "diameter": 0.15 }
+      ],
+      "motor": { "file": "motors/example.eng", "position": 1.85, "exit_diameter": 0.04 },
+      "finish": "regular_paint"
+    },
+    "files": ["motors/example.eng"]
+  },
+
   // The layout the slots rely on. A vehicle file that breaks one of these no longer fits.
   "rules": [
     { "at": "/kind", "equals": "vehicle" },

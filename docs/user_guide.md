@@ -2,7 +2,7 @@
 
 Rigg sets up Flukt simulations from templates. You pick a template, Rigg writes its starting files, and you fill in what the template asks for, usually with tables you already have. The result is ordinary Flukt files, which Flukt runs without Rigg. Rigg can open them again later and say whether they still fit their template, even after you have edited them by hand.
 
-`docs/templates.md` describes the templates, `docs/python.md` and `docs/javascript.md` Rigg from Python and JavaScript, `docs/building.md` how to build Rigg, and `docs/design.md` why it is made this way.
+`docs/templates.md` describes the templates, `docs/methods.md` the methods that compute slots from a description of the vehicle, `docs/python.md` and `docs/javascript.md` Rigg from Python and JavaScript, `docs/building.md` how to build Rigg, and `docs/design.md` why it is made this way.
 
 ## A new design
 
@@ -76,6 +76,27 @@ rigg fill my_rocket/vehicle.jsonc cd --reset --phase coast
 
 A phase is named by its name, in every profile that has one of that name, or with `--profile` in one. `--reset` removes a phase's or a mode's own filling, so that the setup's holds there again. Rigg refuses what does not suit, and says why: a table over other inputs than the slot's, a table for a slot that takes a single value, an ID that is not there (with the closest that is).
 
+## Computing the slots
+
+A design that has no tables yet can have the template's methods compute them, from a description of the vehicle in the vehicle file: for a rocket, its parts, fins, what is inside it and its motor file (`docs/methods.md`).
+
+```
+rigg inputs my_rocket/vehicle.jsonc --example
+rigg inputs my_rocket/vehicle.jsonc
+rigg generate my_rocket/vehicle.jsonc
+```
+
+`rigg inputs --example` writes the template's example inputs, to edit into your own; `rigg inputs` shows what they describe and whether each method has what it needs; `rigg generate` runs the methods and fills the slots with what they give:
+
+```
+Ran barrowman, drag, components and motor on the inputs of my_rocket/vehicle.jsonc.
+Wrote the variables cna_barrowman, xcp_barrowman, ...
+Filled the slot cna with cna_barrowman at setup.variables.cna.
+...
+```
+
+A slot that holds a table of your own is left as it is, and `rigg generate` says how to fill it anyway (`--slots`). `--method` runs only the methods named. After the inputs change, `rigg check` says which methods' tables are out of date, and `rigg generate` makes them again.
+
 ## Checking a file
 
 `rigg check` opens a vehicle file or a scenario and says what Rigg understands of it:
@@ -103,6 +124,7 @@ Slots:
 
   A file that no longer fits is still a Flukt file: Flukt runs it as before, and Rigg changes nothing in it. It only means that the template's forms no longer describe it.
 - **Slots.** How each slot is filled: by which table, in which file, and how modes and phases fill it differently. Notes say what Rigg leaves unchecked, such as a slot filled by an expression.
+- **Made by rigg generate.** For a design with methods' tables, whether each method's are up to date with the inputs (`docs/methods.md`, "The records"). Tables out of date are a note, not a problem.
 
 **A file without the extension**, written by hand, is not made by Rigg. `rigg check` says which templates it fits, and `rigg adopt` marks it as made from one:
 
@@ -142,6 +164,7 @@ The exit status is 0 if all is well, 1 if Flukt rejects the file, the vehicle do
 | `fitting_templates` | For a file without the extension: the templates it fits |
 | `problems`, `notes` | Each with `at` (a JSON pointer), `where` (the place as Flukt names places) and `message` |
 | `slots` | How each slot is filled: `slot`, `at`, `where`, `kind` (`table`, `inline_table`, `number`, `expression`, `other`, `missing` or `removed`), and `context` (a mode or a phase), `table` and `file` where they apply |
+| `generated` | For each method that has written tables: `method`, `state` (`docs/methods.md`, "The records") and `details` |
 | `passed` | Whether Flukt accepts the files and there are no problems |
 
 ## Templates of your own
@@ -163,7 +186,8 @@ New text follows the file: its indentation, and one line for a value that fits i
 
 ## Limits
 
-- `rigg import` reads tables of one input from CSV files. Tables over two inputs (Mach number and angle of attack), JSON tables and motor files (.eng) come with the templates and the methods that need them (`docs/design.md`, section 12).
+- `rigg import` reads tables of one input from CSV files. Tables over two inputs (Mach number and angle of attack) and JSON tables come with the templates that need them (`docs/design.md`, section 12). Motor files (.eng) are read by the method `motor` (`docs/methods.md`).
+- The methods hold below Mach 0.8, for slender rockets at small angles of attack (`docs/simplifications.md`).
 - Rigg checks the setup, modes and phases of a vehicle file. Changes a scenario makes to the vehicle's settings in its own setup or phases are left to Flukt.
 - The template's starting scenarios are set up from the vehicle file's folder when Rigg checks a vehicle file; a starting scenario that reads files of its own beside it would not find them there. The built-in ones read none.
 - Group files are not handled yet.

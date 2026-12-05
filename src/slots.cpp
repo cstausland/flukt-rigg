@@ -6,6 +6,8 @@
 #include <rigg/jsonc.hpp>
 #include <rigg/slots.hpp>
 
+#include "internal.hpp"
+
 #include <flukt/core/error.hpp>
 #include <flukt/core/units.hpp>
 
@@ -19,7 +21,7 @@
 
 namespace rigg {
 
-namespace {
+namespace detail {
 
 std::string trim(std::string_view s) {
     std::size_t a = 0;
@@ -86,7 +88,7 @@ std::string number(double x) {
     return buffer;
 }
 
-std::string join(const std::vector<std::string>& items, const std::string& last_separator = " and ") {
+std::string join(const std::vector<std::string>& items, const std::string& last_separator) {
     std::string out;
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (i > 0) {
@@ -96,13 +98,6 @@ std::string join(const std::vector<std::string>& items, const std::string& last_
     }
     return out;
 }
-
-/// A vehicle file made from a template, opened for editing.
-struct Design {
-    jsonc::Document doc;
-    const Template* t;
-    std::string folder;
-};
 
 Design open_design(const std::string& path, const Catalogue& catalogue, const Files& files) {
     const std::optional<std::string> text = files.read(path);
@@ -356,7 +351,7 @@ std::vector<std::string> narrow_envelope(jsonc::Document& doc, const Slot& slot,
 
 /// Fills the slot in the open document; validates everything before it changes anything.
 FillResult fill_in(Design& d, const Slot& slot, const json& value, const FillPlace& where, const Files& files,
-                   std::optional<std::pair<double, double>> known_range = std::nullopt) {
+                   std::optional<std::pair<double, double>> known_range) {
     const std::vector<std::string> places = fill_places(d.doc.value(), slot, where);
     std::optional<json> table;
     for (const std::string& place : places) {
@@ -415,7 +410,9 @@ flukt::Conversion unit_conversion(const std::string& from, const std::string& to
     }
 }
 
-} // namespace
+} // namespace detail
+
+using namespace detail;
 
 double parse_quantity(const std::string& text, const std::string& target, const std::string& default_unit,
                       const std::string& what) {

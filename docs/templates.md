@@ -50,7 +50,17 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
     { "to": 2, "description": "The normal force is linear in the angle of attack ...",
       "edits": [ { "at": "/setup/models/aerodynamics/cn", "replace": "cn_factor * cna * sin(aero.alpha_total)",
                    "with": "cn_factor * cna * aero.alpha_total" } ] }
-  ]
+  ],
+
+  "methods": {
+    "barrowman": { "title": "Barrowman's method", "description": "The normal force, ...",
+                   "fills": { "cna": "cna", "xcp": "xcp", "cmq": "cmq", "clp": "clp", "cld": "cld" },
+                   "parameters": { "fin_cant": "cant" } },
+    "drag": { "title": "Drag build-up", "description": "The drag at zero angle of attack, ...",
+              "fills": { "cd": "cd_power_on" }, "phases": { "coast": { "cd": "cd_power_off" } } }
+  },
+  "example_inputs": { "inputs": { "body": [ ... ], "motor": { "file": "motors/example.eng", ... } },
+                      "files": ["motors/example.eng"] }
 }
 ```
 
@@ -65,6 +75,8 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
 | `slots` | Required: what the user fills in (below), in the order front ends show them |
 | `rules` | What a vehicle file must meet to fit the template (below) |
 | `updates` | How `rigg update` brings files made with older versions up to this one (below, "Versions") |
+| `methods` | The methods that can compute slots from the inputs, by name (below, "Methods") |
+| `example_inputs` | The inputs `rigg inputs --example` writes: `inputs`, as they go into the extension, and `files`, the files they name, in the template's folder, which are copied beside the vehicle file (and which `rigg new` does not write) |
 
 As in Flukt, a key Rigg does not know is an error, with the closest key it does know.
 
@@ -136,6 +148,19 @@ A template's version goes up when its layout changes, so that files made with th
 
 An update changes only the places it names, so the rest of the file, its comments included, stays as it was; and it writes nothing unless the file fits the template afterwards. A template without updates cannot update older files: they are made again, or changed by hand.
 
+### Methods
+
+A template names the methods that can fill its slots; the computations themselves are built into Rigg (`docs/methods.md` describes them and their inputs), so a template chooses among them, and says which of their outputs fill which slot:
+
+| Key | Meaning |
+|---|---|
+| `title`, `description` | The method's name for people, required; and what it computes, with its limits |
+| `fills` | Required: for each slot, the output that fills it. A table output fills a slot of tables; an expression or a number fills any slot |
+| `phases` | Other outputs for the slots in phases of that name, in every profile: `{"coast": {"cd": "cd_power_off"}}` |
+| `parameters` | Parameters of the vehicle file the method sets, to an output that is a number: `{"fin_cant": "cant"}` sets `/parameters/fin_cant/value` |
+
+The method's name must be one Rigg has built in (`barrowman`, `drag`, `components`, `motor`), and each output one that method gives. A slot is filled by one method at most.
+
 ## Importing tables
 
 Users' tables come in many conventions: per degree, on another reference area, with the damping per omega L / V, with positions from the base. `rigg import` converts a table from the convention it was given in to the template's, by the slot's `kind`, and writes it into the vehicle file as an ordinary Flukt table (`docs/user_guide.md` has the command). Each option has the template's convention as its default, so a table already in it is not changed.
@@ -155,11 +180,15 @@ The vehicle's reference area and length are its own settings (`setup.vehicle.ref
 
 ## The extension
 
-Rigg keeps one thing in the vehicle file: the template it was made from. It goes in Flukt's place for data of other tools, `"extensions"`, under the name `flukt.rigg`:
+Rigg keeps what it needs in the vehicle file, in Flukt's place for data of other tools, `"extensions"`, under the name `flukt.rigg`:
 
 ```jsonc
 "extensions": {
-  "flukt.rigg": { "template": "rocket.passive_axisymmetric", "version": 2 }
+  "flukt.rigg": {
+    "template": "rocket.passive_axisymmetric", "version": 2,
+    "inputs": { "body": [ ... ], "fins": { ... }, "masses": [ ... ], "motor": { ... } },
+    "generated": { "barrowman": { "by": "rigg 0.2.0", "inputs_sha256": "...", "variables": { ... } } }
+  }
 }
 ```
 
@@ -167,8 +196,10 @@ Rigg keeps one thing in the vehicle file: the template it was made from. It goes
 |---|---|
 | `template` | The template's name |
 | `version` | The template's version the file was made with |
+| `inputs` | The description of the vehicle the template's methods read (`docs/methods.md`, "The inputs"). Optional: a design whose slots are all filled from the user's tables has none |
+| `generated` | Written by `rigg generate`: what each method wrote and from which inputs (`docs/methods.md`, "The records"). Not to be edited |
 
-Flukt checks only that the extension is an object, and never reads inside. It is not part of the resolved configuration, so it does not change the SHA-256 of a run; the vehicle file's own SHA-256 does change with it. The tables are ordinary Flukt settings, and which table fills each slot is in those settings, so nothing more is needed while every slot is filled from the user's tables. The methods that compute slots from a rocket's shape (part 4 of the plan, `docs/design.md`) will add their inputs and a record of what they generated.
+Flukt checks only that the extension is an object, and never reads inside. It is not part of the resolved configuration, so it does not change the SHA-256 of a run; the vehicle file's own SHA-256 does change with it. The tables are ordinary Flukt settings, and which table fills each slot is in those settings, so Flukt flies the design the same whether a method made the tables or the user did.
 
 A scenario names no template: Rigg follows its `"vehicle"` to the vehicle file and finds the template there. A configuration with its vehicle written in it, without a vehicle file, carries the extension itself.
 

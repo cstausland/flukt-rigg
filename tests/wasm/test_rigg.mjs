@@ -119,6 +119,23 @@ test("updating a file made with an older version of its template", () => {
     assert.equal(rigg.check("rocket/vehicle.jsonc", files, { flukt: false }).fits, true);
 });
 
+test("the methods: example inputs, and the slots generated from them", () => {
+    const files = design();
+    assert.deepEqual(rigg.template(ROCKET).methods.map((m) => m.name), ["barrowman", "drag", "components", "motor"]);
+    assert.throws(() => rigg.generate("rocket/vehicle.jsonc", files), /has no inputs for the methods/);
+    assert.deepEqual(rigg.exampleInputs("rocket/vehicle.jsonc", files), ["rocket/motors/example.eng", "rocket/vehicle.jsonc"]);
+    assert.ok(files["rocket/motors/example.eng"].includes("Example"));
+    assert.throws(() => rigg.exampleInputs("rocket/vehicle.jsonc", files), /has inputs already/);
+    assert.ok(rigg.inputs("rocket/vehicle.jsonc", files).methods.every((m) => m.ready));
+    const r = rigg.generate("rocket/vehicle.jsonc", files, { methods: ["barrowman", "motor"] });
+    assert.deepEqual(r.methods, ["barrowman", "motor"]);
+    assert.ok(r.filled.includes("cna with cna_barrowman at setup.variables.cna"));
+    const report = rigg.check("rocket/vehicle.jsonc", files, { flukt: false });
+    assert.equal(report.fits, true);
+    assert.ok(report.generated.filter((g) => g.method === "barrowman" || g.method === "motor").every((g) => g.state === "up to date"));
+    assert.throws(() => rigg.generate("rocket/vehicle.jsonc", files, { methods: "barrowman" }), /is a list of names/);
+});
+
 test("the JSONC editor", () => {
     const doc = new rigg.Document('{\n  // The mass.\n  "mass": 25.0\n}\n', "rocket.jsonc");
     assert.deepEqual(doc.value, { mass: 25 });
