@@ -76,6 +76,7 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
 | `rules` | What a vehicle file must meet to fit the template (below) |
 | `updates` | How `rigg update` brings files made with older versions up to this one (below, "Versions") |
 | `methods` | The methods that can compute slots from the inputs, by name (below, "Methods") |
+| `warnings` | The warnings `rigg check` gives, by name, each `true` for Rigg's limits or an object of the template's: `{"static_margin": {"min": 1.0}}` (`docs/user_guide.md`, "Warnings"). The names are those of Rigg's built-in warnings, which read slots of fixed names: `thrust`, `mass`, `xcp`, `xcg`, `reference_length`. A template without those slots cannot have them |
 | `example_inputs` | The inputs `rigg inputs --example` writes: `inputs`, as they go into the extension, and `files`, the files they name, in the template's folder, which are copied beside the vehicle file (and which `rigg new` does not write) |
 
 As in Flukt, a key Rigg does not know is an error, with the closest key it does know.
@@ -187,6 +188,7 @@ Rigg keeps what it needs in the vehicle file, in Flukt's place for data of other
   "flukt.rigg": {
     "template": "rocket.passive_axisymmetric", "version": 2,
     "inputs": { "body": [ ... ], "fins": { ... }, "masses": [ ... ], "motor": { ... } },
+    "warnings": { "static_margin": { "min": 1.5 } },
     "generated": { "barrowman": { "by": "rigg 0.2.0", "inputs_sha256": "...", "variables": { ... } } }
   }
 }
@@ -197,6 +199,7 @@ Rigg keeps what it needs in the vehicle file, in Flukt's place for data of other
 | `template` | The template's name |
 | `version` | The template's version the file was made with |
 | `inputs` | The description of the vehicle the template's methods read (`docs/methods.md`, "The inputs"). Optional: a design whose slots are all filled from the user's tables has none |
+| `warnings` | Optional: `false` to turn the warnings of `rigg check` off, or for each warning `false`, or an object of the limits to change (`docs/user_guide.md`, "Warnings") |
 | `generated` | Written by `rigg generate`: what each method wrote and from which inputs (`docs/methods.md`, "The records"). Not to be edited |
 
 Flukt checks only that the extension is an object, and never reads inside. It is not part of the resolved configuration, so it does not change the SHA-256 of a run; the vehicle file's own SHA-256 does change with it. The tables are ordinary Flukt settings, and which table fills each slot is in those settings, so Flukt flies the design the same whether a method made the tables or the user did.

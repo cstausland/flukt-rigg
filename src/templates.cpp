@@ -295,6 +295,12 @@ json Template::describe() const {
         out["methods"].push_back(method);
     }
     out["example_inputs"] = !example_inputs.is_null();
+    out["warnings"] = json::array();
+    for (const TemplateWarning& w : warnings) {
+        const detail::BuiltinWarning* builtin = detail::find_builtin_warning(w.name);
+        out["warnings"].push_back(
+            {{"name", w.name}, {"title", builtin != nullptr ? builtin->title : ""}, {"limits", w.settings}});
+    }
     out["rules"] = json::array();
     for (const Rule& r : rules) {
         json rule = {{"at", r.at}, {"kind", rule_kind_name(r.kind)}};
@@ -428,7 +434,7 @@ Template read_template(const std::map<std::string, std::string>& files, const st
             throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(doc));
         }
         flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "vehicle",
-                                "scenarios", "slots", "rules", "updates", "methods", "example_inputs"}, "");
+                                "scenarios", "slots", "rules", "updates", "methods", "example_inputs", "warnings"}, "");
         if (doc.value("format_version", json()) != 1) {
             throw flukt::ConfigError("format_version", "a template needs \"format_version\": 1");
         }
@@ -557,6 +563,37 @@ Template read_template(const std::map<std::string, std::string>& files, const st
                     }
                     t.example_files.push_back(list[i].get<std::string>());
                 }
+            }
+        }
+        if (doc.contains("warnings")) {
+            const json& warnings = doc.at("warnings");
+            if (!warnings.is_object()) {
+                throw flukt::ConfigError("warnings", "expected an object of the warnings rigg check gives, by name");
+            }
+            std::vector<std::string> names;
+            for (const detail::BuiltinWarning& b : detail::builtin_warnings()) {
+                names.push_back(b.name);
+            }
+            for (const std::string& name : source.keys("/warnings")) {
+                const std::string where = flukt::join_path("warnings", name);
+                const detail::BuiltinWarning* builtin = detail::find_builtin_warning(name);
+                if (builtin == nullptr) {
+                    const std::string close = flukt::closest_match(name, names);
+                    throw flukt::ConfigError(where, "Rigg has no warning \"" + name + "\"" +
+                                                        (close.empty() ? "" : "; did you mean \"" + close + "\"?") +
+                                                        " Its warnings are " + detail::join(names));
+                }
+                for (const std::string& slot : builtin->slots) {
+                    if (t.find_slot(slot) == nullptr) {
+                        throw flukt::ConfigError(where, "the warning " + name + " reads the slot " + slot +
+                                                            ", which the template does not have");
+                    }
+                }
+                const json& given = warnings.at(name);
+                if (given == false) {
+                    continue;
+                }
+                t.warnings.push_back({name, detail::warning_settings(*builtin, given, json::object(), where)});
             }
         }
     } catch (const flukt::ConfigError& e) {

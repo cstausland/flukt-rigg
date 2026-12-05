@@ -125,6 +125,7 @@ Slots:
   A file that no longer fits is still a Flukt file: Flukt runs it as before, and Rigg changes nothing in it. It only means that the template's forms no longer describe it.
 - **Slots.** How each slot is filled: by which table, in which file, and how modes and phases fill it differently. Notes say what Rigg leaves unchecked, such as a slot filled by an expression.
 - **Made by rigg generate.** For a design with methods' tables, whether each method's are up to date with the inputs (`docs/methods.md`, "The records"). Tables out of date are a note, not a problem.
+- **Warnings.** Whether the design may fly badly, by the template's warnings (below).
 
 **A file without the extension**, written by hand, is not made by Rigg. `rigg check` says which templates it fits, and `rigg adopt` marks it as made from one:
 
@@ -149,6 +150,42 @@ It changes only the places the template's updates name (`docs/templates.md`, "Ve
 
 The exit status is 0 if all is well, 1 if Flukt rejects the file, the vehicle does not fit its template or an error occurs, and 2 for a wrong command.
 
+### Warnings
+
+A design can be a valid Flukt file and fit its template, and still fly badly: a static margin too small to fly straight, a motor too weak to leave the rail fast enough. `rigg check` warns of these, by the template's warnings, and says what each found:
+
+```
+Warnings:
+  thrust_ends       ok: the thrust ends at zero, at 3.6 s
+  mass_flow         ok: the mass falls by 3.1 kg while the motor burns, and not after
+  thrust_to_weight  ok: the thrust is 8.69 times the weight over the first 0.5 s
+  static_margin     warning: the static margin is 0.82 to 1.3 reference lengths (calibres), the least at 0 s, with the centre of pressure at Mach 0; less than 1, the rocket may not fly straight. ...
+  rail_exit_speed   ok: the rocket leaves the rail at 29.2 m/s in the scenario launch, after 0.39 s
+```
+
+Warnings never fail a check: the design is still valid, and Flukt flies it as it is. Each is `ok`, `warning`, or `not checked`, saying why: a slot filled by an expression, which Rigg does not evaluate, or the speed leaving the rail without `--run`. They read the setup's tables, not those that modes and phases switch to. `rocket.passive_axisymmetric` has these:
+
+| Warning | What it checks | Limits, by default |
+|---|---|---|
+| `thrust_ends` | The thrust table ends at zero. If it does not, the motor would not stop beyond the table, and the boost phase, which ends when the thrust is zero, would not end | |
+| `mass_flow` | The mass falls only while the motor burns, and never rises. Flukt takes the mass's fall as propellant leaving the nozzle, with its jet damping | |
+| `thrust_to_weight` | The mean thrust over the first moments of the flight, against the weight at lift-off | `min` 5, `over` 0.5 s |
+| `static_margin` | The centre of pressure's distance behind the centre of mass, in reference lengths: the centre of pressure at the lowest Mach number of its table, against the centre of mass at each time of its table | `min` 1 |
+| `rail_exit_speed` | The speed at the end of the phase `phase`, from the flights of `rigg check --run`: the scenario checked, or the template's scenarios flying the vehicle file; the slowest of them | `min` 15 m/s, `phase` `"rail"` |
+
+The vehicle file's extension changes the limits, or turns warnings off, under `warnings` (`docs/templates.md`, "The extension"):
+
+```jsonc
+"extensions": {
+  "flukt.rigg": {
+    "template": "rocket.passive_axisymmetric", "version": 2,
+    "warnings": { "static_margin": { "min": 1.5 }, "rail_exit_speed": { "min": "50 ft/s" }, "thrust_to_weight": false }
+  }
+}
+```
+
+A limit with a unit is a number in the unit of the table above, a value with a unit (`{"value": 50, "unit": "ft/s"}`), or text (`"50 ft/s"`). `"warnings": false` turns them all off. A warning or a limit the template does not have is a problem, with the closest name.
+
 ### The report as JSON
 
 `rigg check --json` prints the report as JSON, for scripts and other programs. The same report comes from `rigg::check` in C++.
@@ -165,6 +202,7 @@ The exit status is 0 if all is well, 1 if Flukt rejects the file, the vehicle do
 | `problems`, `notes` | Each with `at` (a JSON pointer), `where` (the place as Flukt names places) and `message` |
 | `slots` | How each slot is filled: `slot`, `at`, `where`, `kind` (`table`, `inline_table`, `number`, `expression`, `other`, `missing` or `removed`), and `context` (a mode or a phase), `table` and `file` where they apply |
 | `generated` | For each method that has written tables: `method`, `state` (`docs/methods.md`, "The records") and `details` |
+| `warnings` | For each warning: `warning`, `title`, `state` (`"ok"`, `"warning"` or `"not checked"`), `message`, and `value`, what it found, in the units of its limits; only for a file at the template's version, and not when the extension turns them off |
 | `passed` | Whether Flukt accepts the files and there are no problems |
 
 ## Templates of your own

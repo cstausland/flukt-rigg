@@ -43,6 +43,8 @@ rigg_run(0 "rocket/vehicle.jsonc: a vehicle file\nFlukt: accepts it; the templat
 rigg_run(0 "a scenario flying rocket/vehicle.jsonc\nFlukt: accepts it; it ran to [0-9.]+ s \\(stop condition"
          check rocket/scenarios/launch.jsonc --run)
 rigg_run(0 "\"fits\": true" check rocket/vehicle.jsonc --json --no-flukt)
+rigg_run(0 "Warnings:\n  thrust_ends +ok: the thrust ends at zero, at 3\\.6 s\n.*  rail_exit_speed +ok: the rocket leaves the rail at [0-9.]+ m/s"
+         check rocket/scenarios/launch.jsonc --run)
 
 # Tables in other conventions, and slots filled in the setup and in phases.
 file(WRITE "${WORK_DIR}/tunnel.csv" "# CNa per degree, on a 200 cm^2 reference\nMach,CNa\n0,0.215\n0.4,0.218\n0.8,0.23\n")

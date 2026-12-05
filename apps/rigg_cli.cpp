@@ -495,6 +495,17 @@ int command_check(const Args& a, rigg::Files& files) {
                                              : state.c_str());
         }
     }
+    if (r.contains("warnings") && !r.at("warnings").empty()) {
+        std::size_t width = 0;
+        for (const json& w : r.at("warnings")) {
+            width = std::max(width, str(w, "warning").size());
+        }
+        std::printf("Warnings:\n");
+        for (const json& w : r.at("warnings")) {
+            std::printf("  %s  %s: %s\n", pad(str(w, "warning"), width).c_str(), str(w, "state").c_str(),
+                        str(w, "message").c_str());
+        }
+    }
     print_problems("Notes:", r.at("notes"));
     return r.value("passed", false) ? exit_ok : exit_failed;
 }

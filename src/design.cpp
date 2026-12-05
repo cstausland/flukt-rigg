@@ -291,16 +291,35 @@ std::string kind_name(SlotFill::Kind kind) {
     return {};
 }
 
-/// Sets a configuration up with Flukt, and runs it if asked.
+/// Sets a configuration up with Flukt, and runs it if asked. A run notes the time and the
+/// speed at the end of the phase `phase`, if it has one, for the warnings.
 json flukt_setup(const json& config, const std::string& base_dir,
-                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run) {
+                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run, const std::string& phase) {
     try {
         const std::shared_ptr<const flukt::Model> model =
             flukt::build_model(config, base_dir, flukt::SetupOptions{.files = provider});
         json out = {{"passed", true}};
         if (run) {
             flukt::Simulation sim(model);
+            bool snapshot = false;
+            if (!phase.empty()) {
+                try {
+                    sim.set_snapshot_variables({"geo.speed"});
+                    snapshot = true;
+                } catch (const std::exception&) {
+                    // A flight without a speed over the ground: nothing to note.
+                }
+            }
             const flukt::RunStatus& status = sim.run();
+            if (snapshot) {
+                const std::string ended = "phase '" + phase + "' ended";
+                for (const flukt::LogEntry& e : sim.events()) {
+                    if (e.text.starts_with(ended) && !e.values.empty()) {
+                        out["phase_end"] = {{"phase", phase}, {"time", e.time}, {"speed", e.values[0]}};
+                        break;
+                    }
+                }
+            }
             out["ran"] = true;
             out["end_time"] = sim.time();
             out["end"] = status.message;
@@ -321,12 +340,12 @@ json flukt_setup(const json& config, const std::string& base_dir,
 /// its check cases, and since a vehicle alone cannot be set up without a world to fly in, the
 /// template's starting scenarios are set up (and run) flying it.
 json flukt_check(const std::string& path, const std::string& kind, const std::string& text, const Files& files,
-                 const CheckOptions& options, const Template* t) {
+                 const CheckOptions& options, const Template* t, const std::string& phase) {
     const std::shared_ptr<const flukt::FileProvider> provider = flukt_file_provider(files);
     const std::string folder = parent_folder(path);
     if (kind != "vehicle") {
         try {
-            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run);
+            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run, phase);
         } catch (const flukt::ConfigError& e) {
             return {{"passed", false}, {"where", e.where()}, {"message", e.message()}};
         }
@@ -350,7 +369,7 @@ json flukt_check(const std::string& path, const std::string& kind, const std::st
             } else {
                 config["vehicle"] = vehicle;
             }
-            json result = flukt_setup(config, folder, provider, options.run);
+            json result = flukt_setup(config, folder, provider, options.run, phase);
             result["name"] = s.name;
             if (!result.value("passed", false)) {
                 out["passed"] = false;
@@ -549,8 +568,14 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
     }
     const Template* t = extension && !extension->template_name.empty() ? catalogue.find(extension->template_name) : nullptr;
 
+    // The warnings, with the limits the extension gives them; a flight notes the speed
+    // leaving the rail for them.
+    std::vector<TemplateWarning> warnings;
+    if (t != nullptr && extension) {
+        warnings = detail::design_warnings(*t, extension->warnings, problems);
+    }
     if (options.flukt) {
-        report["flukt"] = flukt_check(path, kind, *text, files, options, t);
+        report["flukt"] = flukt_check(path, kind, *text, files, options, t, detail::warning_phase(warnings));
     }
 
     report["template"] = nullptr;
@@ -633,6 +658,14 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
                         }
                         notes.push_back({std::string(extension_pointer) + "/generated/" + jsonc::escape_token(s.method), message});
                     }
+                }
+            }
+            if (extension->version == t->version && !warnings.empty()) {
+                report["warnings"] = json::array();
+                for (const detail::WarningResult& w :
+                     detail::check_warnings(warnings, vehicle, *t, parent_folder(vehicle_path), files,
+                                            report.value("flukt", json::object()))) {
+                    report["warnings"].push_back(w.to_json());
                 }
             }
         }

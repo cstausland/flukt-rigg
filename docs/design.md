@@ -228,9 +228,10 @@ Decided on 2 December 2026. The first four were questions to the user, answered 
 
 ## 16. Decided while building part 4
 
-Decided on 3 to 5 December 2026. The first five were questions to the user, answered as recommended (the first by the user's own choice).
+Decided on 3 to 5 December 2026. The first five were questions to the user: the normal force and the warnings as the user chose, the rest as recommended.
 
 - **The normal force is linear in the angle of attack,** as in Barrowman's method, RocketPy and OpenRocket, not in its sine: version 2 of `rocket.passive_axisymmetric`, with `rigg update` for files made with version 1.
+- **Warnings, on by default.** `rigg check` warns of a design that may fly badly: a static margin below 1 calibre, a thrust-to-weight ratio below 5, a speed leaving the rail below 15 m/s (with `--run`), a thrust table that does not end at zero, a mass that falls after burnout. They never fail a check, and the extension's optional `warnings` changes their limits or turns them off. Like the methods, they are built into Rigg, and a template names those it has, with its limits.
 - **A slot for the normal force of the pitch rate,** `cnq`, which the starting file fills with an estimate from `cna`, `xcp` and `xcg`, and Barrowman's method leaves to that estimate.
 - **The methods hold below Mach 0.8** and narrow the envelope to it, so that Flukt stops a flight that goes faster. Above it the fins' lift and the wave drag need methods of their own.
 - **The methods follow RocketPy and OpenRocket closely,** so that they can be checked against them: Barrowman's method as RocketPy 1.13 has it, the drag build-up as OpenRocket 24.12 has it. Where the two differ, as for the fins' interference, the choice is in `docs/simplifications.md`.

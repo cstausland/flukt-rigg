@@ -24,7 +24,7 @@ A page has no disk, so every function that reads or writes files takes them as a
 | Function | What it does | Returns |
 |---|---|---|
 | `templates(options?)` | Lists the templates | `[{ name, version, title, origin }]` |
-| `template(name, options?)` | What a template asks for | Its name, version, title, description, starting scenarios, slots, methods and rules |
+| `template(name, options?)` | What a template asks for | Its name, version, title, description, starting scenarios, slots, methods, warnings and rules |
 | `create(template, folder, files, options?)` | Writes the template's starting files into `files` under `folder`; options `name`, `overwrite` | The paths written |
 | `check(path, files, options?)` | Checks a vehicle file or a scenario; options `run`, `flukt` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, files, options?)` | Marks a vehicle file written by hand as made from a template | Nothing |

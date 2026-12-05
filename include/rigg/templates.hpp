@@ -116,6 +116,15 @@ struct TemplateMethod {
     std::vector<std::pair<std::string, std::string>> parameters;
 };
 
+/// A warning of rigg check (docs/user_guide.md, "Warnings"): one of Rigg's built-in checks of
+/// whether a design may fly badly, and its limits.
+struct TemplateWarning {
+    std::string name;
+    /// The limits, by name, as numbers in the warning's units (and the phase for the speed
+    /// leaving the rail).
+    json settings;
+};
+
 /// A scenario that comes with the template.
 struct StartingScenario {
     std::string name;
@@ -142,6 +151,8 @@ struct Template {
     /// files they name, which rigg new does not write.
     nlohmann::ordered_json example_inputs;
     std::vector<std::string> example_files;
+    /// The warnings rigg check gives, in the template's order, with their limits.
+    std::vector<TemplateWarning> warnings;
     /// The starting files by their paths in the template's folder: every file except
     /// template.jsonc.
     std::map<std::string, std::string> files;
@@ -152,7 +163,7 @@ struct Template {
     [[nodiscard]] const TemplateMethod* find_method(std::string_view method) const;
 
     /// What a front end needs to show the template: its name, version, title, description,
-    /// slots, starting scenarios, methods and origin.
+    /// slots, starting scenarios, methods, warnings and origin.
     [[nodiscard]] json describe() const;
 };
 

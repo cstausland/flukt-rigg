@@ -117,4 +117,56 @@ struct GeneratedStatus {
 [[nodiscard]] std::vector<GeneratedStatus> generated_status(const json& vehicle, const Extension& e, const Template& t,
                                                             const std::string& folder, const Files& files);
 
+/// One limit of a built-in warning.
+struct WarningSetting {
+    std::string name;
+    /// Its unit, for a number; empty for a name, such as a phase's.
+    std::string unit;
+    json default_value;
+};
+
+/// A warning Rigg has built in (docs/user_guide.md, "Warnings").
+struct BuiltinWarning {
+    std::string name;
+    std::string title;
+    /// The slots it reads.
+    std::vector<std::string> slots;
+    std::vector<WarningSetting> settings;
+    /// Whether it needs a flight (rigg check --run).
+    bool flies = false;
+};
+
+[[nodiscard]] const std::vector<BuiltinWarning>& builtin_warnings();
+[[nodiscard]] const BuiltinWarning* find_builtin_warning(std::string_view name);
+
+/// A warning's limits: the warning's defaults, changed by `given` (true, or an object of
+/// limits) over `base`. Throws flukt::ConfigError at `where` for limits it does not have.
+[[nodiscard]] json warning_settings(const BuiltinWarning& w, const json& given, const json& base, const std::string& where);
+
+/// The warnings for a design: the template's, changed or turned off by the extension's
+/// `warnings`. Mistakes in those are problems.
+[[nodiscard]] std::vector<TemplateWarning> design_warnings(const Template& t, const json& extension_warnings,
+                                                           std::vector<Problem>& problems);
+
+/// The phase whose end a flight is to note the speed at, for the speed leaving the rail;
+/// empty if none.
+[[nodiscard]] std::string warning_phase(const std::vector<TemplateWarning>& warnings);
+
+/// What one warning found: "ok", "warning" or "not checked", and what it means.
+struct WarningResult {
+    std::string warning;
+    std::string title;
+    std::string state;
+    std::string message;
+    std::optional<double> value;
+
+    [[nodiscard]] json to_json() const;
+};
+
+/// Checks the design against its warnings: from the slots' tables in the vehicle's setup,
+/// and the flights in Flukt's report (rigg check's "flukt"), if it ran them.
+[[nodiscard]] std::vector<WarningResult> check_warnings(const std::vector<TemplateWarning>& warnings, const json& vehicle,
+                                                        const Template& t, const std::string& folder, const Files& files,
+                                                        const json& flukt_report);
+
 } // namespace rigg::detail

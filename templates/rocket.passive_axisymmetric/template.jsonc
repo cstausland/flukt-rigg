@@ -103,6 +103,16 @@
     "files": ["motors/example.eng"]
   },
 
+  // What rigg check warns of, with the limits: a design that may fly badly. A vehicle file can
+  // change the limits, or turn the warnings off, in its extension's "warnings".
+  "warnings": {
+    "thrust_ends": true,
+    "mass_flow": true,
+    "thrust_to_weight": { "min": 5, "over": 0.5 },
+    "static_margin": { "min": 1.0 },
+    "rail_exit_speed": { "min": 15, "phase": "rail" }
+  },
+
   // The layout the slots rely on. A vehicle file that breaks one of these no longer fits.
   "rules": [
     { "at": "/kind", "equals": "vehicle" },

@@ -423,7 +423,8 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "required: boolean; kind: string; default: unknown }[]; "
         "methods: { name: string; title: string; description: string; "
         "fills: { slot: string; output: string; phase?: string }[]; parameters: Record<string, string> }[]; "
-        "example_inputs: boolean; rules: { at: string; kind: string; value?: unknown; why?: string }[] }");
+        "example_inputs: boolean; warnings: { name: string; title: string; limits: Record<string, number | string> }[]; "
+        "rules: { at: string; kind: string; value?: unknown; why?: string }[] }");
     register_type<Paths>("string[]");
     register_type<CheckReport>("Record<string, any>");
     register_type<ImportResult>(
