@@ -1,0 +1,860 @@
+<?xml version="1.0"?>
+<!-- The starting aircraft of Rigg's template aircraft.propeller, a made-up four-seater, written
+     by tests/jsbsim/make_propeller_case.py from the template's vehicle file. The pilot's
+     inputs (fcs/*-input, the propeller lever, the flaps and the brakes) are set by the
+     script at each step. -->
+<fdm_config name="fourseater" version="2.0" release="ALPHA">
+  <metrics>
+    <wingarea unit="M2">16.2</wingarea>
+    <wingspan unit="M">11.0</wingspan>
+    <chord unit="M">1.49</chord>
+    <location name="AERORP" unit="M"><x>2.2</x><y>0.0</y><z>-0.5</z></location>
+    <location name="EYEPOINT" unit="M"><x>0.0</x><y>0.0</y><z>0.0</z></location>
+    <location name="VRP" unit="M"><x>0.0</x><y>0.0</y><z>0.0</z></location>
+  </metrics>
+  <mass_balance negated_crossproduct_inertia="false">
+    <ixx unit="KG*M2">1350.0</ixx>
+    <iyy unit="KG*M2">1850.0</iyy>
+    <izz unit="KG*M2">2900.0</izz>
+    <ixz unit="KG*M2">60.0</ixz>
+    <emptywt unit="KG">1000.0</emptywt>
+    <location name="CG" unit="M"><x>2.25</x><y>0.0</y><z>-0.3</z></location>
+    <pointmass name="fuel">
+      <weight unit="KG">120.0</weight>
+      <location unit="M"><x>2.3</x><y>0.0</y><z>-0.6</z></location>
+    </pointmass>
+  </mass_balance>
+  <ground_reactions>
+    <contact type="BOGEY" name="nose">
+      <location unit="M"><x>0.85</x><y>0.0</y><z>-1.45</z></location>
+      <static_friction>0.8</static_friction>
+      <dynamic_friction>0.8</dynamic_friction>
+      <spring_coeff unit="N/M">45000.0</spring_coeff>
+      <damping_coeff unit="N/M/SEC">3500.0</damping_coeff>
+      <damping_coeff_rebound unit="N/M/SEC">7000.0</damping_coeff_rebound>
+      <rolling_friction>0.02</rolling_friction>
+      <brake_group>NONE</brake_group>
+      <max_steer unit="DEG">90.0</max_steer>
+      <retractable>0</retractable>
+      <table name="CORNERING_COEFF" type="internal">
+        <tableData>
+          -90.0 -0.8
+          -45.0 -0.7272727272727273
+          -20.0 -0.6275751457924345
+          -10.0 -0.5104879161821592
+          -5.0 -0.37330753499697106
+          -2.0 -0.20705941493393942
+          -1.0 -0.11888846131163582
+          -0.5 -0.0642113065010084
+          -0.2 -0.026983476606327998
+          -0.1 -0.013723134076973953
+          -0.05 -0.006920922323925024
+          -0.02 -0.002782813066122435
+          -0.01 -0.0013938307222164882
+          -0.005 -0.0006975229989214008
+          -0.002 -0.0002791552368723213
+          -0.001 -0.00013960197503265536
+          0.0 0.0
+          0.001 0.00013960197503265536
+          0.002 0.0002791552368723213
+          0.005 0.0006975229989214008
+          0.01 0.0013938307222164882
+          0.02 0.002782813066122435
+          0.05 0.006920922323925024
+          0.1 0.013723134076973953
+          0.2 0.026983476606327998
+          0.5 0.0642113065010084
+          1.0 0.11888846131163582
+          2.0 0.20705941493393942
+          5.0 0.37330753499697106
+          10.0 0.5104879161821592
+          20.0 0.6275751457924345
+          45.0 0.7272727272727273
+          90.0 0.8
+        </tableData>
+      </table>
+    </contact>
+    <contact type="BOGEY" name="left_main">
+      <location unit="M"><x>2.65</x><y>-1.55</y><z>-1.45</z></location>
+      <static_friction>0.8</static_friction>
+      <dynamic_friction>0.8</dynamic_friction>
+      <spring_coeff unit="N/M">60000.0</spring_coeff>
+      <damping_coeff unit="N/M/SEC">4500.0</damping_coeff>
+      <damping_coeff_rebound unit="N/M/SEC">9000.0</damping_coeff_rebound>
+      <rolling_friction>0.02</rolling_friction>
+      <brake_group>LEFT</brake_group>
+      <max_steer unit="DEG">0.0</max_steer>
+      <retractable>0</retractable>
+      <table name="CORNERING_COEFF" type="internal">
+        <tableData>
+          -90.0 -0.8
+          -45.0 -0.7272727272727273
+          -20.0 -0.6275751457924345
+          -10.0 -0.5104879161821592
+          -5.0 -0.37330753499697106
+          -2.0 -0.20705941493393942
+          -1.0 -0.11888846131163582
+          -0.5 -0.0642113065010084
+          -0.2 -0.026983476606327998
+          -0.1 -0.013723134076973953
+          -0.05 -0.006920922323925024
+          -0.02 -0.002782813066122435
+          -0.01 -0.0013938307222164882
+          -0.005 -0.0006975229989214008
+          -0.002 -0.0002791552368723213
+          -0.001 -0.00013960197503265536
+          0.0 0.0
+          0.001 0.00013960197503265536
+          0.002 0.0002791552368723213
+          0.005 0.0006975229989214008
+          0.01 0.0013938307222164882
+          0.02 0.002782813066122435
+          0.05 0.006920922323925024
+          0.1 0.013723134076973953
+          0.2 0.026983476606327998
+          0.5 0.0642113065010084
+          1.0 0.11888846131163582
+          2.0 0.20705941493393942
+          5.0 0.37330753499697106
+          10.0 0.5104879161821592
+          20.0 0.6275751457924345
+          45.0 0.7272727272727273
+          90.0 0.8
+        </tableData>
+      </table>
+    </contact>
+    <contact type="BOGEY" name="right_main">
+      <location unit="M"><x>2.65</x><y>1.55</y><z>-1.45</z></location>
+      <static_friction>0.8</static_friction>
+      <dynamic_friction>0.8</dynamic_friction>
+      <spring_coeff unit="N/M">60000.0</spring_coeff>
+      <damping_coeff unit="N/M/SEC">4500.0</damping_coeff>
+      <damping_coeff_rebound unit="N/M/SEC">9000.0</damping_coeff_rebound>
+      <rolling_friction>0.02</rolling_friction>
+      <brake_group>RIGHT</brake_group>
+      <max_steer unit="DEG">0.0</max_steer>
+      <retractable>0</retractable>
+      <table name="CORNERING_COEFF" type="internal">
+        <tableData>
+          -90.0 -0.8
+          -45.0 -0.7272727272727273
+          -20.0 -0.6275751457924345
+          -10.0 -0.5104879161821592
+          -5.0 -0.37330753499697106
+          -2.0 -0.20705941493393942
+          -1.0 -0.11888846131163582
+          -0.5 -0.0642113065010084
+          -0.2 -0.026983476606327998
+          -0.1 -0.013723134076973953
+          -0.05 -0.006920922323925024
+          -0.02 -0.002782813066122435
+          -0.01 -0.0013938307222164882
+          -0.005 -0.0006975229989214008
+          -0.002 -0.0002791552368723213
+          -0.001 -0.00013960197503265536
+          0.0 0.0
+          0.001 0.00013960197503265536
+          0.002 0.0002791552368723213
+          0.005 0.0006975229989214008
+          0.01 0.0013938307222164882
+          0.02 0.002782813066122435
+          0.05 0.006920922323925024
+          0.1 0.013723134076973953
+          0.2 0.026983476606327998
+          0.5 0.0642113065010084
+          1.0 0.11888846131163582
+          2.0 0.20705941493393942
+          5.0 0.37330753499697106
+          10.0 0.5104879161821592
+          20.0 0.6275751457924345
+          45.0 0.7272727272727273
+          90.0 0.8
+        </tableData>
+      </table>
+    </contact>
+    <contact type="STRUCTURE" name="tail_skid">
+      <location unit="M"><x>6.9</x><y>0.0</y><z>-0.7</z></location>
+      <static_friction>0.4</static_friction>
+      <dynamic_friction>0.4</dynamic_friction>
+      <spring_coeff unit="N/M">50000.0</spring_coeff>
+      <damping_coeff unit="N/M/SEC">2000.0</damping_coeff>
+      <damping_coeff_rebound unit="N/M/SEC">2000.0</damping_coeff_rebound>
+    </contact>
+  </ground_reactions>
+  <propulsion>
+    <engine file="motor">
+      <thruster file="propeller">
+        <sense>1.0</sense>
+        <p_factor>5.905511811023622</p_factor>
+        <location unit="M"><x>0.15</x><y>0.0</y><z>0.0</z></location>
+        <orient unit="DEG"><pitch>-1.1459155902616465</pitch><roll>0.0</roll><yaw>2.0053522829578814</yaw></orient>
+      </thruster>
+    </engine>
+  </propulsion>
+  <system name="controls, motor and fuel">
+    <property value="0">fcs/elevator-trim</property>
+    <property value="0">fcs/elevator-input</property>
+    <property value="0">fcs/aileron-trim</property>
+    <property value="0">fcs/aileron-input</property>
+    <property value="0">fcs/rudder-trim</property>
+    <property value="0">fcs/rudder-input</property>
+    <property value="0">fcs/throttle-trim</property>
+    <property value="0">fcs/throttle-input</property>
+    <property value="0">fcs/flaps-rad</property>
+    <property value="1">propulsion/held</property>
+    <property value="0">fcs/heading-hold</property>
+    <channel name="controls">
+      <fcs_function name="fcs/rudder-hold">
+        <function>
+          <product>
+            <property>fcs/heading-hold</property>
+            <sum>
+              <product>
+                <value>2.0</value>
+                <ifthen>
+                  <gt><property>attitude/psi-rad</property><value>3.141592653589793</value></gt>
+                  <difference><property>attitude/psi-rad</property><value>6.283185307179586</value></difference>
+                  <property>attitude/psi-rad</property>
+                </ifthen>
+              </product>
+              <product><value>0.5</value><property>velocities/ri-rad_sec</property></product>
+            </sum>
+          </product>
+        </function>
+      </fcs_function>
+      <summer name="fcs/elevator-rad">
+        <input>fcs/elevator-trim</input>
+        <input>fcs/elevator-input</input>
+      </summer>
+      <summer name="fcs/aileron-rad">
+        <input>fcs/aileron-trim</input>
+        <input>fcs/aileron-input</input>
+      </summer>
+      <summer name="fcs/rudder-rad">
+        <input>fcs/rudder-trim</input>
+        <input>fcs/rudder-input</input>
+        <input>fcs/rudder-hold</input>
+      </summer>
+      <summer name="fcs/throttle">
+        <input>fcs/throttle-trim</input>
+        <input>fcs/throttle-input</input>
+      </summer>
+      <fcs_function name="fcs/steering-0">
+        <function>
+          <product>
+            <value>-25.21014298575622</value>
+            <property>fcs/rudder-rad</property>
+          </product>
+        </function>
+        <output>fcs/steer-pos-deg[0]</output>
+      </fcs_function>
+    </channel>
+    <channel name="motor and fuel">
+      <fcs_function name="propulsion/engine-speed-rad_sec">
+        <function>
+          <product>
+            <property>propulsion/engine/propeller-rpm</property>
+            <value>0.10471975511965977</value>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="propulsion/shaft-power-watts">
+        <function>
+          <product>
+            <value>1.0</value>
+            <table>
+              <independentVar lookup="row">propulsion/engine-speed-rad_sec</independentVar>
+              <independentVar lookup="column">position/h-sl-meters</independentVar>
+              <independentVar lookup="table">fcs/throttle</independentVar>
+              <tableData breakPoint="0.0">
+                    0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+                0.0 0 0 0 0 0 0 0
+                62.8319 2192 1962 1749 1552 1370 1202 1047
+                125.6637 4558 4080 3638 3227 2848 2499 2177
+                188.4956 6986 6254 5575 4947 4366 3830 3337
+                251.3274 9364 8383 7474 6631 5852 5134 4473
+                282.7433 10500.0 9400 8380 7435 6562 5756 5015
+                314.1593 11580.0 10370.0 9243 8201 7238 6349 5531
+              </tableData>
+              <tableData breakPoint="0.25">
+                    0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+                0.0 0 0 0 0 0 0 0
+                62.8319 9473 8480 7560 6708 5920 5193 4524
+                125.6637 19700.0 17630.0 15720.0 13950.0 12310.0 10800.0 9407
+                188.4956 30190.0 27030.0 24090.0 21380.0 18870.0 16550.0 14420.0
+                251.3274 40470.0 36230.0 32300.0 28660.0 25290.0 22190.0 19330.0
+                282.7433 45380.0 40620.0 36210.0 32130.0 28360.0 24880.0 21670.0
+                314.1593 50050.0 44800.0 39940.0 35440.0 31280.0 27440.0 23900.0
+              </tableData>
+              <tableData breakPoint="0.5">
+                    0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+                0.0 0 0 0 0 0 0 0
+                62.8319 16750.0 15000.0 13370.0 11860.0 10470.0 9185 8001
+                125.6637 34840.0 31190.0 27800.0 24670.0 21770.0 19100.0 16640.0
+                188.4956 53390.0 47800.0 42610.0 37810.0 33370.0 29270.0 25500.0
+                251.3274 71570.0 64070.0 57120.0 50680.0 44730.0 39240.0 34180.0
+                282.7433 80250.0 71840.0 64050.0 56830.0 50150.0 44000.0 38330.0
+                314.1593 88510.0 79240.0 70640.0 62680.0 55320.0 48530.0 42280.0
+              </tableData>
+              <tableData breakPoint="0.75">
+                    0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+                0.0 0 0 0 0 0 0 0
+                62.8319 24030.0 21520.0 19180.0 17020.0 15020.0 13180.0 11480.0
+                125.6637 49970.0 44740.0 39880.0 35390.0 31230.0 27400.0 23870.0
+                188.4956 76600.0 68570.0 61130.0 54240.0 47870.0 41990.0 36580.0
+                251.3274 102700.0 91920.0 81940.0 72700.0 64170.0 56290.0 49040.0
+                282.7433 115100.0 103100.0 91880.0 81520.0 71950.0 63110.0 54990.0
+                314.1593 127000.0 113700.0 101300.0 89910.0 79350.0 69610.0 60650.0
+              </tableData>
+              <tableData breakPoint="1.0">
+                    0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+                0.0 0 0 0 0 0 0 0
+                62.8319 31310.0 28030.0 24990.0 22170.0 19570.0 17170.0 14960.0
+                125.6637 65110.0 58290.0 51970.0 46110.0 40690.0 35700.0 31100.0
+                188.4956 99800.0 89350.0 79650.0 70670.0 62370.0 54710.0 47670.0
+                251.3274 133800.0 119800.0 106800.0 94730.0 83600.0 73340.0 63890.0
+                282.7433 150000.0 134300.0 119700.0 106200.0 93740.0 82230.0 71640.0
+                314.1593 165400.0 148100.0 132000.0 117200.0 103400.0 90700.0 79020.0
+              </tableData>
+            </table>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="propulsion/motor-throttle">
+        <function>
+          <quotient>
+            <sum>
+              <property>propulsion/shaft-power-watts</property>
+              <product>
+                <property>propulsion/held</property>
+                <lt><property>propulsion/engine/propeller-rpm</property><value>600</value></lt>
+                <value>20000.0</value>
+              </product>
+            </sum>
+            <value>165400.0</value>
+          </quotient>
+        </function>
+        <output>fcs/throttle-pos-norm[0]</output>
+      </fcs_function>
+      <fcs_function name="propulsion/fuel-flow-kg_sec">
+        <function>
+          <table>
+            <independentVar lookup="row">propulsion/engine-speed-rad_sec</independentVar>
+            <independentVar lookup="column">position/h-sl-meters</independentVar>
+            <independentVar lookup="table">fcs/throttle</independentVar>
+            <tableData breakPoint="0.0">
+                  0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+              0.0 0 0 0 0 0 0 0
+              62.8319 0.0003013 0.0002867 0.0002731 0.0002605 0.0002488 0.0002381 0.0002282
+              125.6637 0.0006138 0.0005833 0.000555 0.0005288 0.0005046 0.0004823 0.0004617
+              188.4956 0.0009302 0.0008835 0.0008401 0.0008 0.0007628 0.0007286 0.0006971
+              251.3274 0.001243 0.001181 0.001123 0.001069 0.001019 0.0009732 0.000931
+              282.7433 0.001397 0.001326 0.001261 0.001201 0.001145 0.001094 0.001046
+              314.1593 0.001546 0.001469 0.001397 0.00133 0.001269 0.001212 0.00116
+            </tableData>
+            <tableData breakPoint="0.25">
+                  0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+              0.0 0 0 0 0 0 0 0
+              62.8319 0.0008248 0.0007566 0.0006933 0.0006347 0.0005806 0.0005306 0.0004846
+              125.6637 0.001701 0.001559 0.001428 0.001306 0.001193 0.00109 0.0009939
+              188.4956 0.002596 0.002379 0.002177 0.00199 0.001818 0.001659 0.001512
+              251.3274 0.003476 0.003185 0.002915 0.002664 0.002433 0.00222 0.002023
+              282.7433 0.003901 0.003574 0.003271 0.00299 0.002731 0.002491 0.002271
+              314.1593 0.004309 0.003948 0.003614 0.003304 0.003018 0.002754 0.002511
+            </tableData>
+            <tableData breakPoint="0.5">
+                  0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+              0.0 0 0 0 0 0 0 0
+              62.8319 0.001419 0.00129 0.00117 0.001059 0.0009565 0.0008619 0.0007748
+              125.6637 0.002936 0.002667 0.002418 0.002187 0.001974 0.001778 0.001596
+              188.4956 0.004488 0.004076 0.003694 0.003341 0.003014 0.002712 0.002435
+              251.3274 0.006012 0.00546 0.004948 0.004474 0.004036 0.003632 0.00326
+              282.7433 0.006744 0.006125 0.005551 0.005019 0.004528 0.004075 0.003658
+              314.1593 0.007445 0.006762 0.006129 0.005543 0.005001 0.004501 0.004041
+            </tableData>
+            <tableData breakPoint="0.75">
+                  0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+              0.0 0 0 0 0 0 0 0
+              62.8319 0.002084 0.001887 0.001703 0.001534 0.001377 0.001232 0.001099
+              125.6637 0.004318 0.003907 0.003526 0.003173 0.002847 0.002546 0.002269
+              188.4956 0.006605 0.005975 0.005391 0.004851 0.004351 0.00389 0.003465
+              251.3274 0.00885 0.008006 0.007223 0.006498 0.005828 0.00521 0.004641
+              282.7433 0.009926 0.008979 0.008101 0.007289 0.006537 0.005844 0.005206
+              314.1593 0.01096 0.009911 0.008943 0.008046 0.007218 0.006453 0.00575
+            </tableData>
+            <tableData breakPoint="1.0">
+                  0.0 1000.0 2000.0 3000.0 4000.0 5000.0 6000.0
+              0.0 0 0 0 0 0 0 0
+              62.8319 0.00282 0.002547 0.002293 0.002058 0.001841 0.001641 0.001457
+              125.6637 0.005847 0.005279 0.004751 0.004263 0.003812 0.003396 0.003012
+              188.4956 0.008948 0.008077 0.007269 0.00652 0.005829 0.005191 0.004603
+              251.3274 0.01199 0.01082 0.009739 0.008736 0.007808 0.006953 0.006166
+              282.7433 0.01345 0.01214 0.01092 0.009798 0.008759 0.0078 0.006917
+              314.1593 0.01484 0.01339 0.01206 0.01081 0.009668 0.008611 0.007637
+            </tableData>
+          </table>
+        </function>
+      </fcs_function>
+      <integrator name="propulsion/fuel-burned-kg">
+        <input>propulsion/fuel-flow-kg_sec</input>
+        <trigger>propulsion/held</trigger>
+        <c1>1</c1>
+      </integrator>
+      <fcs_function name="propulsion/fuel-lbs">
+        <function>
+          <quotient>
+            <difference>
+              <value>120.0</value>
+              <property>propulsion/fuel-burned-kg</property>
+            </difference>
+            <value>0.45359237</value>
+          </quotient>
+        </function>
+        <output>inertia/pointmass-weight-lbs[0]</output>
+      </fcs_function>
+    </channel>
+  </system>
+  <aerodynamics>
+    <function name="aero/slipstream">
+      <quotient>
+        <product>
+          <value>4</value>
+          <property>propulsion/engine/prop-induced-velocity_fps</property>
+          <sum>
+            <product>
+              <property>propulsion/engine/advance-ratio</property>
+              <property>propulsion/engine/propeller-rpm</property>
+              <value>0.10553368328958879</value>
+            </product>
+            <property>propulsion/engine/prop-induced-velocity_fps</property>
+          </sum>
+        </product>
+        <pow>
+          <max>
+            <property>velocities/vt-fps</property>
+            <value>3.280839895013123</value>
+          </max>
+          <value>2</value>
+        </pow>
+      </quotient>
+    </function>
+    <axis name="DRAG">
+      <function name="aero/drag/drag_basic">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>aero/alpha-rad</independentVar>
+            <tableData>
+              -0.2 0.0634
+              -0.1 0.02975
+              0.0 0.03319
+              0.1 0.06256
+              0.2 0.1179
+              0.24 0.1472
+              0.28 0.1808
+              0.32 0.2228
+              0.4 0.358
+              0.5 0.5743
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/drag/drag_beta">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>aero/beta-rad</independentVar>
+            <tableData>
+              -0.3 0.04
+              -0.15 0.01
+              0 0
+              0.15 0.01
+              0.3 0.04
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/drag/drag_flaps">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>fcs/flaps-rad</independentVar>
+            <tableData>
+              0 0
+              0.17 0.008
+              0.35 0.025
+              0.52 0.05
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/drag/drag_elevator">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>fcs/elevator-rad</independentVar>
+            <tableData>
+              -0.4 0.02
+              -0.2 0.005
+              0 0
+              0.2 0.005
+              0.4 0.02
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/drag/drag_gear">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>gear/gear-pos-norm</property>
+          <value>0.008</value>
+        </product>
+      </function>
+    </axis>
+    <axis name="SIDE">
+      <function name="aero/side/side_beta">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>aero/beta-rad</property>
+          <value>-0.4</value>
+        </product>
+      </function>
+      <function name="aero/side/side_rudder">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>fcs/rudder-rad</property>
+          <value>0.19</value>
+        </product>
+      </function>
+      <function name="aero/side/side_p">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>aero/bi2vel</property>
+          <property>velocities/p-aero-rad_sec</property>
+          <value>-0.03</value>
+        </product>
+      </function>
+      <function name="aero/side/side_r">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>aero/bi2vel</property>
+          <property>velocities/r-aero-rad_sec</property>
+          <value>0.21</value>
+        </product>
+      </function>
+    </axis>
+    <axis name="LIFT">
+      <function name="aero/lift/lift_basic">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar lookup="row">fcs/flaps-rad</independentVar>
+            <independentVar lookup="column">aero/alpha-rad</independentVar>
+            <tableData>
+                  -0.2 -0.1 0.0 0.1 0.2 0.24 0.28 0.32 0.4 0.5
+              0.0 -0.534 -0.18 0.31 0.8 1.29 1.486 1.682 1.562 1.322 1.043
+              0.17 -0.254 0.1 0.59 1.08 1.57 1.746 1.626 1.506 1.266 1.087
+              0.35 -0.034 0.32 0.81 1.3 1.731 1.611 1.491 1.371 1.131 1.087
+              0.52 0.116 0.47 0.96 1.45 1.545 1.425 1.305 1.185 1.051 1.051
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/lift/lift_ground">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>aero/h_b-cg-ft</independentVar>
+            <tableData>
+              0 0.12
+              0.1 0.08
+              0.2 0.05
+              0.4 0.02
+              0.7 0.005
+              1.0 0
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/lift/lift_elevator">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>fcs/elevator-rad</property>
+          <value>0.43</value>
+        </product>
+      </function>
+      <function name="aero/lift/lift_q">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>aero/ci2vel</property>
+          <property>velocities/q-aero-rad_sec</property>
+          <value>3.9</value>
+        </product>
+      </function>
+      <function name="aero/lift/lift_alpha_dot">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>aero/ci2vel</property>
+          <property>aero/alphadot-rad_sec</property>
+          <value>1.7</value>
+        </product>
+      </function>
+      <function name="aero/lift/lift_slipstream">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <value>1.0</value>
+          <property>aero/slipstream</property>
+          <value>0.05</value>
+        </product>
+      </function>
+    </axis>
+    <axis name="ROLL">
+      <function name="aero/roll/roll_beta">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/beta-rad</property>
+          <value>-0.09</value>
+        </product>
+      </function>
+      <function name="aero/roll/roll_aileron">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>fcs/aileron-rad</property>
+          <value>0.18</value>
+        </product>
+      </function>
+      <function name="aero/roll/roll_rudder">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>fcs/rudder-rad</property>
+          <value>0.014</value>
+        </product>
+      </function>
+      <function name="aero/roll/roll_p">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/bi2vel</property>
+          <property>velocities/p-aero-rad_sec</property>
+          <value>-0.47</value>
+        </product>
+      </function>
+      <function name="aero/roll/roll_r">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/bi2vel</property>
+          <property>velocities/r-aero-rad_sec</property>
+          <table>
+            <independentVar>aero/alpha-rad</independentVar>
+            <tableData>
+              -0.2 -0.05
+              0 0.08
+              0.2 0.2
+              0.4 0.25
+            </tableData>
+          </table>
+        </product>
+      </function>
+    </axis>
+    <axis name="PITCH">
+      <function name="aero/pitch/pitch_basic">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/cbarw-ft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>aero/alpha-rad</independentVar>
+            <tableData>
+              -0.2 0.21
+              0 0.04
+              0.2 -0.13
+              0.3 -0.24
+              0.5 -0.5
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/pitch/pitch_flaps">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/cbarw-ft</property>
+          <value>1.0</value>
+          <table>
+            <independentVar>fcs/flaps-rad</independentVar>
+            <tableData>
+              0 0
+              0.17 -0.03
+              0.35 -0.06
+              0.52 -0.08
+            </tableData>
+          </table>
+        </product>
+      </function>
+      <function name="aero/pitch/pitch_elevator">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/cbarw-ft</property>
+          <value>1.0</value>
+          <property>fcs/elevator-rad</property>
+          <value>-1.2</value>
+        </product>
+      </function>
+      <function name="aero/pitch/pitch_q">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/cbarw-ft</property>
+          <value>1.0</value>
+          <property>aero/ci2vel</property>
+          <property>velocities/q-aero-rad_sec</property>
+          <value>-12.4</value>
+        </product>
+      </function>
+      <function name="aero/pitch/pitch_alpha_dot">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/cbarw-ft</property>
+          <value>1.0</value>
+          <property>aero/ci2vel</property>
+          <property>aero/alphadot-rad_sec</property>
+          <value>-5.2</value>
+        </product>
+      </function>
+      <function name="aero/pitch/pitch_slipstream">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/cbarw-ft</property>
+          <value>1.0</value>
+          <property>aero/slipstream</property>
+          <table>
+            <independentVar>fcs/elevator-rad</independentVar>
+            <tableData>
+              -0.4 0.144
+              0 0
+              0.4 -0.144
+            </tableData>
+          </table>
+        </product>
+      </function>
+    </axis>
+    <axis name="YAW">
+      <function name="aero/yaw/yaw_beta">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/beta-rad</property>
+          <value>0.065</value>
+        </product>
+      </function>
+      <function name="aero/yaw/yaw_aileron">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>fcs/aileron-rad</property>
+          <value>-0.005</value>
+        </product>
+      </function>
+      <function name="aero/yaw/yaw_rudder">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>fcs/rudder-rad</property>
+          <value>-0.075</value>
+        </product>
+      </function>
+      <function name="aero/yaw/yaw_p">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/bi2vel</property>
+          <property>velocities/p-aero-rad_sec</property>
+          <value>-0.03</value>
+        </product>
+      </function>
+      <function name="aero/yaw/yaw_r">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/bi2vel</property>
+          <property>velocities/r-aero-rad_sec</property>
+          <value>-0.1</value>
+        </product>
+      </function>
+      <function name="aero/yaw/yaw_slipstream">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>metrics/bw-ft</property>
+          <value>1.0</value>
+          <property>aero/slipstream</property>
+          <table>
+            <independentVar>fcs/rudder-rad</independentVar>
+            <tableData>
+              -0.4 0.0076
+              0 -0.002
+              0.4 -0.0116
+            </tableData>
+          </table>
+        </product>
+      </function>
+    </axis>
+  </aerodynamics>
+</fdm_config>

@@ -125,24 +125,27 @@ def read_jsonc(path):
     return json.loads("".join(out))
 
 
-def read_table(definition):
-    """A table of the vehicle file: (axes, values with the last axis fastest)."""
+def read_table(definition, folder=TEMPLATE):
+    """A table of the vehicle file in `folder`: (axes, values with the last axis fastest)."""
     table = definition["table"]
     if isinstance(table, dict):
         return table["axes"], table["values"]
-    path = os.path.join(TEMPLATE, table)
+    path = os.path.join(folder, table)
     if path.endswith(".json"):
         t = read_jsonc(path)
         return t["axes"], t["values"]
     rows = [r for r in csv.reader(open(path, encoding="utf-8")) if r and not r[0].lstrip().startswith("#")]
-    columns = [float(x) for x in rows[0][1:]]
     first = [float(r[0]) for r in rows[1:]]
+    if len(rows[0]) == 2 and not rows[0][1].strip().lstrip("-").replace(".", "", 1).isdigit():
+        # Two columns, the input's and the table's, named in the first row.
+        return [first], [float(r[1]) for r in rows[1:]]
+    columns = [float(x) for x in rows[0][1:]]
     return [first, columns], [float(x) for r in rows[1:] for x in r[1:]]
 
 
-def table_xml(axes, values, inputs, indent):
+def table_xml(axes, values, inputs, indent, properties=None):
     pad = " " * indent
-    names = [PROPERTIES[i] for i in inputs]
+    names = [(properties or PROPERTIES)[i] for i in inputs]
     lines = [pad + "<table>"]
     if len(axes) == 1:
         lines.append(pad + f"  <independentVar>{names[0]}</independentVar>")
@@ -168,27 +171,31 @@ def table_xml(axes, values, inputs, indent):
     return lines
 
 
-def term_xml(axis_name, term, variables, length, factor_value):
-    """A term of a sum, "name" or "factor * name", as a JSBSim function in pounds or foot-pounds."""
+def term_xml(axis_name, term, variables, length, factor_value, folder=TEMPLATE, properties=None, factors=None):
+    """A term of a sum, "name" or "factor * name", as a JSBSim function in pounds or foot-pounds:
+    the template's tables in `folder`, its inputs and factors as JSBSim's `properties` and
+    `factors` (this script's by default)."""
+    properties = properties or PROPERTIES
+    factors = factors or FACTORS
     parts = [p.strip() for p in term.split("*")]
     factor, name = (None, parts[0]) if len(parts) == 1 else (parts[0], parts[1])
-    if factor not in FACTORS and factor not in PROPERTIES and factor is not None:
+    if factor not in factors and factor not in properties and factor is not None:
         factor, name = name, factor
     lines = [f'      <function name="aero/{axis_name.lower()}/{name}">', "        <product>",
              "          <property>aero/qbar-psf</property>", "          <property>metrics/Sw-sqft</property>"]
     if length:
         lines.append(f"          <property>{length}</property>")
     lines.append(f"          <value>{factor_value!r}</value>")
-    if factor in FACTORS:
-        lines += [f"          <property>{p}</property>" for p in FACTORS[factor]]
+    if factor in factors:
+        lines += [f"          <property>{p}</property>" for p in factors[factor]]
     elif factor is not None:
-        lines.append(f"          <property>{PROPERTIES[factor]}</property>")
+        lines.append(f"          <property>{properties[factor]}</property>")
     definition = variables[name]
     if isinstance(definition, (int, float)):
         lines.append(f"          <value>{float(definition)!r}</value>")
     else:
-        axes, values = read_table(definition)
-        lines += table_xml(axes, values, definition["inputs"], 10)
+        axes, values = read_table(definition, folder)
+        lines += table_xml(axes, values, definition["inputs"], 10, properties)
     lines += ["        </product>", "      </function>"]
     return lines
 

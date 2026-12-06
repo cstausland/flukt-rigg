@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- The engine of Rigg's template aircraft.propeller's starting aircraft: JSBSim's electric
+     motor, whose throttle the aircraft's FCS sets at each step so that it gives the power of
+     the template's table; its power at full throttle is the table's largest. -->
+<electric_engine name="motor">
+  <power unit="WATTS">165400.0</power>
+</electric_engine>

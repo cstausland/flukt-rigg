@@ -9,6 +9,8 @@
 
 #include <filesystem>
 #include <string>
+#include <utility>
+#include <vector>
 
 using rigg::json;
 using rigg::jsonc::ordered_json;
@@ -65,5 +67,80 @@ TEST_CASE("JSBSim: the template's starting aircraft flies as JSBSim flies it") {
     INFO(r.dump(2));
     CHECK(r["fits"] == true);
     CHECK(result["passed"] == true);
+    CHECK(r["passed"] == true);
+}
+
+TEST_CASE("JSBSim: the template aircraft.propeller's starting aircraft flies and rolls as JSBSim's") {
+    const std::string source = RIGG_SOURCE_DIR "/tests/jsbsim";
+    rigg::DiskFiles files;
+    const std::string design = RIGG_TEST_OUTPUT_DIR "/jsbsim_propeller_design";
+    std::filesystem::remove_all(std::filesystem::path(design));
+    const rigg::Catalogue catalogue = rigg::Catalogue::built_in();
+    (void)rigg::create(catalogue.get("aircraft.propeller"), design, files, {.name = {}, .overwrite = false});
+    const std::string vehicle = design + "/vehicle.jsonc";
+    for (const char* check : {"propeller_governed", "propeller_fixed", "propeller_ground"}) {
+        for (const std::string& file : {std::string(check) + ".jsonc", std::string(check) + "_reference.csv"}) {
+            files.write(design + "/checks/" + file, *files.read(source + "/checks/" + file));
+        }
+    }
+
+    // Just above the differences the comparison finds (tests/jsbsim/README.md). In the air: 4 mm
+    // of height after 110 s, 0.0013 deg/s of yaw rate after the rudder's doublet, 0.08 rpm of the
+    // propeller's speed as the governor follows the lever. On the ground, where the two differ by
+    // design: 0.24 degrees of pitch as JSBSim settles from Flukt's state at rest, 0.04 degrees of
+    // yaw as the brakes let go, 5 cm along the runway after 185 m.
+    const auto tolerances = [](const std::vector<std::pair<const char*, double>>& allowed) {
+        ordered_json t = ordered_json::object();
+        t["time"] = {{"atol", 1e-9}};
+        for (const auto& [column, atol] : allowed) {
+            t[column] = {{"atol", atol}};
+        }
+        return t;
+    };
+    const ordered_json in_flight = tolerances({
+        {"geo.latitude", 3e-7}, {"geo.longitude", 6e-7}, {"geo.altitude", 0.005},
+        {"body.yaw", 0.0007}, {"body.pitch", 0.0005}, {"body.roll", 0.0005},
+        {"aero.airspeed", 0.0006}, {"aero.alpha", 0.00025}, {"aero.beta", 0.0004},
+        {"state.angular_velocity.x", 0.0008}, {"state.angular_velocity.y", 0.0012}, {"state.angular_velocity.z", 0.0018},
+        {"propeller_speed", 0.1}, {"blade_pitch", 5e-5}, {"propeller.thrust", 0.45}, {"vehicle.fuel.mass", 1e-5},
+    });
+    const ordered_json on_the_ground = tolerances({
+        {"geo.latitude", 7e-7}, {"geo.longitude", 8e-7}, {"geo.altitude", 0.0005},
+        {"body.yaw", 0.05}, {"body.pitch", 0.3}, {"body.roll", 0.006}, {"aero.airspeed", 0.008},
+        {"state.angular_velocity.x", 0.45}, {"state.angular_velocity.y", 0.7}, {"state.angular_velocity.z", 0.4},
+        {"propeller_speed", 0.001}, {"blade_pitch", 1e-5}, {"propeller.thrust", 0.15}, {"vehicle.fuel.mass", 1e-6},
+        {"nose.compression", 0.007}, {"left_main.compression", 0.003}, {"right_main.compression", 0.003},
+    });
+    ordered_json checks = ordered_json::array();
+    const auto add = [&](const char* name, const char* description, const ordered_json& allowed) {
+        ordered_json check = ordered_json::object();
+        check["name"] = name;
+        check["description"] = description;
+        check["scenario"] = std::string("checks/") + name + ".jsonc";
+        check["recorder"] = "check";
+        check["reference"] = std::string("checks/") + name + "_reference.csv";
+        check["tolerances"] = allowed;
+        checks.push_back(check);
+    };
+    add("propeller_governed", "JSBSim 1.3.3's flight of the same aircraft, through a manoeuvre with every control, the propeller governed", in_flight);
+    add("propeller_fixed", "The same, the propeller's pitch fixed", in_flight);
+    add("propeller_ground", "JSBSim 1.3.3's run-up against the brakes and takeoff run to 30 m/s", on_the_ground);
+    rigg::jsonc::Document doc(*files.read(vehicle), vehicle);
+    doc.set_ordered("/checks", checks, "JSBSim's flights of the same aircraft (tests/jsbsim/README.md).");
+    files.write(vehicle, doc.text());
+
+    const json r = rigg::check(vehicle, catalogue, files, {.flukt = true, .run = true});
+    REQUIRE(r["flukt"]["checks"].size() == 3);
+    for (const json& result : r["flukt"]["checks"]) {
+        for (const json& d : result["largest_differences"]) {
+            MESSAGE(result["name"].get<std::string>() << ", " << d["column"].get<std::string>() << ": " << d["difference"].get<double>()
+                                                      << " at " << d["time"].get<double>() << " s (allowed " << d["allowed"].get<double>() << ")");
+        }
+    }
+    INFO(r.dump(2));
+    CHECK(r["fits"] == true);
+    for (const json& result : r["flukt"]["checks"]) {
+        CHECK(result["passed"] == true);
+    }
     CHECK(r["passed"] == true);
 }
