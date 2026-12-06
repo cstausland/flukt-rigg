@@ -1,0 +1,273 @@
+// The template of a propeller aircraft described by tables, as JSBSim describes one
+// (docs/templates.md).
+{
+  "format_version": 1,
+  "kind": "rigg.template",
+  "name": "aircraft.propeller",
+  "version": 1,
+  "title": "Propeller aircraft from tables",
+  "description": "A light aircraft with one engine turning a propeller, and landing gear: aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number, the height above the ground, the controls and the landing gear, with damping by the body's rates and the propeller's slipstream, as JSBSim builds them up; a propeller whose thrust and power coefficients are tables of its advance ratio and blade pitch, with a governor for a constant-speed propeller, its angular momentum, the engine's torque and the P-factor; an engine whose power and fuel flow are tables of its speed, the altitude and the throttle; and contact points, wheels that roll, brake and steer and skids that slide, which rigg add and rigg remove add and take out. It flies from a takeoff to a landing.",
+
+  "vehicle": "vehicle.jsonc",
+  "scenarios": {
+    "level_flight": { "file": "scenarios/level_flight.jsonc",
+                      "description": "Trimmed level flight at 1500 m for two minutes, the propeller governed" },
+    "takeoff": { "file": "scenarios/takeoff.jsonc",
+                 "description": "A takeoff from rest at full throttle to 15 m above the runway, flown by PID controllers" }
+  },
+
+  // The airframe: the aerodynamic coefficients as sums of terms, the reference lengths and
+  // point, the empty aircraft and its fuel, with their factors and layout, shared with
+  // aircraft.tables.
+  "include": ["../shared/aircraft_airframe.jsonc"],
+
+  // What the terms of the sums may be over: aircraft.tables' inputs and the landing gear's
+  // position.
+  "term_inputs": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps",
+                  "speed_brake", "gear"],
+
+  // What the user fills in besides the airframe: the engine, the propeller and the landing
+  // gear. Units are SI, angles in radians and speeds of turning in rad/s (rigg import converts
+  // rpm); positions are stations (aft), buttlines (right) and waterlines (up) from the vehicle's
+  // reference point, its datum (docs/templates.md).
+  "slots": {
+    "engine_power": { "title": "Engine power", "unit": "W", "inputs_from": ["engine_speed", "geo.altitude", "throttle"],
+                      "description": "Power of the engine at its shaft, against its speed of turning, the altitude and the throttle, as engine makers' charts give it" },
+    "fuel_flow": { "title": "Fuel flow", "unit": "kg/s", "inputs_from": ["engine_speed", "geo.altitude", "throttle"],
+                   "description": "Fuel the engine uses, against its speed of turning, the altitude and the throttle; zero for an engine that uses none, such as an electric motor" },
+    "gear_ratio": { "title": "Gear ratio",
+                    "description": "The engine's speed of turning over the propeller's; 1 for a direct drive" },
+
+    "thrust_coefficient": { "title": "Thrust coefficient", "inputs_from": ["vehicle.propeller.advance_ratio", "blade_pitch"],
+                            "description": "C_T = T / (rho n^2 D^4) of the propeller, against the advance ratio J = V / (n D), and for a constant-speed propeller the blade pitch, as JSBSim's C_THRUST" },
+    "power_coefficient": { "title": "Power coefficient", "inputs_from": ["vehicle.propeller.advance_ratio", "blade_pitch"],
+                           "description": "C_P = P / (rho n^3 D^5) of the propeller, against the advance ratio, and for a constant-speed propeller the blade pitch, as JSBSim's C_POWER" },
+    "propeller_diameter": { "title": "Propeller diameter", "unit": "m", "at": "/setup/vehicle/rotors/propeller/diameter",
+                            "description": "Diameter of the propeller" },
+    "propeller_ixx": { "title": "Propeller's moment of inertia", "unit": "kg m^2", "at": "/setup/vehicle/rotors/propeller/inertia",
+                       "description": "Moment of inertia of the propeller and the engine's turning parts about the shaft, as JSBSim's ixx: its speed follows the engine's power less the propeller's, and its angular momentum turns the aircraft as it turns" },
+    "propeller_station": { "title": "Propeller hub, station", "unit": "m", "kind": "position",
+                           "description": "Distance of the propeller's hub aft of the datum" },
+    "propeller_buttline": { "title": "Propeller hub, buttline", "unit": "m",
+                            "description": "Distance of the propeller's hub to the right of the plane of symmetry" },
+    "propeller_waterline": { "title": "Propeller hub, waterline", "unit": "m",
+                             "description": "Height of the propeller's hub above the datum" },
+    "propeller_sense": { "title": "Propeller's sense of turning",
+                         "description": "1 for a propeller that turns clockwise seen from the cockpit (right-hand), -1 for one that turns the other way, as JSBSim's sense" },
+    "shaft_down": { "title": "Shaft's tilt down", "unit": "rad",
+                    "description": "Angle of the propeller's shaft below the body x axis, for down-thrust" },
+    "shaft_right": { "title": "Shaft's tilt right", "unit": "rad",
+                     "description": "Angle of the propeller's shaft to the right of the body x axis, for side-thrust" },
+    "p_factor": { "title": "P-factor", "unit": "m/rad",
+                  "description": "How far the line of the thrust moves sideways and up or down per radian of the flow's angle to the shaft at the disc, as JSBSim's p_factor (there in inches); zero for none" },
+    "min_pitch": { "title": "Lowest blade pitch", "unit": "rad",
+                   "description": "The governor's lowest blade pitch, at 0.75 of the radius; the same as the highest for a fixed-pitch propeller" },
+    "max_pitch": { "title": "Highest blade pitch", "unit": "rad",
+                   "description": "The governor's highest blade pitch, at 0.75 of the radius; the same as the lowest for a fixed-pitch propeller" },
+    "governor_min_speed": { "title": "Governor's lowest speed", "unit": "rad/s",
+                            "description": "The propeller's speed the governor holds with the propeller lever at 0" },
+    "governor_max_speed": { "title": "Governor's highest speed", "unit": "rad/s",
+                            "description": "The propeller's speed the governor holds with the propeller lever at 1" },
+    "governor_gain": { "title": "Governor's gain", "unit": "1/s",
+                       "description": "The rate of the blade pitch per unit of the propeller's speed above the governor's: 1/6 for JSBSim's, a degree a second for each rpm" },
+
+    "gear_time": { "title": "Landing gear's travel time", "unit": "s",
+                   "description": "Time the landing gear takes from up to down, or down to up" }
+  },
+
+  // What the terms of the sums may multiply their tables by, besides the airframe's factors.
+  "factors": {
+    "gear": { "title": "Landing gear, 0 up to 1 down" },
+    "slipstream": { "title": "Slipstream: the dynamic pressure in the propeller's wake over the free stream's, less one" }
+  },
+
+  // The points that touch the ground, each a Flukt model landing_gear: a wheel that rolls,
+  // brakes and steers, or a skid that slides. rigg add contact <name> --kind skid adds one, and
+  // rigg remove contact <name> takes one out. Each has its own slots, "<name>_stiffness" and so on.
+  "lists": {
+    "contacts": {
+      "member": "contact",
+      "title": "Contact points",
+      "description": "The points that touch the ground: wheels on struts, and skids such as a tail bumper or a wing tip",
+      "at": "/setup/models",
+      "where": { "type": "landing_gear" },
+      "kind_key": "kind",
+      "default_kind": "wheel",
+      "slots": {
+        "station": { "title": "Station", "unit": "m", "kind": "position",
+                     "description": "Distance of the point that touches the ground (the bottom of the tyre, the strut fully out) aft of the datum" },
+        "buttline": { "title": "Buttline", "unit": "m",
+                      "description": "Distance of the point to the right of the plane of symmetry" },
+        "waterline": { "title": "Waterline", "unit": "m",
+                       "description": "Height of the point above the datum, usually below it" },
+        "stiffness": { "title": "Strut's stiffness", "unit": "N/m",
+                       "description": "Stiffness of the strut, or of the skid, as JSBSim's spring_coeff" },
+        "damping": { "title": "Strut's damping", "unit": "N s/m",
+                     "description": "Damping of the strut while it compresses, as JSBSim's damping_coeff" },
+        "rebound_damping": { "title": "Strut's damping in rebound", "unit": "N s/m", "default": "{name}_damping",
+                             "description": "Damping of the strut while it extends, as JSBSim's damping_coeff_rebound; the same as in compression by default" },
+        "friction": { "title": "Friction", "description": "Friction coefficient of sliding: a skid's in every direction, a tyre's across its heading and with the brakes full on" }
+      },
+      "rules": [
+        { "at": "/setup/models/{name}/position", "equals": ["-{name}_station", "{name}_buttline", "-{name}_waterline"],
+          "why": "the point is at the slots {name}_station, {name}_buttline and {name}_waterline" },
+        { "at": "/setup/models/{name}/friction", "equals": "{name}_friction", "why": "the friction is the slot {name}_friction" }
+      ],
+      "kinds": {
+        "wheel": {
+          "title": "A wheel on a strut that rolls, brakes and steers",
+          "slots": {
+            "rolling_friction": { "title": "Rolling friction", "description": "The wheel's rolling friction coefficient, as JSBSim's rolling_friction" },
+            "steering": { "title": "Steering",
+                          "description": "The wheel's turn per radian of rudder, the way the rudder turns the aircraft, as JSBSim's max_steer over the rudder's travel; zero for a wheel that does not steer" },
+            "cornering": { "title": "Cornering stiffness", "unit": "1/rad",
+                           "description": "The tyre's side force per radian of slip angle over its load; zero for a castering wheel, which turns freely" }
+          },
+          "rules": [
+            { "at": "/setup/models/{name}/stiffness", "one_of": ["{name}_stiffness", "{name}_stiffness * gear_down"],
+              "why": "the strut's stiffness is the slot {name}_stiffness, while the gear is down if it retracts" },
+            { "at": "/setup/models/{name}/damping", "one_of": ["{name}_damping", "{name}_damping * gear_down"],
+              "why": "the strut's damping is the slot {name}_damping, while the gear is down if it retracts" },
+            { "at": "/setup/models/{name}/damping_rebound", "one_of": ["{name}_rebound_damping", "{name}_rebound_damping * gear_down"],
+              "why": "the strut's damping in rebound is the slot {name}_rebound_damping, while the gear is down if it retracts" },
+            { "at": "/setup/models/{name}/rolling_friction", "equals": "{name}_rolling_friction",
+              "why": "the rolling friction is the slot {name}_rolling_friction" },
+            { "at": "/setup/models/{name}/brake", "one_of": [0, "brake_left", "brake_right"],
+              "why": "the wheel has the left brake, the right brake or none" },
+            { "at": "/setup/models/{name}/steering", "equals": "-{name}_steering * rudder",
+              "why": "the wheel steers with the rudder by the slot {name}_steering" },
+            { "at": "/setup/models/{name}/cornering", "equals": "max({name}_cornering, 0.001)",
+              "why": "the tyre's cornering stiffness is the slot {name}_cornering, a castering wheel's next to none" }
+          ],
+          "add": {
+            "/setup/models/{name}": { "type": "landing_gear", "position": ["-{name}_station", "{name}_buttline", "-{name}_waterline"],
+                                      "stiffness": "{name}_stiffness", "damping": "{name}_damping", "damping_rebound": "{name}_rebound_damping",
+                                      "friction": "{name}_friction", "rolling_friction": "{name}_rolling_friction", "brake": 0,
+                                      "steering": "-{name}_steering * rudder", "cornering": "max({name}_cornering, 0.001)" },
+            "/setup/variables/{name}_station": 0.0,
+            "/setup/variables/{name}_buttline": 0.0,
+            "/setup/variables/{name}_waterline": 0.0,
+            "/setup/variables/{name}_stiffness": 50000.0,
+            "/setup/variables/{name}_damping": 4000.0,
+            "/setup/variables/{name}_rebound_damping": "{name}_damping",
+            "/setup/variables/{name}_friction": 0.8,
+            "/setup/variables/{name}_rolling_friction": 0.02,
+            "/setup/variables/{name}_steering": 0.0,
+            "/setup/variables/{name}_cornering": 8.0
+          },
+          "options": {
+            "brake": { "title": "The brake it has", "default": "none",
+                       "choices": { "none": { "/setup/models/{name}/brake": 0 },
+                                    "left": { "/setup/models/{name}/brake": "brake_left" },
+                                    "right": { "/setup/models/{name}/brake": "brake_right" } } },
+            "retracts": { "title": "Whether it retracts with the landing gear", "default": "no",
+                          "choices": { "no": {},
+                                       "yes": { "/setup/models/{name}/stiffness": "{name}_stiffness * gear_down",
+                                                "/setup/models/{name}/damping": "{name}_damping * gear_down",
+                                                "/setup/models/{name}/damping_rebound": "{name}_rebound_damping * gear_down" } } }
+          }
+        },
+        "skid": {
+          "title": "A skid that slides, such as a tail bumper or a wing tip",
+          "rules": [
+            { "at": "/setup/models/{name}/stiffness", "equals": "{name}_stiffness", "why": "the skid's stiffness is the slot {name}_stiffness" },
+            { "at": "/setup/models/{name}/damping", "equals": "{name}_damping", "why": "the skid's damping is the slot {name}_damping" },
+            { "at": "/setup/models/{name}/damping_rebound", "equals": "{name}_rebound_damping",
+              "why": "the skid's damping in rebound is the slot {name}_rebound_damping" }
+          ],
+          "add": {
+            "/setup/models/{name}": { "type": "landing_gear", "kind": "skid",
+                                      "position": ["-{name}_station", "{name}_buttline", "-{name}_waterline"],
+                                      "stiffness": "{name}_stiffness", "damping": "{name}_damping", "damping_rebound": "{name}_rebound_damping",
+                                      "friction": "{name}_friction" },
+            "/setup/variables/{name}_station": 0.0,
+            "/setup/variables/{name}_buttline": 0.0,
+            "/setup/variables/{name}_waterline": 0.0,
+            "/setup/variables/{name}_stiffness": 50000.0,
+            "/setup/variables/{name}_damping": 2000.0,
+            "/setup/variables/{name}_rebound_damping": "{name}_damping",
+            "/setup/variables/{name}_friction": 0.4
+          }
+        }
+      }
+    }
+  },
+
+  // The layout the slots rely on, besides the airframe's. A vehicle file that breaks one of
+  // these no longer fits.
+  "rules": [
+    { "at": "/setup/variables/slipstream", "equals": "4 * induced_velocity * (shaft_u + induced_velocity) / max(aero.airspeed, 1)^2",
+      "why": "terms per slipstream are per the wake's dynamic pressure over the free stream's, less one" },
+
+    { "at": "/setup/vehicle/rotors/propeller/axis",
+      "equals": ["cos(shaft_down) * cos(shaft_right)", "cos(shaft_down) * sin(shaft_right)", "sin(shaft_down)"],
+      "why": "the shaft is tilted down and right by the slots shaft_down and shaft_right" },
+    { "at": "/setup/vehicle/rotors/propeller/inertia", "type": "number", "why": "the inertia is the slot propeller_ixx" },
+    { "at": "/setup/vehicle/rotors/propeller/diameter", "type": "number", "why": "the diameter is the slot propeller_diameter" },
+    { "at": "/setup/vehicle/rotors/propeller/position", "equals": ["-propeller_station", "propeller_buttline", "-propeller_waterline"],
+      "why": "the hub is at the slots propeller_station, propeller_buttline and propeller_waterline" },
+    { "at": "/setup/vehicle/rotors/propeller/speed", "equals": "propeller_sense * propeller_speed",
+      "why": "the propeller turns the way the slot propeller_sense says" },
+    { "at": "/setup/variables/propeller_sense", "one_of": [1, -1], "why": "a propeller turns one way or the other" },
+
+    { "at": "/setup/models/propeller/type", "equals": "propeller" },
+    { "at": "/setup/models/propeller/rotor", "equals": "propeller" },
+    { "at": "/setup/models/propeller/thrust_coefficient", "equals": "thrust_factor * thrust_coefficient",
+      "why": "the propeller's thrust is the slot thrust_coefficient" },
+    { "at": "/setup/models/propeller/power_coefficient", "equals": "power_coefficient",
+      "why": "the propeller's power is the slot power_coefficient" },
+    { "at": "/setup/models/p_factor_moment", "equals": { "type": "moment", "frame": "body",
+        "components": ["p_factor_shift * (shaft_w * propeller.force_body.z + shaft_v * propeller.force_body.y)",
+                       "-p_factor_shift * shaft_v * propeller.force_body.x",
+                       "-p_factor_shift * shaft_w * propeller.force_body.x"] },
+      "why": "the P-factor moves the line of the thrust" },
+
+    { "at": "/setup/variables/propeller_speed/rate",
+      "equals": "if(propeller_speed > 0 || shaft_power > propeller.power, (shaft_power - propeller.power) / (vehicle.propeller.inertia * max(propeller_speed, 1)), 0)",
+      "why": "the propeller's speed follows the engine's power less the propeller's" },
+    { "at": "/setup/variables/engine_speed", "equals": "propeller_speed * gear_ratio",
+      "why": "the engine turns the propeller through the slot gear_ratio" },
+    { "at": "/setup/variables/shaft_power", "equals": "if(vehicle.fuel.mass > 0 || fuel_flow <= 0, power_factor * engine_power, 0)",
+      "why": "the engine gives the slot engine_power, until the fuel runs out" },
+    { "at": "/setup/variables/fuel_burn", "equals": "if(vehicle.fuel.mass > 0, fuel_flow, 0)",
+      "why": "the engine uses fuel by the slot fuel_flow, until it runs out" },
+    { "at": "/setup/vehicle/parts/fuel/mass/rate", "equals": "-fuel_burn", "why": "the engine uses the fuel up" },
+
+    { "at": "/setup/variables/blade_pitch/rate",
+      "equals": "if((blade_pitch >= max_pitch && governor_rate > 0) || (blade_pitch <= min_pitch && governor_rate < 0), 0, governor_rate)",
+      "why": "the governor moves the blades between the slots min_pitch and max_pitch" },
+    { "at": "/setup/variables/speed_demand", "equals": "governor_min_speed + (governor_max_speed - governor_min_speed) * propeller_lever",
+      "why": "the propeller lever sets the speed between the slots governor_min_speed and governor_max_speed" },
+    { "at": "/setup/variables/governor_error", "equals": "propeller_speed - speed_demand" },
+    { "at": "/setup/variables/governor_rate", "equals": "if(propeller_speed > 20.944, governor_gain * governor_error, 0)",
+      "why": "the governor works above 200 rpm, as JSBSim's, with the slot governor_gain" },
+
+    { "at": "/setup/variables/hub_x", "equals": "-propeller_station - vehicle.center_of_mass.x" },
+    { "at": "/setup/variables/hub_y", "equals": "propeller_buttline - vehicle.center_of_mass.y" },
+    { "at": "/setup/variables/hub_z", "equals": "-propeller_waterline - vehicle.center_of_mass.z" },
+    { "at": "/setup/variables/hub_u", "equals": "aero.velocity_body.x + aero.angular_velocity.y * hub_z - aero.angular_velocity.z * hub_y" },
+    { "at": "/setup/variables/hub_v", "equals": "aero.velocity_body.y + aero.angular_velocity.z * hub_x - aero.angular_velocity.x * hub_z" },
+    { "at": "/setup/variables/hub_w", "equals": "aero.velocity_body.z + aero.angular_velocity.x * hub_y - aero.angular_velocity.y * hub_x" },
+    { "at": "/setup/variables/shaft_u",
+      "equals": "cos(shaft_down) * cos(shaft_right) * hub_u + cos(shaft_down) * sin(shaft_right) * hub_v + sin(shaft_down) * hub_w" },
+    { "at": "/setup/variables/shaft_v", "equals": "-sin(shaft_right) * hub_u + cos(shaft_right) * hub_v" },
+    { "at": "/setup/variables/shaft_w",
+      "equals": "-sin(shaft_down) * cos(shaft_right) * hub_u - sin(shaft_down) * sin(shaft_right) * hub_v + cos(shaft_down) * hub_w" },
+    { "at": "/setup/variables/momentum_sum",
+      "equals": "shaft_u * abs(shaft_u) + 2 * propeller.thrust_coefficient * (propeller_speed * vehicle.propeller.diameter)^2 / pi^3" },
+    { "at": "/setup/variables/induced_velocity", "equals": "0.5 * (if(momentum_sum > 0, sqrt(momentum_sum), -sqrt(-momentum_sum)) - shaft_u)",
+      "why": "the slipstream and the P-factor take the induced velocity from momentum theory, as JSBSim's propeller" },
+    { "at": "/setup/variables/cross_flow", "equals": "sqrt(shaft_v^2 + shaft_w^2)" },
+    { "at": "/setup/variables/p_factor_shift",
+      "equals": "if(cross_flow > 1e-4, propeller_sense * p_factor * atan2(cross_flow, shaft_u + induced_velocity) / cross_flow, 0)",
+      "why": "the line of the thrust moves by the slot p_factor per radian of the flow's angle, as JSBSim's" },
+
+    { "at": "/setup/variables/gear/rate", "equals": "clamp(20 * (gear_command - gear), -1, 1) / gear_time",
+      "why": "the landing gear moves to the lever's position in the slot gear_time" },
+    { "at": "/setup/variables/gear_down", "equals": "if(gear > 0.99, 1, 1e-9)",
+      "why": "a point that retracts touches the ground only while the gear is down, as in JSBSim" },
+
+    { "at": "/parameters/thrust_factor", "exists": true },
+    { "at": "/parameters/power_factor", "exists": true }
+  ]
+}

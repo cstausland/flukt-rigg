@@ -1,0 +1,89 @@
+// A starting scenario of the template aircraft.propeller: a takeoff from a runway 50 m above
+// the ellipsoid. The pilot holds the brakes at full throttle for three seconds, lets them go,
+// rotates at 30 m/s and climbs until the wheels are 15 m (50 ft) above the runway, where a
+// takeoff distance ends. The pilot is a set of PID controllers: the wings level with the
+// ailerons, the heading with the rudder (which steers the nose wheel), and in the air the pitch
+// with the elevator.
+//
+// Run it with:  flukt run scenarios/takeoff.jsonc
+{
+  "format_version": 1,
+  "description": "Takeoff from a runway to 15 m",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "inputs": { "elevator_input": "pilot_elevator", "aileron_input": "pilot_aileron", "rudder_input": "pilot_rudder",
+                "throttle_input": 0.3, "propeller_lever": 1.0, "flaps": 0.17,
+                "brake_left": "brakes", "brake_right": "brakes" }
+  },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_fixed", "terrain": 50 },
+
+  "setup": {
+    "variables": {
+      // The pilot's controls, which the controllers below move. The throttle is full: the
+      // vehicle's trimmed 0.7 and 0.3 more.
+      "pilot_elevator": { "initial": 0.0 },
+      "pilot_aileron": { "initial": 0.0 },
+      "pilot_rudder": { "initial": 0.0 },
+      "brakes": { "initial": 1.0 },
+      "pitch_target": "0.12"
+    },
+
+    // The world: gravity and the air.
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" }
+    },
+
+    // At rest on the runway, heading north: the centre of mass about where the struts and the
+    // thrust against the brakes hold it; they settle while the brakes are on.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 60.29, "unit": "deg" },
+                                  "longitude": { "value": 5.22, "unit": "deg" },
+                                  "altitude": 51.053 } },
+      "velocity": { "ned": [0, 0, 0] },
+      "attitude": { "euler": { "yaw": 0, "pitch": -0.04, "roll": 0 } },
+      "angular_velocity": { "earth": [0, 0, 0] }
+    },
+
+    // The propeller turning at the governor's speed at full throttle.
+    "trim": {
+      "adjust": ["propeller_speed", "blade_pitch"],
+      "zero": ["vehicle.propeller.speed_rate", "governor_error"]
+    },
+
+    "controllers": {
+      "wings_level": { "type": "pid", "rate": 50, "measurement": "body.roll", "setpoint": 0,
+                       "kp": 1.0, "kd": 0.3, "min": -0.3, "max": 0.3, "output": "pilot_aileron" },
+      "heading": { "type": "pid", "rate": 50, "measurement": "body.yaw", "setpoint": 0,
+                   "kp": -2.0, "ki": -0.2, "kd": -0.5, "min": -0.4, "max": 0.4, "output": "pilot_rudder" },
+      "pitch": { "type": "pid", "rate": 50, "measurement": "body.pitch", "setpoint": "pitch_target",
+                 "kp": -2.0, "ki": -0.8, "kd": -0.6, "min": -0.4, "max": 0.4, "output": "pilot_elevator",
+                 "active": false }
+    },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "launch.slant_range", "geo.height_above_terrain", "aero.airspeed", "aero.alpha",
+                      "body.pitch", "body.roll", "body.yaw", "elevator", "rudder", "propeller_speed", "blade_pitch",
+                      "propeller.thrust", "nose.normal_force", "left_main.normal_force", "right_main.normal_force",
+                      "tail_skid.normal_force"],
+        "every": 0.25,
+        "units": { "propeller_speed": "rpm" },
+        "file": "takeoff.csv"
+      }
+    }
+  },
+
+  "phases": [
+    // Full throttle against the brakes.
+    { "name": "run_up", "until": "time >= 3" },
+    // Brakes off, stick neutral, until the speed to rotate.
+    { "name": "takeoff_roll", "at_start": { "brakes": 0 }, "until": "aero.airspeed >= 30" },
+    // Nose up to 7 degrees; it lifts off as the speed grows, and climbs until the wheels are
+    // 15 m up, the centre of mass 1.1 m above them.
+    { "name": "climb", "controllers": { "pitch": { "active": true } },
+      "until": { "when": "geo.height_above_terrain >= 16.1", "next": "end" } }
+  ]
+}

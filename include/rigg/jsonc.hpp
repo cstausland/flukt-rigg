@@ -92,6 +92,10 @@ public:
     /// goes with it; comments on the lines above it stay. Throws rigg::Error if there is none.
     void remove(std::string_view pointer);
 
+    /// The same, and a comment on the lines just above it goes with it too if it reads as one
+    /// of `comments` would be written by set: the comment Rigg wrote when it added the member.
+    void remove(std::string_view pointer, const std::vector<std::string>& comments);
+
 private:
     struct Style {
         std::string newline = "\n";

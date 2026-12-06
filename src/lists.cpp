@@ -77,6 +77,17 @@ std::vector<std::string> slot_names(const TemplateList& list, const ListKind& ki
     return out;
 }
 
+/// The comment adding a member writes above its first place.
+std::string member_comment(const TemplateList& list, const ListKind& kind, const std::string& name) {
+    return name + ", " + lower_first(kind.title) + " (rigg add " + list.member + ")";
+}
+
+/// The comment adding a member writes above its first place in another object, such as its
+/// slots among the variables.
+std::string slots_comment(const TemplateList& list, const std::string& name) {
+    return "The " + list.member + " " + name + "'s slots";
+}
+
 } // namespace
 
 AddOptions AddOptions::from_json(const json& j) {
@@ -202,9 +213,9 @@ MemberResult add_member(const std::string& path, const std::string& member, cons
     for (const auto& [at, value] : places) {
         std::string comment;
         if (first) {
-            comment = name + ", " + lower_first(kind->title) + " (rigg add " + list.member + ")";
+            comment = member_comment(list, *kind, name);
         } else if (parent_of(at) != last_parent && parent_of(at) != place) {
-            comment = "The " + list.member + " " + name + "'s slots";
+            comment = slots_comment(list, name);
         }
         d.doc.set_ordered(at, value, comment);
         r.places.push_back(at);
@@ -264,10 +275,12 @@ MemberResult remove_member(const std::string& path, const std::string& member, c
     r.name = name;
     r.kind = kind->name;
     r.slots = slot_names(list, *kind, name);
+    // The comments adding it wrote go with it.
+    const std::vector<std::string> comments = {member_comment(list, *kind, name), slots_comment(list, name)};
     for (const std::string& at : places) {
         // A place inside one removed before is gone with it.
         if (d.doc.contains(at)) {
-            d.doc.remove(at);
+            d.doc.remove(at, comments);
             r.places.push_back(at);
         }
     }

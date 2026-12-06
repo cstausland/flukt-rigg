@@ -1002,6 +1002,10 @@ void Document::insert(std::string_view pointer, const json& value) {
 }
 
 void Document::remove(std::string_view pointer) {
+    remove(pointer, {});
+}
+
+void Document::remove(std::string_view pointer, const std::vector<std::string>& comments) {
     std::vector<std::string> tokens = split_pointer(pointer);
     if (tokens.empty()) {
         throw Error(source_ + ": cannot remove the whole document");
@@ -1031,14 +1035,34 @@ void Document::remove(std::string_view pointer) {
         container->erase(last_token);
     }
 
+    // Where the member's text starts: on the line of a comment just above it that reads as one
+    // of `comments`, written by set.
+    std::size_t first_line = line_start(node.member_begin);
+    std::size_t text_begin = node.member_begin;
+    if (first_on_line(node.member_begin)) {
+        const std::size_t floor = k > 0 ? nodes_[p.children[k - 1]].end : p.begin;
+        const std::string own = line_indent(node.member_begin);
+        for (const std::string& comment : comments) {
+            const std::string lines = own + comment_lines(comment, own);
+            const std::string written = lines.substr(0, lines.size() - own.size());
+            if (!comment.empty() && written.size() <= first_line && first_line - written.size() > floor &&
+                text_.compare(first_line - written.size(), written.size(), written) == 0) {
+                first_line -= written.size();
+                text_begin = first_line;
+                break;
+            }
+        }
+    }
+
     std::vector<Edit> edits;
     const bool has_next = k + 1 < n;
     const std::size_t tail = has_next ? comma_after(node.end) + 1 : node.end;
     if (n == 1) {
         const auto eol = rest_of_line(node.end);
         const std::size_t after = eol ? *eol : node.end;
-        const bool before_blank = std::all_of(text_.begin() + static_cast<std::ptrdiff_t>(p.begin + 1),
-                                              text_.begin() + static_cast<std::ptrdiff_t>(node.member_begin), is_space);
+        const bool before_blank =
+            std::all_of(text_.begin() + static_cast<std::ptrdiff_t>(p.begin + 1),
+                        text_.begin() + static_cast<std::ptrdiff_t>(text_begin), is_space);
         const bool after_blank = std::all_of(text_.begin() + static_cast<std::ptrdiff_t>(after),
                                              text_.begin() + static_cast<std::ptrdiff_t>(p.end - 1), is_space);
         if (before_blank && after_blank) {
@@ -1049,7 +1073,7 @@ void Document::remove(std::string_view pointer) {
     }
     const bool multi = line_start(nodes_[p.children.front()].member_begin) != line_start(p.begin);
     if ((multi || n == 1) && first_on_line(node.member_begin)) {
-        std::size_t start = line_start(node.member_begin);
+        std::size_t start = first_line;
         std::size_t end = 0;
         if (const auto eol = rest_of_line(tail)) {
             end = line_break_end(*eol);

@@ -1,0 +1,14 @@
+# Made up for the template's starting aircraft.
+# Drag coefficient of the aircraft, controls centred and flaps up, against the angle of attack: the drag at zero
+# lift, the induced drag, and more beyond the stall.
+alpha,drag_basic
+-0.2,0.0634
+-0.1,0.02975
+0,0.03319
+0.1,0.06256
+0.2,0.1179
+0.24,0.1472
+0.28,0.1808
+0.32,0.2228
+0.4,0.358
+0.5,0.5743

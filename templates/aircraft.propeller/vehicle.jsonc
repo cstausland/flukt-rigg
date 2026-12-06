@@ -1,0 +1,342 @@
+// A propeller aircraft described by tables, set up by Rigg from the template aircraft.propeller.
+// The six coefficients (c_drag, c_side, c_lift, c_roll, c_pitch, c_yaw) are sums of terms, each
+// term a table or a table times a factor such as q_hat, elevator or slipstream; the other slots,
+// under "variables", are numbers or tables. The engine's power and the propeller's coefficients
+// are tables; the contact points with the ground are models of their own, which rigg add and
+// rigg remove add and take out. The aircraft that comes with the template, a four-seater with a
+// constant-speed propeller, is made up.
+//
+// Units are SI and angles radians. Positions are stations (aft), buttlines (right) and waterlines
+// (up) from the datum, the vehicle's reference point: here the tip of the spinner, on the
+// propeller's shaft.
+//
+// Check it with:  rigg check vehicle.jsonc   or   flukt check vehicle.jsonc
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "New propeller aircraft",
+  "description": "A propeller aircraft described by tables",
+  "fidelity": "Rigid body with six degrees of freedom; aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number, the height above the ground, the controls and the landing gear, with damping by the body's rates and the propeller's slipstream; a propeller of thrust and power coefficients against the advance ratio and the blade pitch, with a governor, its angular momentum, the engine's torque and the P-factor; the engine's power and fuel flow from tables of its speed, the altitude and the throttle; landing gear of wheels and skids on struts; the fuel a point mass that the engine uses up",
+
+  "parameters": {
+    "drag_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the drag coefficient",
+                     "uncertainty": { "normal": { "sd": 0.05 } } },
+    "side_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the side force coefficient",
+                     "uncertainty": { "normal": { "sd": 0.05 } } },
+    "lift_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the lift coefficient",
+                     "uncertainty": { "normal": { "sd": 0.03 } } },
+    "roll_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the rolling moment coefficient",
+                     "uncertainty": { "normal": { "sd": 0.05 } } },
+    "pitch_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the pitching moment coefficient",
+                      "uncertainty": { "normal": { "sd": 0.05 } } },
+    "yaw_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the yawing moment coefficient",
+                    "uncertainty": { "normal": { "sd": 0.05 } } },
+    "thrust_factor": { "value": 1.0, "unit": "1", "range": [0.8, 1.2], "description": "Factor on the propeller's thrust coefficient",
+                       "uncertainty": { "normal": { "sd": 0.03 } } },
+    "power_factor": { "value": 1.0, "unit": "1", "range": [0.8, 1.2], "description": "Factor on the engine's power",
+                      "uncertainty": { "normal": { "sd": 0.03 } } }
+  },
+  // The pilot's controls, added to the trimmed positions, and the other controls.
+  "inputs": {
+    "elevator_input": { "unit": "rad", "default": 0.0, "description": "Elevator from the pilot, positive trailing edge down, added to the trim" },
+    "aileron_input": { "unit": "rad", "default": 0.0, "description": "Aileron from the pilot, positive rolling right, added to the trim" },
+    "rudder_input": { "unit": "rad", "default": 0.0, "description": "Rudder from the pilot, positive trailing edge left, added to the trim" },
+    "throttle_input": { "unit": "1", "default": 0.0, "description": "Throttle from the pilot, added to the trim; 0 is idle and 1 full" },
+    "propeller_lever": { "unit": "1", "default": 1.0, "description": "Propeller lever: the governor's speed, from its lowest at 0 to its highest at 1" },
+    "flaps": { "unit": "rad", "default": 0.0, "description": "Flaps, positive down" },
+    "speed_brake": { "unit": "1", "default": 0.0, "description": "Speed brake, 0 retracted to 1 out" },
+    "gear_command": { "unit": "1", "default": 1.0, "description": "Landing gear lever: 0 up, 1 down" },
+    "brake_left": { "unit": "1", "default": 0.0, "description": "Left brake, from 0 off to 1 full" },
+    "brake_right": { "unit": "1", "default": 0.0, "description": "Right brake, from 0 off to 1 full" }
+  },
+  "outputs": {
+    "aero.alpha": "Angle of attack",
+    "aero.airspeed": "Airspeed",
+    "elevator": "Elevator, positive trailing edge down",
+    "throttle": "Throttle",
+    "propeller.thrust": "Thrust of the propeller",
+    "propeller_speed": "Speed of the propeller",
+    "blade_pitch": "Blade pitch of the propeller, at 0.75 of its radius",
+    "shaft_power": "Power of the engine at its shaft",
+    "vehicle.fuel.mass": "Fuel on board"
+  },
+
+  // The ranges of the tables. rigg import narrows them to a table it imports. The angle of
+  // attack and the sideslip have none here, since at rest on the ground they take any value.
+  "envelope": {
+    "aero.mach": { "max": 0.4 },
+    "geo.altitude": { "max": 6000 },
+    "elevator": { "min": -0.4, "max": 0.4 },
+    "flaps": { "max": 0.52 }
+  },
+
+  "setup": {
+    "motion": { "type": "6dof", "variable_mass": false },
+
+    "variables": {
+      // The template's slots. The coefficients are sums of terms: tables, and tables times
+      // the template's factors.
+      "c_drag": "drag_basic + drag_beta + drag_flaps + drag_elevator + gear * drag_gear",
+      "c_side": "aero.beta * side_beta + rudder * side_rudder + p_hat * side_p + r_hat * side_r",
+      "c_lift": "lift_basic + lift_ground + elevator * lift_elevator + q_hat * lift_q + alpha_dot_hat * lift_alpha_dot + slipstream * lift_slipstream",
+      "c_roll": "aero.beta * roll_beta + aileron * roll_aileron + rudder * roll_rudder + p_hat * roll_p + r_hat * roll_r",
+      "c_pitch": "pitch_basic + pitch_flaps + elevator * pitch_elevator + q_hat * pitch_q + alpha_dot_hat * pitch_alpha_dot + slipstream * pitch_slipstream",
+      "c_yaw": "aero.beta * yaw_beta + aileron * yaw_aileron + rudder * yaw_rudder + p_hat * yaw_p + r_hat * yaw_r + slipstream * yaw_slipstream",
+      "aero_station": 2.2,
+      "aero_waterline": -0.5,
+      "empty_mass": 1000.0,
+      "empty_cg_station": 2.25,
+      "empty_cg_waterline": -0.3,
+      "empty_ixx": 1350.0,
+      "empty_iyy": 1850.0,
+      "empty_izz": 2900.0,
+      "empty_ixz": 60.0,
+      "fuel_station": 2.3,
+      "fuel_waterline": -0.6,
+
+      "engine_power": "engine_power_example",
+      "fuel_flow": "fuel_flow_example",
+      "gear_ratio": 1.0,
+      "thrust_coefficient": "thrust_coefficient_example",
+      "power_coefficient": "power_coefficient_example",
+      "propeller_station": 0.15,
+      "propeller_buttline": 0.0,
+      "propeller_waterline": 0.0,
+      "propeller_sense": 1,
+      "shaft_down": 0.02,
+      "shaft_right": 0.035,
+      "p_factor": 0.15,
+      "min_pitch": 0.21,
+      "max_pitch": 0.61,
+      "governor_min_speed": 219.9,
+      "governor_max_speed": 282.7,
+      "governor_gain": 0.16667,
+      "gear_time": 6.0,
+
+      // The factors of the terms: the rates made non-dimensional by the span or the chord over
+      // twice the airspeed (held above 1 m/s, where they are negligible).
+      "p_hat": "aero.angular_velocity.x * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
+      "q_hat": "aero.angular_velocity.y * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))",
+      "r_hat": "aero.angular_velocity.z * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
+      "alpha_dot_hat": "aero.alpha_rate * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))",
+      "beta_dot_hat": "aero.beta_rate * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
+      "height_over_span": "geo.height_above_terrain / aerodynamics.reference_span",
+      // The slipstream: the dynamic pressure in the propeller's wake, where the air moves at
+      // the speed along the shaft and twice the induced velocity, over the free stream's, less
+      // one (with the airspeed held above 1 m/s).
+      "slipstream": "4 * induced_velocity * (shaft_u + induced_velocity) / max(aero.airspeed, 1)^2",
+
+      // The controls: the trimmed positions, which a scenario's trim finds, and the pilot's.
+      "elevator": "elevator_trim + elevator_input",
+      "aileron": "aileron_trim + aileron_input",
+      "rudder": "rudder_trim + rudder_input",
+      "throttle": "throttle_trim + throttle_input",
+      "elevator_trim": { "initial": 0.0 },
+      "aileron_trim": { "initial": 0.0 },
+      "rudder_trim": { "initial": 0.0 },
+      "throttle_trim": { "initial": 0.7 },
+
+      // The engine turns the propeller through the gears; the propeller's speed follows the
+      // engine's power less the propeller's, over the inertia of the two. The engine stops when
+      // the fuel runs out, unless it uses none.
+      "propeller_speed": { "initial": 250.0, "unit": "rad/s",
+                           "rate": "if(propeller_speed > 0 || shaft_power > propeller.power, (shaft_power - propeller.power) / (vehicle.propeller.inertia * max(propeller_speed, 1)), 0)" },
+      "engine_speed": "propeller_speed * gear_ratio",
+      "shaft_power": "if(vehicle.fuel.mass > 0 || fuel_flow <= 0, power_factor * engine_power, 0)",
+      "fuel_burn": "if(vehicle.fuel.mass > 0, fuel_flow, 0)",
+
+      // The governor, as JSBSim's: above 200 rpm it moves the blades to hold the speed the
+      // propeller lever sets, within their limits. A fixed-pitch propeller has the same lowest
+      // and highest pitch.
+      "blade_pitch": { "initial": 0.35,
+                       "rate": "if((blade_pitch >= max_pitch && governor_rate > 0) || (blade_pitch <= min_pitch && governor_rate < 0), 0, governor_rate)" },
+      "speed_demand": "governor_min_speed + (governor_max_speed - governor_min_speed) * propeller_lever",
+      "governor_error": "propeller_speed - speed_demand",
+      "governor_rate": "if(propeller_speed > 20.944, governor_gain * governor_error, 0)",
+
+      // The air at the propeller's hub, in the shaft's axes, and its induced velocity from
+      // momentum theory, as JSBSim's propeller has them (2 T / (rho A), written from the thrust
+      // coefficient, has no density); and the P-factor, the line of the thrust moved sideways
+      // and up or down by p_factor per radian of the flow's angle at the disc.
+      "hub_x": "-propeller_station - vehicle.center_of_mass.x",
+      "hub_y": "propeller_buttline - vehicle.center_of_mass.y",
+      "hub_z": "-propeller_waterline - vehicle.center_of_mass.z",
+      "hub_u": "aero.velocity_body.x + aero.angular_velocity.y * hub_z - aero.angular_velocity.z * hub_y",
+      "hub_v": "aero.velocity_body.y + aero.angular_velocity.z * hub_x - aero.angular_velocity.x * hub_z",
+      "hub_w": "aero.velocity_body.z + aero.angular_velocity.x * hub_y - aero.angular_velocity.y * hub_x",
+      "shaft_u": "cos(shaft_down) * cos(shaft_right) * hub_u + cos(shaft_down) * sin(shaft_right) * hub_v + sin(shaft_down) * hub_w",
+      "shaft_v": "-sin(shaft_right) * hub_u + cos(shaft_right) * hub_v",
+      "shaft_w": "-sin(shaft_down) * cos(shaft_right) * hub_u - sin(shaft_down) * sin(shaft_right) * hub_v + cos(shaft_down) * hub_w",
+      "momentum_sum": "shaft_u * abs(shaft_u) + 2 * propeller.thrust_coefficient * (propeller_speed * vehicle.propeller.diameter)^2 / pi^3",
+      "induced_velocity": "0.5 * (if(momentum_sum > 0, sqrt(momentum_sum), -sqrt(-momentum_sum)) - shaft_u)",
+      "cross_flow": "sqrt(shaft_v^2 + shaft_w^2)",
+      "p_factor_shift": "if(cross_flow > 1e-4, propeller_sense * p_factor * atan2(cross_flow, shaft_u + induced_velocity) / cross_flow, 0)",
+
+      // The landing gear moves to the lever's position in gear_time; a point that retracts
+      // touches the ground only while the gear is down, above 0.99.
+      "gear": { "initial": 1.0, "rate": "clamp(20 * (gear_command - gear), -1, 1) / gear_time" },
+      "gear_down": "if(gear > 0.99, 1, 1e-9)",
+
+      // The contact points' slots (rigg add contact and rigg remove contact).
+      "nose_station": 0.85,
+      "nose_buttline": 0.0,
+      "nose_waterline": -1.45,
+      "nose_stiffness": 45000.0,
+      "nose_damping": 3500.0,
+      "nose_rebound_damping": 7000.0,
+      "nose_friction": 0.8,
+      "nose_rolling_friction": 0.02,
+      "nose_steering": 0.44,
+      "nose_cornering": 8.0,
+      "left_main_station": 2.65,
+      "left_main_buttline": -1.55,
+      "left_main_waterline": -1.45,
+      "left_main_stiffness": 60000.0,
+      "left_main_damping": 4500.0,
+      "left_main_rebound_damping": 9000.0,
+      "left_main_friction": 0.8,
+      "left_main_rolling_friction": 0.02,
+      "left_main_steering": 0.0,
+      "left_main_cornering": 8.0,
+      "right_main_station": 2.65,
+      "right_main_buttline": 1.55,
+      "right_main_waterline": -1.45,
+      "right_main_stiffness": 60000.0,
+      "right_main_damping": 4500.0,
+      "right_main_rebound_damping": 9000.0,
+      "right_main_friction": 0.8,
+      "right_main_rolling_friction": 0.02,
+      "right_main_steering": 0.0,
+      "right_main_cornering": 8.0,
+      "tail_skid_station": 6.9,
+      "tail_skid_buttline": 0.0,
+      "tail_skid_waterline": -0.7,
+      "tail_skid_stiffness": 50000.0,
+      "tail_skid_damping": 2000.0,
+      "tail_skid_rebound_damping": "tail_skid_damping",
+      "tail_skid_friction": 0.4,
+
+      // The terms, by ID: tables, and numbers per their factor.
+      "drag_basic": { "table": "data/drag_basic.csv", "inputs": ["aero.alpha"], "out_of_range": "clamp" },
+      "drag_beta": { "table": { "axes": [[-0.3, -0.15, 0, 0.15, 0.3]], "values": [0.04, 0.01, 0, 0.01, 0.04] },
+                     "inputs": ["aero.beta"], "out_of_range": "clamp" },
+      "drag_flaps": { "table": { "axes": [[0, 0.17, 0.35, 0.52]], "values": [0, 0.008, 0.025, 0.05] },
+                      "inputs": ["flaps"], "out_of_range": "clamp" },
+      "drag_elevator": { "table": { "axes": [[-0.4, -0.2, 0, 0.2, 0.4]], "values": [0.02, 0.005, 0, 0.005, 0.02] },
+                         "inputs": ["elevator"], "out_of_range": "clamp" },
+      "drag_gear": 0.008,
+      "side_beta": -0.4,
+      "side_rudder": 0.19,
+      "side_p": -0.03,
+      "side_r": 0.21,
+      "lift_basic": { "table": "data/lift_basic.csv", "inputs": ["flaps", "aero.alpha"], "out_of_range": "clamp" },
+      "lift_ground": { "table": { "axes": [[0, 0.1, 0.2, 0.4, 0.7, 1.0]], "values": [0.12, 0.08, 0.05, 0.02, 0.005, 0] },
+                       "inputs": ["height_over_span"], "out_of_range": "clamp" },
+      "lift_elevator": 0.43,
+      "lift_q": 3.9,
+      "lift_alpha_dot": 1.7,
+      "lift_slipstream": 0.05,
+      "roll_beta": -0.09,
+      "roll_aileron": 0.18,
+      "roll_rudder": 0.014,
+      "roll_p": -0.47,
+      "roll_r": { "table": { "axes": [[-0.2, 0, 0.2, 0.4]], "values": [-0.05, 0.08, 0.2, 0.25] },
+                  "inputs": ["aero.alpha"], "out_of_range": "clamp" },
+      "pitch_basic": { "table": { "axes": [[-0.2, 0, 0.2, 0.3, 0.5]], "values": [0.21, 0.04, -0.13, -0.24, -0.5] },
+                       "inputs": ["aero.alpha"], "out_of_range": "clamp" },
+      "pitch_flaps": { "table": { "axes": [[0, 0.17, 0.35, 0.52]], "values": [0, -0.03, -0.06, -0.08] },
+                       "inputs": ["flaps"], "out_of_range": "clamp" },
+      "pitch_elevator": -1.2,
+      "pitch_q": -12.4,
+      "pitch_alpha_dot": -5.2,
+      "pitch_slipstream": { "table": { "axes": [[-0.4, 0, 0.4]], "values": [0.144, 0, -0.144] },
+                            "inputs": ["elevator"], "out_of_range": "clamp" },
+      "yaw_beta": 0.065,
+      "yaw_aileron": -0.005,
+      "yaw_rudder": -0.075,
+      "yaw_p": -0.03,
+      "yaw_r": -0.1,
+      "yaw_slipstream": { "table": { "axes": [[-0.4, 0, 0.4]], "values": [0.0076, -0.002, -0.0116] },
+                          "inputs": ["rudder"], "out_of_range": "clamp" },
+      "engine_power_example": { "table": "data/engine_power.json", "inputs": ["engine_speed", "geo.altitude", "throttle"], "out_of_range": "clamp" },
+      "fuel_flow_example": { "table": "data/fuel_flow.json", "inputs": ["engine_speed", "geo.altitude", "throttle"], "out_of_range": "clamp" },
+      "thrust_coefficient_example": { "table": "data/thrust_coefficient.csv", "inputs": ["vehicle.propeller.advance_ratio", "blade_pitch"],
+                                      "out_of_range": "clamp" },
+      "power_coefficient_example": { "table": "data/power_coefficient.csv", "inputs": ["vehicle.propeller.advance_ratio", "blade_pitch"],
+                                     "out_of_range": "clamp" }
+    },
+
+    // The template's layout: how Flukt's models read the slots. Positions are in the body
+    // frame (x forward, y right, z down) from the datum, so stations and waterlines are negated.
+    "vehicle": {
+      "reference_area": 16.2,
+      // The empty aircraft, and the fuel as a point mass at its centre, which the engine uses
+      // up: Flukt adds them up, so the centre of mass and the inertia follow the fuel.
+      "parts": {
+        "empty": { "mass": "empty_mass", "center_of_mass": ["-empty_cg_station", 0, "-empty_cg_waterline"],
+                   "inertia": ["empty_ixx", 0, "-empty_ixz", 0, "empty_iyy", 0, "-empty_ixz", 0, "empty_izz"] },
+        "fuel": { "mass": { "initial": 120.0, "rate": "-fuel_burn" },
+                  "center_of_mass": ["-fuel_station", 0, "-fuel_waterline"] }
+      },
+      // The propeller and the engine's crank, turning on the shaft: right-hand (clockwise seen
+      // from the cockpit) with propeller_sense 1. The shaft points down and to the right by
+      // shaft_down and shaft_right.
+      "rotors": {
+        "propeller": { "axis": ["cos(shaft_down) * cos(shaft_right)", "cos(shaft_down) * sin(shaft_right)", "sin(shaft_down)"],
+                       "inertia": 2.4, "diameter": 1.93,
+                       "position": ["-propeller_station", "propeller_buttline", "-propeller_waterline"],
+                       "speed": "propeller_sense * propeller_speed" }
+      }
+    },
+    "models": {
+      // Drag, side force and lift in the wind axes; the moments about the body axes at the
+      // aerodynamic reference point.
+      "aerodynamics": {
+        "type": "coefficients",
+        "force_axes": "wind",
+        "force_coefficients": ["drag_factor * c_drag", "side_factor * c_side", "lift_factor * c_lift"],
+        "moment_coefficients": ["roll_factor * c_roll", "pitch_factor * c_pitch", "yaw_factor * c_yaw"],
+        "reference_span": 11.0,
+        "reference_chord": 1.49,
+        "reference_point": ["-aero_station", 0, "-aero_waterline"]
+      },
+      // The propeller's thrust along the shaft and the air's torque on it.
+      "propeller": {
+        "type": "propeller",
+        "rotor": "propeller",
+        "thrust_coefficient": "thrust_factor * thrust_coefficient",
+        "power_coefficient": "power_coefficient"
+      },
+      // The P-factor: the moment of the thrust about the point it has moved to.
+      "p_factor_moment": {
+        "type": "moment",
+        "frame": "body",
+        "components": ["p_factor_shift * (shaft_w * propeller.force_body.z + shaft_v * propeller.force_body.y)",
+                       "-p_factor_shift * shaft_v * propeller.force_body.x",
+                       "-p_factor_shift * shaft_w * propeller.force_body.x"]
+      },
+      // The contact points: a nose wheel that steers with the rudder, main wheels with brakes,
+      // and a tail skid.
+      "nose": { "type": "landing_gear", "position": ["-nose_station", "nose_buttline", "-nose_waterline"],
+                "stiffness": "nose_stiffness", "damping": "nose_damping", "damping_rebound": "nose_rebound_damping",
+                "friction": "nose_friction", "rolling_friction": "nose_rolling_friction", "brake": 0,
+                "steering": "-nose_steering * rudder", "cornering": "max(nose_cornering, 0.001)" },
+      "left_main": { "type": "landing_gear", "position": ["-left_main_station", "left_main_buttline", "-left_main_waterline"],
+                     "stiffness": "left_main_stiffness", "damping": "left_main_damping", "damping_rebound": "left_main_rebound_damping",
+                     "friction": "left_main_friction", "rolling_friction": "left_main_rolling_friction", "brake": "brake_left",
+                     "steering": "-left_main_steering * rudder", "cornering": "max(left_main_cornering, 0.001)" },
+      "right_main": { "type": "landing_gear", "position": ["-right_main_station", "right_main_buttline", "-right_main_waterline"],
+                      "stiffness": "right_main_stiffness", "damping": "right_main_damping", "damping_rebound": "right_main_rebound_damping",
+                      "friction": "right_main_friction", "rolling_friction": "right_main_rolling_friction", "brake": "brake_right",
+                      "steering": "-right_main_steering * rudder", "cornering": "max(right_main_cornering, 0.001)" },
+      "tail_skid": { "type": "landing_gear", "kind": "skid", "position": ["-tail_skid_station", "tail_skid_buttline", "-tail_skid_waterline"],
+                     "stiffness": "tail_skid_stiffness", "damping": "tail_skid_damping", "damping_rebound": "tail_skid_rebound_damping",
+                     "friction": "tail_skid_friction" }
+    }
+  },
+
+  "extensions": {
+    "flukt.rigg": { "template": "aircraft.propeller", "version": 1 }
+  }
+}

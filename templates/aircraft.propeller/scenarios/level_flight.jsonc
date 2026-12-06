@@ -1,0 +1,66 @@
+// A starting scenario of the template aircraft.propeller: level flight at 1500 m and 60 m/s,
+// trimmed, with the propeller governed at 2500 rpm, for two minutes. Give the pilot's inputs
+// to fly something else: a doublet of the elevator is
+// "elevator_input": "if(time > 5 && time < 6, -0.02, if(time > 6 && time < 7, 0.02, 0))".
+//
+// Run it with:  flukt run scenarios/level_flight.jsonc
+{
+  "format_version": 1,
+  "description": "Trimmed level flight at 1500 m",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "inputs": { "elevator_input": 0.0, "throttle_input": 0.0, "propeller_lever": 0.6667 }
+  },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_inertial" },
+
+  "setup": {
+    "variables": {
+      // The pitch and roll attitudes at the start, which the trim adjusts.
+      "pitch0": { "initial": 0.0 },
+      "roll0": { "initial": 0.0 }
+    },
+
+    // The world: gravity and the air.
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" }
+    },
+
+    // Heading north at 60 m/s over the sea off Bergen.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 60.4, "unit": "deg" },
+                                  "longitude": { "value": 4.9, "unit": "deg" },
+                                  "altitude": 1500.0 } },
+      "velocity": { "ned": [60.0, 0.0, 0.0] },
+      "attitude": { "euler": { "yaw": 0.0, "pitch": "pitch0", "roll": "roll0" } },
+      // Turning with the local horizon as the aircraft moves over the curved Earth.
+      "angular_velocity": { "ned": [0, 0, 0] }
+    },
+
+    // Steady, level, unaccelerated flight: the controls and the attitude against the engine's
+    // torque, the P-factor and the slipstream, with the propeller settled at the governor's
+    // speed (its speed and blade pitch).
+    "trim": {
+      "adjust": ["elevator_trim", "throttle_trim", "pitch0", "aileron_trim", "rudder_trim", "roll0",
+                 "propeller_speed", "blade_pitch"],
+      "zero": ["aero.airspeed_rate", "aero.alpha_rate", "motion.angular_acceleration.y",
+               "motion.angular_acceleration.x", "motion.angular_acceleration.z", "aero.beta_rate",
+               "vehicle.propeller.speed_rate", "governor_error"]
+    },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.altitude", "aero.airspeed", "aero.alpha", "aero.beta", "body.pitch",
+                      "body.roll", "body.yaw", "elevator", "aileron", "rudder", "throttle", "propeller_speed",
+                      "blade_pitch", "propeller.thrust", "shaft_power", "vehicle.fuel.mass"],
+        "every": 1.0,
+        "units": { "propeller_speed": "rpm" },
+        "file": "level_flight.csv"
+      }
+    },
+
+    "stop": "time >= 120"
+  }
+}

@@ -230,5 +230,5 @@ PYBIND11_MODULE(_flukt_rigg, m) {
                  d.insert(pointer, from_python<json>(value));
              },
              py::arg("pointer"), py::arg("value"))
-        .def("remove", &Document::remove, py::arg("pointer"));
+        .def("remove", py::overload_cast<std::string_view>(&Document::remove), py::arg("pointer"));
 }

@@ -81,6 +81,14 @@ void usage(std::FILE* out) {
                  "      ft^2\"): in the setup, or in a phase (of every profile that has one of\n"
                  "      that name, or of one) or a mode. --reset removes a phase's or a mode's\n"
                  "      own filling, so that the setup's holds.\n"
+                 "  rigg add <vehicle file> <member> <name> [--kind <kind>]\n"
+                 "           [--choose <option>=<choice>,...] [--json]\n"
+                 "      Adds a member to one of the template's lists, such as a contact point of an\n"
+                 "      aircraft (rigg add vehicle.jsonc contact tail_skid --kind skid), with its\n"
+                 "      slots, named <name>_<slot>. --choose makes the choices its kind offers\n"
+                 "      (--choose brake=left,retracts=yes); rigg template shows them.\n"
+                 "  rigg remove <vehicle file> <member> <name> [--json]\n"
+                 "      Takes a member of a list out, with its slots.\n"
                  "  rigg inputs <vehicle file> [--example [--overwrite]] [--json]\n"
                  "      Shows what the inputs of the template's methods describe, and whether\n"
                  "      they are complete for each method. --example writes the template's\n"
@@ -114,7 +122,7 @@ const std::vector<std::string_view> value_options{
     "--templates", "--template", "--name", "--slot", "--id", "--column", "--input-column", "--unit",
     "--input-unit", "--reference-area", "--reference-length", "--reference-span", "--reference-chord", "--per",
     "--origin", "--out-of-range", "--inputs", "--factor", "--negate",
-    "--phase", "--profile", "--mode", "--method", "--slots"};
+    "--phase", "--profile", "--mode", "--method", "--slots", "--kind", "--choose"};
 const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
                                                  "--inline", "--file", "--fill", "--reset", "--example", "--force"};
 
@@ -312,12 +320,53 @@ int command_template(const Args& a, const rigg::Files& files) {
             std::printf("  %s  %s  %s\n", pad(f.name, factor_width).c_str(), pad(f.unit, 3).c_str(), f.title.c_str());
         }
     }
+    for (const rigg::TemplateList& l : t.lists) {
+        std::printf("\n%s (rigg add <vehicle file> %s <name>, and rigg remove): %s\n", l.title.c_str(), l.member.c_str(),
+                    l.description.c_str());
+        const auto print_slots = [&](const std::vector<rigg::Slot>& slots) {
+            std::size_t w = 0;
+            std::size_t u = 0;
+            for (const rigg::Slot& s : slots) {
+                w = std::max(w, s.name.size() + 7);
+                u = std::max(u, s.unit.size());
+            }
+            for (const rigg::Slot& s : slots) {
+                std::printf("    %s  %s  %s\n", pad("<name>_" + s.name, w).c_str(), pad(s.unit, u).c_str(), s.title.c_str());
+            }
+        };
+        if (!l.slots.empty()) {
+            std::printf("  Slots of each %s:\n", l.member.c_str());
+            print_slots(l.slots);
+        }
+        for (const rigg::ListKind& k : l.kinds) {
+            std::printf("  --kind %s%s: %s\n", k.name.c_str(), k.name == l.default_kind ? " (the default)" : "", k.title.c_str());
+            if (!k.slots.empty()) {
+                std::printf("  Its own slots:\n");
+                print_slots(k.slots);
+            }
+            for (const rigg::ListOption& o : k.options) {
+                std::string choices;
+                for (std::size_t i = 0; i < o.choices.size(); ++i) {
+                    choices += (i == 0 ? "" : i + 1 == o.choices.size() ? " or " : ", ") + o.choices[i].first;
+                }
+                std::printf("  --choose %s=<choice>: %s, %s (%s by default)\n", o.name.c_str(), o.title.c_str(), choices.c_str(),
+                            o.default_choice.c_str());
+            }
+        }
+    }
     std::printf("\nStarting files: %zu, with the vehicle file %s\n", t.files.size() - t.example_files.size(),
                 t.vehicle.c_str());
     if (!t.scenarios.empty()) {
         std::printf("Starting scenarios:\n");
+        std::size_t name_width = 0;
+        std::size_t file_width = 0;
         for (const rigg::StartingScenario& s : t.scenarios) {
-            std::printf("  %s  %s  %s\n", s.name.c_str(), s.file.c_str(), s.description.c_str());
+            name_width = std::max(name_width, s.name.size());
+            file_width = std::max(file_width, s.file.size());
+        }
+        for (const rigg::StartingScenario& s : t.scenarios) {
+            std::printf("  %s  %s  %s\n", pad(s.name, name_width).c_str(), pad(s.file, file_width).c_str(),
+                        s.description.c_str());
         }
     }
     if (!t.methods.empty()) {
@@ -531,6 +580,13 @@ int command_check(const Args& a, rigg::Files& files) {
                 }
             }
         }
+    }
+    if (r.contains("members")) {
+        std::string members;
+        for (const json& m : r.at("members")) {
+            members += (members.empty() ? "" : ", ") + str(m, "name") + " (" + str(m, "kind") + ")";
+        }
+        std::printf("Members of the template's lists: %s\n", members.c_str());
     }
     if (r.contains("slots") && !r.at("slots").empty()) {
         std::size_t width = 0;
@@ -768,6 +824,45 @@ std::vector<std::string> list(const std::string& text) {
     return out;
 }
 
+int command_add(const Args& a, rigg::Files& files) {
+    allow(a, {"--kind", "--choose", "--json"}, 3);
+    const rigg::Catalogue c = catalogue(a, files);
+    rigg::AddOptions options;
+    options.kind = a.value("--kind");
+    for (const std::string& item : list(a.value("--choose"))) {
+        const std::size_t equals = item.find('=');
+        if (equals == std::string::npos || equals == 0 || equals + 1 == item.size()) {
+            throw UsageError("--choose takes <option>=<choice>, such as brake=left; not \"" + item + "\"");
+        }
+        options.choices[item.substr(0, equals)] = item.substr(equals + 1);
+    }
+    const rigg::MemberResult r = rigg::add_member(a.positional[0], a.positional[1], a.positional[2], c, files, options);
+    if (a.flag("--json")) {
+        std::printf("%s\n", r.to_json().dump(2).c_str());
+        return exit_ok;
+    }
+    std::printf("Added the %s %s, a %s, to %s.\n", a.positional[1].c_str(), r.name.c_str(), r.kind.c_str(), a.positional[0].c_str());
+    std::string slots;
+    for (std::size_t i = 0; i < r.slots.size(); ++i) {
+        slots += (i == 0 ? "" : i + 1 == r.slots.size() ? " and " : ", ") + r.slots[i];
+    }
+    std::printf("Its slots, which rigg fill fills: %s.\n", slots.c_str());
+    return exit_ok;
+}
+
+int command_remove(const Args& a, rigg::Files& files) {
+    allow(a, {"--json"}, 3);
+    const rigg::Catalogue c = catalogue(a, files);
+    const rigg::MemberResult r = rigg::remove_member(a.positional[0], a.positional[1], a.positional[2], c, files);
+    if (a.flag("--json")) {
+        std::printf("%s\n", r.to_json().dump(2).c_str());
+        return exit_ok;
+    }
+    std::printf("Removed the %s %s, a %s, from %s: %zu places, with its slots.\n", a.positional[1].c_str(), r.name.c_str(),
+                r.kind.c_str(), a.positional[0].c_str(), r.places.size());
+    return exit_ok;
+}
+
 int command_generate(const Args& a, rigg::Files& files) {
     allow(a, {"--method", "--slots", "--force", "--json"}, 1);
     const rigg::Catalogue c = catalogue(a, files);
@@ -926,6 +1021,12 @@ int main(int argc, char** argv) {
         }
         if (a.command == "fill") {
             return command_fill(a, files);
+        }
+        if (a.command == "add") {
+            return command_add(a, files);
+        }
+        if (a.command == "remove") {
+            return command_remove(a, files);
         }
         if (a.command == "inputs") {
             return command_inputs(a, files);
