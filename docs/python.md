@@ -26,7 +26,7 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | Function | What it does | Returns |
 |---|---|---|
 | `templates(templates=None)` | Lists the templates | `[{"name", "version", "title", "origin"}]` |
-| `template(name, templates=None)` | What a template asks for | Its name, version, title, description, starting scenarios, slots (title, description, unit, inputs, place, kind, required), the files it includes, its terms' inputs, its lists (with their kinds, slots and options), methods, warnings and rules |
+| `template(name, templates=None)` | What a template asks for | Its name, version, title, description, starting scenarios, slots (title, description, unit, inputs, place, kind, required), the files it includes, its terms' inputs, its lists (with their keys, kinds, slots, options and phases), methods, warnings and rules |
 | `new(folder, template, name=None, overwrite=False, templates=None)` | Writes the template's starting files into the folder | The paths written |
 | `check(path, run=False, flukt=True, templates=None)` | Checks a vehicle file or a scenario, as `rigg check` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, templates=None)` | Marks a vehicle file written by hand as made from a template | None |

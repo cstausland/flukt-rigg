@@ -162,7 +162,7 @@ The check allows just above the differences in each of the three checks.
 
 ## The guided launcher: rocket.guided
 
-The starting launcher of `rocket.guided` is a made-up launcher of two stages, 13.6 t at liftoff, that puts 200 kg into a low orbit. Its first stage gives 220 kN at a specific impulse of 310 s and its second 30 kN at 345 s, both turned by their gimbals. The check flies the template's scenario `orbit` with six degrees of freedom, from the pad at 28.6 degrees north through the scenario's wind. The guidance rises straight up for 8 s, pitches over by 3.2 degrees, turns with gravity from 25 s and flies the pitch program on the second stage; the autopilot steers the gimbals and the roll-control system. The flight passes 40 kPa of dynamic pressure at 66 s and Mach 9.8 by 86 km. The first stage burns out at 138 s, 65 km up at 2640 m/s. The fairing goes at 100 km, and the second stage reaches an orbit of 198 by 300 km.
+The starting launcher of `rocket.guided` is a made-up launcher of two stages, 13.8 t at liftoff, that puts 200 kg into a low orbit. Its first stage gives 220 kN at a specific impulse of 310 s and its second 30 kN at 345 s, both turned by their gimbals. The check flies the template's scenario `orbit` with six degrees of freedom, from the pad at 28.6 degrees north through the scenario's wind. The guidance rises straight up for 8 s, pitches over by 3.2 degrees, turns with gravity from 25 s and flies the pitch program on the second stage; the autopilot steers the gimbals and the roll-control system. The flight passes 40 kPa of dynamic pressure at 66 s and Mach 9.8 by 86 km. The first stage burns out at 138 s, 65 km up at 2640 m/s. The fairing goes at 100 km, and the second stage reaches an orbit of 198 by 300 km.
 
 ### Files
 

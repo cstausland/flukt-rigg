@@ -24,7 +24,7 @@ The RocketPy check case (`docs/validation.md`) measures the first two together: 
 
 **Why acceptable.** Passive rockets fly at small angles of attack, and their data are usually given as a slope.
 
-**What would remove it.** A table of the normal force over Mach number and angle of attack, as `rocket.guided` will have.
+**What would remove it.** A table of the normal force over Mach number and angle of attack, as `rocket.guided` has.
 
 ### The rate force is quasi-steady
 
@@ -241,3 +241,87 @@ After 185 m of a takeoff run the two are 5 cm apart along the runway.
 **Why acceptable.** Most light aircraft have one engine.
 
 **What would remove it.** The engine and the propeller as a list, as the contact points are, in a later version (`docs/design.md`, section 18).
+
+## rocket.guided
+
+The template lays out a launcher as most launcher studies and JSBSim do. The checks against Flukt's example launcher and against JSBSim are in `docs/validation.md`; the JSBSim check also shows what JSBSim's step and atmosphere change (`tests/jsbsim/README.md`).
+
+### Navigation is perfect
+
+**What.** The guidance and the autopilot read the flight's true state: its position, velocity, attitude and rates. A real launcher's inertial unit, and its receiver of satellite navigation, measure them with noise, biases and drifts, and with delays.
+
+**Effect.** The autopilot steers without the sensors' errors, and a Monte Carlo study of the template leaves out the scatter of the orbit that navigation adds.
+
+**Why acceptable.** The template is for setting a launcher up and tuning its guidance and autopilot, where navigation is a separate study.
+
+**What would remove it.** Flukt's IMU and GNSS sensors (Flukt's `docs/sensors.md`) between the state and the guidance, as a choice of the template; a user can add them now.
+
+### The guidance is open-loop
+
+**What.** The guidance flies a rise, a pitch-over, a gravity turn and a pitch program that are fixed before the flight, and cuts the engine off once the apoapsis and the periapsis reach their targets. Closed-loop guidance into orbit, which steers the last stage on the orbit it is reaching (linear tangent steering, PEG), is left out.
+
+**Effect.** Each flight needs a kick and a pitch program of its own: the starting scenarios `orbit` and `orbit_3dof` have programs that differ by 2 degrees, tuned for six degrees of freedom through a wind and for three in still air. Flown without its tower, as in the JSBSim check, the starting launcher on the scenario's program leaves the periapsis short of 200 km. A Monte Carlo study's errors of thrust or drag move the orbit the launcher reaches, where closed-loop guidance would correct most of them.
+
+**Why acceptable.** Open-loop programs are what early studies and the starting point of every launcher's guidance use; the cut-off at the targets corrects the orbit's size, if not its shape.
+
+**What would remove it.** Closed-loop guidance as a choice of the template. A user can add it as a Lua controller or as one in a host program, which Rigg leaves alone.
+
+### The launcher is rigid
+
+**What.** The launcher is one rigid body. The gimbal's own inertia, whose reaction turns the launcher against the engine's swing ("tail wags dog"), the launcher's bending, and the propellant's sloshing are left out. The propellant's centre of mass and inertia follow the propellant left, as tables.
+
+**Effect.** Gains that steer the rigid launcher well may excite a real launcher's bending or sloshing, whose frequencies can be near the autopilot's. A heavy engine on a fast gimbal pushes back on the launcher, which shows as a zero in the response to the gimbal that the template does not have.
+
+**Why acceptable.** These belong to the next step of a launcher's control design, which needs structural data that early studies do not have.
+
+**What would remove it.** Flukt models of bending modes and of sloshing as pendulums, and the gimbal's inertia, as choices of a later version.
+
+### The aerodynamics are the stack's, of a body of revolution
+
+**What.** The aerodynamics are those of the stack above the stage that burns, from that stage's tables: the axial force, with the engine burning and off; the normal force and the centre of pressure, over the Mach number and the total angle of attack; and the damping. They do not change with the roll angle, so finned and winged shapes, and fins with control surfaces, are not covered. Between a stage's ignition and its burn, and in its coast, the axial force is that of the engine off. Above the tables' Mach numbers the last values hold: the starting tables end at Mach 6 and 10.
+
+**Effect.** The starting launcher passes Mach 6 at 50 km, where its dynamic pressure is 2 kPa and falling. The plume's other effects on the flow, which grow as the air thins, are only in the axial force's difference with the engine burning.
+
+**Why acceptable.** Tables of a body of revolution are what Missile DATCOM and wind tunnels give, and launchers are such bodies.
+
+**What would remove it.** Flukt's `coefficients` model with terms over the roll angle and the controls, for finned shapes, in a later version.
+
+### The roll-control system is a moment
+
+**What.** The roll-control system gives the moment the autopilot commands, through a lag, up to its limit. The thrusters' or verniers' own thrust, their propellant and their pulses are left out.
+
+**Effect.** The moment is smooth where thrusters pulse, and costs no propellant. Their thrust along the axis, which for thrusters is small, is not added.
+
+**Why acceptable.** The roll is held, as a launcher's is; its control's details matter to the roll-control system's own design.
+
+**What would remove it.** The thrusters as Flukt `thrust` models in pairs, with their propellant as a part.
+
+### Ignition, cut-off and the separations are instantaneous
+
+**What.** An engine's thrust starts at full at its ignition and stops at once when it is cut off or its propellant runs out: there is no build-up and no tail-off. A separation drops the stage's parts at once, without the springs' or rockets' push between the two. The fairing goes at once.
+
+**Effect.** A real engine's tail-off adds an impulse after the cut-off, which a launcher's cut-off allows for; here the orbit at the cut-off is the orbit reached. The spent stage and the stack above it leave each other at the same velocity. At the separation Flukt keeps the vehicle's position, the centre of mass of what it was: the stack that flies on is placed with its own centre of mass there, 2.3 m aft of where it is, at the starting launcher's first separation. That is a millisecond of its flight at 2.6 km/s.
+
+**Why acceptable.** Build-ups and tail-offs last a fraction of a second to a few seconds, and are characteristics of an engine that early studies do not have. The thrust can be a table of the burn time, which takes a liquid engine's start or a solid motor's tail-off.
+
+**What would remove it.** Tables of the thrust that end at zero, which the template allows; the separation's push as a release's velocity; the position at a separation, in Flukt.
+
+### Spent stages fall as point masses
+
+**What.** A spent stage falls as a point mass with the drag of a tumbling body: one coefficient on the launcher's reference area, times a table of the Mach number, and no lift. It does not break up.
+
+**Effect.** The impact point depends on the drag of the tumbling stage, which the slot `fall_drag` sets. The spent stage's file gives that drag an uncertainty, so that a Monte Carlo study spreads the impact points.
+
+**Why acceptable.** Ranges and safety studies use such ballistic coefficients, with their spread, for the areas where stages fall.
+
+**What would remove it.** The stage's own aerodynamics, as a vehicle file a user writes for its release.
+
+### Stages in series
+
+**What.** The stages burn one after another, each the bottom of the stack above it. Strap-on boosters, which burn beside a core stage, and stages that burn together are left out.
+
+**Effect.** Launchers with boosters, as many are, cannot be set up from the template.
+
+**Why acceptable.** Most small launchers, and the upper parts of large ones, are stages in series.
+
+**What would remove it.** Boosters as a second list in a later version (`docs/design.md`, section 19).

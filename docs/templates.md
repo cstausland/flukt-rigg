@@ -168,7 +168,7 @@ setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * aero.
 
 ### Lists
 
-Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels and skids, a rocket's stages. A **list** holds such parts. Each **member** is a Flukt model, or another place in the vehicle file, under a name of the user's, with slots of its own named after it. `rigg add` adds a member with its slots and their starting values, and `rigg remove` takes one out (`docs/user_guide.md`). `aircraft.propeller`'s contact points are a list:
+Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels and skids, a launcher's stages. A **list** holds such parts. Each **member** is a Flukt model, or another place in the vehicle file, under a name of the user's, with slots of its own named after it. `rigg add` adds a member with its slots and their starting values, and `rigg remove` takes one out (`docs/user_guide.md`). `aircraft.propeller`'s contact points are a list:
 
 ```jsonc
 "lists": {
@@ -203,15 +203,32 @@ Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels a
 | `member` | Required: what one member is called, in lower case: `contact`. The commands take it: `rigg add contact nose` |
 | `title`, `description` | The list's name for people, required; and what its members are |
 | `at` | Required: where the members are, a JSON pointer to an object. Each of its entries that has the values of `where` is a member, named by its key |
+| `key` | A member's key at `at`, `{name}` standing for its name once: `{name}` itself by default, or `{name}_engine` for members found by a part of theirs. A launcher's stage `first` is the model `first_engine`, and an entry whose key does not fit is not a member |
 | `where` | The values a member has, which tell it from the other entries there: `{"type": "landing_gear"}` |
 | `kind_key` | For a list of several kinds: the key in a member that holds its kind, as Flukt's `"kind": "skid"` |
 | `default_kind` | The kind of a member without the `kind_key`, and the kind `rigg add` adds without `--kind` |
 | `slots`, `rules` | The slots and the rules of every member |
-| `kinds` | Required: the kinds of member, by name. Each has a `title`, required; its own `slots` and `rules`; `add`, required, the places adding one writes; and its `options` |
+| `kinds` | Required: the kinds of member, by name. Each has a `title`, required; its own `slots` and `rules`; `add`, required, the places adding one writes; its `options`; and its `phases` |
 
 In a list's slots, rules and places, `{name}` stands for the member's name. A member's slot is named after it: the slot `stiffness` of the member `nose` is `nose_stiffness`, at `/setup/variables/nose_stiffness` unless the slot's `at` says otherwise. A member's name is therefore lower case: letters, digits and `_`, starting with a letter.
 
-**Adding and removing.** `add` gives the places to write, in order, each a JSON pointer and its value: first the member itself, then usually its slots' starting values among the variables. Each option is a choice the user makes when adding one (`--choose brake=left`), with a `title`, its `default` choice, and the places each choice writes, after those of `add`. Adding writes a comment above the member, such as `nose, a wheel on a strut that rolls, brakes and steers (rigg add contact)`, and another above its slots. Removing takes out the places adding writes and the member's slots, and those comments with them. Neither writes anything if the vehicle file would then break a rule it kept before.
+**Adding and removing.** `add` gives the places to write, in order, each a JSON pointer and its value: first the member itself, then usually its slots' starting values among the variables. Each option is a choice the user makes when adding one (`--choose brake=left`), with a `title`, its `default` choice, and the places each choice writes, after those of `add`. Adding writes a comment above the member, such as `nose, a wheel on a strut that rolls, brakes and steers (rigg add contact)`, and one above its first place in each other object it writes into, named after the object: `The stage third's slots` among the variables, `The stage third's parts` among the vehicle's parts. Removing takes out the places adding writes and the member's slots, and those comments with them. Neither writes anything if the vehicle file would then break a rule it kept before.
+
+**Phases.** A kind's `phases` are the phases a member brings to the vehicle's profiles, as a stage brings its ignition, burn, coast and separation:
+
+```jsonc
+"phases": {
+  "profiles": ["ascent", "ascent_3dof"],
+  "before": "orbit",
+  "add": [
+    { "name": "{name}_ignition", "variables": { "stack_ca": "{name}_ca", ... }, "until": "phase.time >= {name}_ignition_delay" },
+    { "name": "{name}_burn", "models": { "{name}_engine": { "active": true } }, "until": [ ... ] },
+    ...
+  ]
+}
+```
+
+`profiles` names the profiles that get them; a profile the vehicle file does not have is left alone. `before` is the phase they go before, by name, so that the members' phases come in the order the members were added; without it, or in a profile without that phase, they go at the end. `add` holds the phases, in order, each with a `name` that has `{name}` in it, as Flukt writes them. Adding a member writes its phases into each profile, with a comment above the first, `The stage third's phases`; removing it takes them out.
 
 `rigg check` finds the members, gives each its slots and rules, and lists them. A member of a kind the template does not know, or one whose slots would take a name the template has already, is a problem it names.
 
@@ -547,3 +564,135 @@ A **wheel**, the default kind, is Flukt's `landing_gear`; it rolls, brakes and s
 **Parameters and outputs.** The airframe's factors, as `aircraft.tables`', and `thrust_factor` on the propeller's thrust coefficient and `power_factor` on the engine's power, with uncertainties for Monte Carlo studies. The envelope has no limits on the angle of attack and the sideslip, which at rest on the ground take any value.
 
 **The starting files** are a made-up four-seater of 1000 kg empty with 120 kg of fuel, with a wing of 16.2 m^2, 11 m span and 1.49 m chord. A piston engine of 150 kW at 2700 rpm drives a constant-speed propeller of 1.93 m directly. It has a fixed tricycle gear and a tail skid. Its sums use every kind of term, as the trainer's do, with the slipstream's lift, pitching and yawing, and the gear's drag. Its scenario `level_flight` trims it to level flight at 1500 m and 60 m/s, the propeller governed at 2500 rpm, and flies it for two minutes. `takeoff` holds it against the brakes at full throttle for three seconds, lets them go, rotates at 30 m/s and climbs until its wheels are 15 m up, flown by PID controllers in the scenario. `docs/simplifications.md` lists what the template leaves out.
+
+## rocket.guided
+
+A launcher of one or more stages in series, flying from a pad into orbit or on a suborbital path. Each stage has a dry part and its propellant, and an engine on a gimbal whose vacuum thrust is corrected for the air's pressure. The aerodynamics are those of the stack above the stage that burns, as tables of the Mach number and the total angle of attack, and a roll-control system holds the roll. A guidance program rises, pitches over, turns with gravity and flies a pitch program, and cuts the engine off at a target orbit. An autopilot of PID controllers in the body axes steers the gimbals at a set rate. The separations release the spent stages to fall by themselves. The stages are a list: `rigg add stage` and `rigg remove stage` add and take out one. It flies with six degrees of freedom, or with three for performance studies (`docs/design.md`, section 19). `tests/example_launcher/README.md` checks it against Flukt's example launcher, and `tests/jsbsim/README.md` against JSBSim, into orbit through a wind.
+
+### Conventions
+
+- **Units:** SI, angles in radians.
+- **Positions** are stations: distances aft of the nose tip, the vehicle's reference point, along the launcher's axis. The launcher is a body of revolution, so its parts lie on the axis.
+- **Inertias** are each part's about its own centre of mass: `ixx` about the launcher's axis, `iyy` about a transverse axis, the same in pitch and yaw.
+- **The thrust** is the vacuum thrust, and the specific impulse the vacuum's: the air's pressure on the nozzle's exit takes from it, as JSBSim's rocket engines and nozzles have it.
+- **The gimbals** are positive turning the nose up and right; the roll-control moment is positive rolling right.
+- **The orbit's heights** are above the equator's radius, as Flukt's `orbit.apoapsis_altitude` and `orbit.periapsis_altitude` are.
+
+### Slots
+
+| Slot | Unit | Over | Convention |
+|---|---|---|---|
+| `payload_station` | m | | The payload's centre of mass; its mass is the parameter `payload_mass` |
+| `payload_ixx`, `payload_iyy` | kg m^2 | | The payload's moments of inertia |
+| `fairing_mass`, `fairing_station`, `fairing_ixx`, `fairing_iyy` | kg, m, kg m^2 | | The fairing's mass, centre of mass and inertia; a zero mass for a launcher without one |
+| `fairing_altitude`, `fairing_pressure` | m, Pa | | The fairing goes once the launcher is above the altitude with the dynamic pressure below the pressure |
+| `tower_height` | m | | How far the launcher rises along the tower, held to it |
+| `pitchover_start`, `pitchover_rate` | s, rad/s | | When the pitch-over starts, and the rate it turns the commanded direction from the vertical to the kick angle |
+| `gravity_turn_start` | s | | When the gravity turn starts |
+| `load_relief` | 1 | any of dynamic pressure, Mach number, time | In the gravity turn, from 0 to 1: how much of the velocity the launcher flies along is its velocity through the air rather than over the ground |
+| `program_pressure` | Pa | | The pitch program takes over once the dynamic pressure has risen above this and fallen below it again; 0 for never |
+| `steering_kp`, `steering_ki`, `steering_kr` | 1, 1/s, s | any of time, dynamic pressure, Mach number | The gimbal's angle per radian of the nose's error, per radian second of it, and per radian a second of the body's rate, against it |
+| `roll_kp`, `roll_ki`, `roll_kr` | N m/rad, N m/(rad s), N m s/rad | the same | The roll-control moment per radian of roll, per radian second, and per radian a second of roll rate, against it |
+| `roll_moment_max`, `roll_lag` | N m, s | | The largest roll-control moment, and the time constant of its lag behind the command |
+| `reference_area`, `reference_length` | m^2, m | | The aerodynamic coefficients' reference area and the damping's reference length, usually the largest cross-section and diameter |
+
+Each stage has these slots, named after it (`first_thrust`):
+
+| Slot | Unit | Over | Convention |
+|---|---|---|---|
+| `dry_mass`, `dry_station`, `dry_ixx`, `dry_iyy` | kg, m, kg m^2 | | The stage without its propellant, with the interstage below it, which goes with it |
+| `propellant_mass` | kg | | The propellant at lift-off |
+| `propellant_station`, `propellant_ixx`, `propellant_iyy` | m, kg m^2 | the propellant left | The propellant's centre of mass and inertia, as it is used up |
+| `thrust` | N | the burn time | The vacuum thrust: a number for a liquid engine at full thrust, or a table of the stage's burn time for a solid motor's curve or a liquid engine's throttling. The propellant flows at it over the specific impulse |
+| `isp` | s | | The vacuum specific impulse |
+| `exit_area` | m^2 | | The nozzle's exit area |
+| `gimbal_station` | m | | The gimbal point, where the thrust acts |
+| `gimbal_max`, `gimbal_rate` | rad, rad/s | | The gimbal's largest angle, in pitch and in yaw, and its largest rate |
+| `gimbal_frequency`, `gimbal_damping` | rad/s, 1 | | The natural frequency and damping ratio of the gimbal's actuators, of the second order |
+| `ca_burning`, `ca` | 1 | any of Mach number, total angle of attack | The axial force coefficient of the stack the stage is the bottom of, with its engine burning (less base drag) and off |
+| `cn` | 1 | the same | The stack's normal force coefficient, in the plane of the total angle of attack |
+| `xcp` | m | the same | The stack's centre of pressure |
+| `cmq`, `clp` | 1 | Mach number | The stack's pitch and yaw damping per q L / (2 V), and its roll damping per p L / (2 V), L the reference length |
+| `ignition_delay` | s | | From the separation of the stage below (for the first, the end of the rise) to the engine's ignition |
+| `coast_time` | s | | From the engine's burnout or cut-off to the separation |
+| `program` | 1 | | 1 for the pitch program to take over at the stage's ignition, 0 to leave the guidance as it is |
+| `fall_drag` | 1 | | The spent stage's drag coefficient as it tumbles, at low speed, on the reference area |
+
+The mission is the vehicle's inputs, which a scenario gives: `launch_azimuth`, the azimuth of the plane of the launch; `kick_angle`, the angle from the vertical the pitch-over turns to; `pitch_program`, the elevation of the launcher's axis above the local horizon, usually a table of the time; and `target_apoapsis` and `target_periapsis`, the orbit at which the engine is cut off. A suborbital path gives a periapsis far below the ground.
+
+### The stages
+
+```
+rigg add vehicle.jsonc stage third
+rigg remove vehicle.jsonc stage second
+```
+
+A stage is found by its engine, the `thrust` model `<name>_engine`. Adding one writes its engine and its gimbal's two actuators, `<name>_gimbal_pitch` and `<name>_gimbal_yaw`, its parts `<name>_dry` and `<name>_propellant`, its slots at made-up values, and its four phases in each profile, before the phase `orbit`: the stages burn in the order they were added. A new stage's slots start at made-up values: fill them. The starting launcher has two stages, `first` and `second`.
+
+### Layout
+
+```jsonc
+"vehicle": {
+  "reference_area": 1.13, "reference_length": 1.2,
+  "parts": {
+    "payload": { "mass": "payload_mass", "center_of_mass": ["-payload_station", 0, 0], "inertia": ["payload_ixx", "payload_iyy", "payload_iyy"] },
+    "fairing": { "mass": "fairing_mass * fairing_on", ... },
+    "first_dry": { "mass": "first_dry_mass", "center_of_mass": ["-first_dry_station", 0, 0], ... },
+    "first_propellant": { "mass": { "initial": 10000.0, "rate": "-first_engine.mass_flow" },
+                          "center_of_mass": ["-first_propellant_station", 0, 0], ... },
+    ...
+  }
+},
+"models": {
+  "aerodynamics": { "type": "axisymmetric", "ca": "ca_factor * stack_ca", "cn": "cn_factor * stack_cn",
+                    "reference_point": ["-stack_xcp", 0, 0], "cmq": "stack_cmq", "clp": "stack_clp" },
+  "roll_control": { "type": "actuator", "command": "roll_command", "time_constant": "roll_lag", "min": "-roll_moment_max", "max": "roll_moment_max" },
+  "roll_moment": { "type": "moment", "frame": "body", "components": ["roll_control.position", 0, 0] },
+  "first_engine": { "type": "thrust", "reference_force": "thrust_factor * first_thrust", "specific_impulse": "isp_factor * first_isp",
+                    "exit_area": "first_exit_area", "reference_pressure": 0,
+                    "direction": ["cos(first_gimbal_pitch.position + misalignment_pitch) * cos(first_gimbal_yaw.position + misalignment_yaw)", ...],
+                    "position": ["-first_gimbal_station", 0, 0] },
+  "first_gimbal_pitch": { "type": "actuator", "order": 2, "command": "gimbal_pitch_command", "natural_frequency": "first_gimbal_frequency", ... },
+  ...
+},
+"controllers": {
+  "steer_pitch": { "type": "pid", "rate": 50, "measurement": "pitch_error", "kp": "steering_kp", "ki": "steering_ki",
+                   "feedforward": "-steering_kr * state.angular_velocity.y", "output": "gimbal_pitch_command" },
+  ...
+}
+```
+
+**Mass.** Each stage's dry part and propellant, the payload and the fairing are Flukt parts, which Flukt adds up. The propellant's mass falls by its engine's flow, and its centre of mass and inertia are tables of the propellant left, which stay right when an engine is throttled or cut off early. A propellant given as a point mass at a station has a number for its station and zeros for its inertia. With six degrees of freedom Flukt adds the jet damping and the other terms of the changing mass. The fairing's mass and inertia are its slots times `fairing_on`, which the event `fairing_jettison` sets to 0.
+
+**The engines** are Flukt's `thrust` models: the vacuum thrust less the air's pressure on the exit, and a mass flow of the vacuum thrust over the specific impulse. Each burns only in its stage's burn phase; the first stage's burns from the pad. A thrust that is a table of the burn time reads `<name>_burn_time`, a stored variable that runs while the engine's propellant flows. The thrust points along the gimbal's angles plus the parameters `misalignment_pitch` and `misalignment_yaw`, and acts at the gimbal.
+
+**The aerodynamics** are Flukt's `axisymmetric` model on the variables `stack_ca`, `stack_cn`, `stack_xcp`, `stack_cmq` and `stack_clp`, which each stage's phases point at its own slots: the stack it is the bottom of, with the axial force of its engine burning in its burn phase. On the pad they are the first stage's. The phase `orbit` sets them to zero, for the payload alone.
+
+**Steering.** The autopilot's commands, `gimbal_pitch_command` and `gimbal_yaw_command`, move every stage's gimbal through its two actuators, within the gimbal's angle and rate; the gimbals of the stages that do not burn move without effect. `roll_command` is the roll-control system's moment, through a lag, up to `roll_moment_max`.
+
+**The autopilot** is three of Flukt's `pid` controllers, 50 times a second: `steer_pitch` and `steer_yaw` on the nose's error from the commanded direction, and `steer_roll` on the roll from the plane of the launch. The errors are in the body axes, so they hold through the vertical, where Euler angles do not: `pitch_error` is how far the nose is above the commanded direction, `yaw_error` how far it is left of it, and `roll_error` the roll to the right. The body's rates damp the motion, as the controllers' feedforward. The gains are slots, so they may be tables of the time, the dynamic pressure or the Mach number. Navigation is perfect: the autopilot reads the flight's true state. The phase `orbit` switches it off.
+
+**Guidance.** The commanded direction, `command_elevation` above the local horizon and `command_azimuth`, is in turn:
+
+1. **The vertical**, up the tower and on until `pitchover_start`. Up the tower the launcher is held to Flukt's rail.
+2. **The pitch-over**: the direction turns at `pitchover_rate` towards `kick_angle` from the vertical, in the plane of the launch.
+3. **The gravity turn**, from `gravity_turn_start`: along the launcher's velocity over the ground, moved by `load_relief` towards its velocity through the air. At 1 the launcher flies at no angle of attack and sideslip, which takes the wind's load off it; at low speed a wind would turn it off its course, so the starting file raises the load relief with the dynamic pressure.
+4. **The pitch program**, from the ignition of a stage whose `program` is 1, or once the dynamic pressure has risen above `program_pressure` and fallen below it again: the input `pitch_program`, in the plane of the launch.
+
+The events `pitch_over`, `kick` and `gravity_turn` mark the moments in the log.
+
+**The sequence.** Each profile is the tower (`liftoff`), the rise (`rise`), then each stage's four phases, and `orbit`:
+
+- `<name>_ignition`: the stack's aerodynamics become the stage's, for `ignition_delay`;
+- `<name>_burn`: the engine burns, until the orbit's apoapsis and periapsis are at their targets or the propellant is gone. At its start the pitch program takes over if the stage's `program` is 1;
+- `<name>_coast`: the engine is off, for `coast_time`;
+- `<name>_separation`: the stage's parts, engine and gimbals drop, and the stage is released;
+- `orbit`: the payload alone, the autopilot off and its commands zero.
+
+**Spent stages.** Each separation releases the stage as Flukt's release, with `spent_stage.jsonc`: a point mass of the stage's dry mass and the propellant left, falling with the drag of a tumbling stage, `fall_drag` times a table of the Mach number (`data/tumbling_drag.csv`). `flukt run` writes the releases' states, from which a run of their own flies them to the ground (Flukt's `docs/vehicles.md`, "Releases").
+
+**Three degrees of freedom.** The profile `ascent_3dof` flies the same vehicle as a point mass whose attitude follows the guidance's commands, without the autopilot. The gimbals stay at zero, so the thrust is along the axis. It is for performance studies and for choosing the pitch program, which need fast runs.
+
+**Parameters and outputs.** `thrust_factor`, `isp_factor`, `ca_factor`, `cn_factor`, `misalignment_pitch` and `misalignment_yaw` have uncertainties for Monte Carlo studies; `payload_mass` is the payload's mass. The outputs are the guidance's commands and errors, the total angle of attack, the dynamic pressure, the orbit's heights and `fairing_on`.
+
+**The starting files** are a made-up launcher of 13.8 t at lift-off with Flukt's example launcher's masses, engines and drag: a first stage of 10 t of propellant and 220 kN at 310 s, a second of 2.4 t and 30 kN at 345 s, a fairing of 60 kg, and a payload of 200 kg. Its inertias, aerodynamics over the angle of attack, gimbals and autopilot are made up. Its scenario `orbit` flies it due east from 28.6 degrees north with six degrees of freedom, through a wind that peaks at 40 m/s at 11 km, into an orbit of 201 by 202 km. `orbit_3dof` flies the same with three degrees of freedom in still air, with a pitch program of its own. Each scenario's kick and pitch program are tuned for its flight, as a launcher's are for the day's winds. `docs/simplifications.md` lists what the template leaves out.

@@ -96,7 +96,7 @@ A phase is named by its name, in every profile that has one of that name, or wit
 
 ## Parts in numbers of your own
 
-Some parts come in numbers you choose: an aircraft's wheels and skids. A template keeps such parts in a **list**, and each part you add is a **member** of it, with slots of its own named after it. `rigg template` shows a template's lists, the kinds of member each takes and the choices each kind offers. In `aircraft.propeller` the members are contact points:
+Some parts come in numbers you choose: an aircraft's wheels and skids, a launcher's stages. A template keeps such parts in a **list**, and each part you add is a **member** of it, with slots of its own named after it. `rigg template` shows a template's lists, the kinds of member each takes and the choices each kind offers. In `aircraft.propeller` the members are contact points:
 
 ```
 rigg add my_aircraft/vehicle.jsonc contact tail_bumper --kind skid
@@ -105,6 +105,15 @@ rigg remove my_aircraft/vehicle.jsonc contact nose
 ```
 
 `rigg add` writes the member, a Flukt model of its name, and its slots among the variables, at made-up starting values: `tail_bumper_station`, `tail_bumper_stiffness` and so on, which `rigg fill` fills as any other. `--kind` chooses the kind of member, here a skid rather than a wheel, and `--choose` makes the choices its kind offers, such as the wheel's brake; it may be given once for each choice. A comment above the member says what it is and which command added it. `rigg remove` takes the member out, with its slots and those comments. Neither writes anything if the vehicle file would then break a rule of the template it kept before. `rigg check` lists the members it finds. A member you add or rename by hand is one too, as long as its slots and rules are there.
+
+In `rocket.guided` the members are stages, in the order they burn:
+
+```
+rigg add my_launcher/vehicle.jsonc stage third
+rigg remove my_launcher/vehicle.jsonc stage second
+```
+
+A stage is found by its engine, the model `third_engine`. Adding it also writes its gimbal's actuators, its dry part and its propellant among the vehicle's parts, and its phases in each profile: its ignition, burn, coast and separation, before the phase `orbit`, so that it burns after the stages before it. A comment above each says which stage it belongs to, and removing the stage takes them all out.
 
 ## Computing the slots
 
