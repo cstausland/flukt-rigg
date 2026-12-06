@@ -30,6 +30,8 @@ namespace {
 flukt::Recording fly(const std::string& path, rigg::Files& files, const std::string& out) {
     json config = flukt::parse_json(*files.read(path), path);
     config["setup"]["record"]["flight"].erase("file");
+    // Tighter than the example's 1e-8, so that what is left is the layouts' difference.
+    config["setup"]["integrator"] = {{"rtol", 1e-11}, {"atol", 1e-11}};
     const std::string folder = std::filesystem::path(path).parent_path().generic_string();
     flukt::Simulation sim(flukt::build_model(config, folder, flukt::SetupOptions{.files = rigg::flukt_file_provider(files)}));
     const flukt::RunStatus& status = sim.run();
@@ -151,9 +153,10 @@ TEST_CASE("light aircraft: Flukt's example, set up in the template aircraft.prop
     REQUIRE(only_ours.size() == 1);
     CHECK(only_ours[0] == doctest::Approx(143.7173).epsilon(1e-6));
 
-    // Each quantity to a hundred-thousandth of its largest value in the flight, and a little over
-    // what the comparison finds (tests/light_aircraft/README.md): 0.25 um of height, 6 um of the
-    // distance after 11 km, 0.0009 N of the main wheel's load of 6700 N.
+    // Each quantity to a millionth of its largest value in the flight (tests/light_aircraft/README.md).
+    // The angle of attack is compared above 5 m/s, the example's least airspeed for its rates: at
+    // the stop, at 0.2 m/s, a ten-millionth of a metre a second moves it by 1e-5 degrees.
+    const std::vector<double>& airspeed = example.column("aero.airspeed");
     for (const std::string& column : example.columns) {
         const std::string mine = column == "prop.thrust" ? "propeller.thrust"
                                  : column == "elevator"  ? "pilot_elevator"
@@ -166,12 +169,15 @@ TEST_CASE("light aircraft: Flukt's example, set up in the template aircraft.prop
         double scale = 0.0;
         for (const auto& [i, j] : rows) {
             scale = std::max(scale, std::abs(b[j]));
+            if (column == "aero.alpha" && airspeed[j] < 5.0) {
+                continue;
+            }
             if (std::abs(a[i] - b[j]) > largest) {
                 largest = std::abs(a[i] - b[j]);
                 at = example_time[j];
             }
         }
         MESSAGE(column << ": " << largest << " at " << at << " s, of values up to " << scale);
-        CHECK(largest <= 1e-5 * scale);
+        CHECK(largest <= 1e-6 * scale);
     }
 }
