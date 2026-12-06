@@ -12,6 +12,7 @@
 
 #include "rocket.hpp"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,9 +24,19 @@ namespace rigg::detail {
 /// A vehicle file made from a template, opened for editing.
 struct Design {
     jsonc::Document doc;
-    const Template* t;
+    /// The template with the slots and rules of the members of its lists in the file added
+    /// (Template::with_members).
+    std::shared_ptr<const Template> t;
+    /// The template itself.
+    const Template* base;
     std::string folder;
 };
+
+/// The text with every "{name}" replaced by `name`; and the same in every text of a value,
+/// its keys included.
+[[nodiscard]] std::string with_name(std::string text, const std::string& name);
+[[nodiscard]] json with_name(const json& value, const std::string& name);
+[[nodiscard]] nlohmann::ordered_json with_name(const nlohmann::ordered_json& value, const std::string& name);
 
 /// Opens a vehicle file made from a template. Throws rigg::Error saying why if it cannot be
 /// read, is not made from a template, or its template is unknown.

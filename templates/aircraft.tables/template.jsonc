@@ -13,41 +13,18 @@
                       "description": "Trimmed level flight at 3000 m for two minutes" }
   },
 
-  // What the user fills in. The six coefficients are sums of terms: each term a table, or a
-  // table times one of the factors below, over any of the inputs the slot lists. The other
-  // slots are numbers or tables. Units are SI, angles in radians; positions are stations (aft)
-  // and waterlines (up) from the vehicle's reference point, its datum (docs/templates.md).
+  // The airframe: the aerodynamic coefficients as sums of terms, the reference lengths and
+  // point, the empty aircraft and its fuel, with their factors and layout, shared with
+  // aircraft.propeller.
+  "include": ["../shared/aircraft_airframe.jsonc"],
+
+  // What the terms of the sums may be over.
+  "term_inputs": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
+
+  // What the user fills in besides the airframe: the engine. Units are SI; positions are
+  // stations (aft) and waterlines (up) from the vehicle's reference point, its datum
+  // (docs/templates.md).
   "slots": {
-    "c_drag": { "title": "Drag coefficient", "terms": "force",
-                "inputs_from": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
-                "description": "Drag coefficient, along the airflow and against it (the wind axes), as a sum of terms" },
-    "c_side": { "title": "Side force coefficient", "terms": "force",
-                "inputs_from": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
-                "description": "Side force coefficient, to the right across the airflow (the wind axes), as a sum of terms" },
-    "c_lift": { "title": "Lift coefficient", "terms": "force",
-                "inputs_from": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
-                "description": "Lift coefficient, up across the airflow in the plane of symmetry (the wind axes), as a sum of terms" },
-    "c_roll": { "title": "Rolling moment coefficient", "terms": "moment", "length": "reference_span",
-                "inputs_from": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
-                "description": "Rolling moment coefficient about the body x axis at the aerodynamic reference point, positive right wing down, on the span, as a sum of terms" },
-    "c_pitch": { "title": "Pitching moment coefficient", "terms": "moment", "length": "reference_chord",
-                 "inputs_from": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
-                 "description": "Pitching moment coefficient about the body y axis at the aerodynamic reference point, positive nose up, on the chord, as a sum of terms" },
-    "c_yaw": { "title": "Yawing moment coefficient", "terms": "moment", "length": "reference_span",
-               "inputs_from": ["aero.alpha", "aero.beta", "aero.mach", "height_over_span", "elevator", "aileron", "rudder", "flaps", "speed_brake"],
-               "description": "Yawing moment coefficient about the body z axis at the aerodynamic reference point, positive nose right, on the span, as a sum of terms" },
-
-    "reference_area": { "title": "Reference area", "unit": "m^2", "at": "/setup/vehicle/reference_area",
-                        "description": "Reference area of the aerodynamic coefficients, usually the wing's area" },
-    "reference_span": { "title": "Reference span", "unit": "m", "at": "/setup/models/aerodynamics/reference_span",
-                        "description": "Reference length of the rolling and yawing moments and of the roll and yaw rates, usually the wing's span" },
-    "reference_chord": { "title": "Reference chord", "unit": "m", "at": "/setup/models/aerodynamics/reference_chord",
-                         "description": "Reference length of the pitching moment and of the pitch rate, usually the mean aerodynamic chord" },
-    "aero_station": { "title": "Aerodynamic reference point, station", "unit": "m", "kind": "position",
-                      "description": "Distance of the point the moment coefficients are about aft of the datum, often a quarter of the mean aerodynamic chord" },
-    "aero_waterline": { "title": "Aerodynamic reference point, waterline", "unit": "m",
-                        "description": "Height of the point the moment coefficients are about above the datum" },
-
     "thrust": { "title": "Thrust", "unit": "N", "inputs_from": ["aero.mach", "geo.altitude", "engine_throttle"],
                 "description": "Thrust of the engine (all engines together), along the body x axis, against the Mach number, the altitude and the throttle the engine has reached" },
     "fuel_flow": { "title": "Fuel flow", "unit": "kg/s", "inputs_from": ["aero.mach", "geo.altitude", "engine_throttle"],
@@ -57,86 +34,11 @@
     "thrust_station": { "title": "Thrust line, station", "unit": "m", "kind": "position",
                         "description": "Distance of the point the thrust acts through aft of the datum" },
     "thrust_waterline": { "title": "Thrust line, waterline", "unit": "m",
-                          "description": "Height of the thrust line above the datum" },
-
-    "empty_mass": { "title": "Empty mass", "unit": "kg",
-                    "description": "Mass of the aircraft without its fuel: structure, engine, crew and load" },
-    "empty_cg_station": { "title": "Empty centre of mass, station", "unit": "m", "kind": "position",
-                          "description": "Distance of the empty aircraft's centre of mass aft of the datum" },
-    "empty_cg_waterline": { "title": "Empty centre of mass, waterline", "unit": "m",
-                            "description": "Height of the empty aircraft's centre of mass above the datum" },
-    "empty_ixx": { "title": "Roll moment of inertia", "unit": "kg m^2",
-                   "description": "Moment of inertia of the empty aircraft about the body x axis through its centre of mass" },
-    "empty_iyy": { "title": "Pitch moment of inertia", "unit": "kg m^2",
-                   "description": "Moment of inertia of the empty aircraft about the body y axis through its centre of mass" },
-    "empty_izz": { "title": "Yaw moment of inertia", "unit": "kg m^2",
-                   "description": "Moment of inertia of the empty aircraft about the body z axis through its centre of mass" },
-    "empty_ixz": { "title": "Product of inertia", "unit": "kg m^2",
-                   "description": "Product of inertia of the empty aircraft, the integral of x z dm in the body axes (x forward, z down), usually positive; the inertia tensor holds it negated" },
-    "fuel_mass": { "title": "Fuel at the start", "unit": "kg", "at": "/setup/vehicle/parts/fuel/mass/initial",
-                   "description": "Mass of the fuel on board at the start; the engine's fuel flow uses it up" },
-    "fuel_station": { "title": "Fuel's centre, station", "unit": "m", "kind": "position",
-                      "description": "Distance of the fuel's centre of mass aft of the datum; the tanks drain together, so it stays there" },
-    "fuel_waterline": { "title": "Fuel's centre, waterline", "unit": "m",
-                        "description": "Height of the fuel's centre of mass above the datum" }
+                          "description": "Height of the thrust line above the datum" }
   },
 
-  // What the terms of the sums may multiply their tables by: the body's rates made
-  // non-dimensional, as JSBSim's bi2vel and ci2vel make them, and angles and controls for terms
-  // given as derivatives. A term's table is per its factor's unit.
-  "factors": {
-    "p_hat": { "title": "Roll rate, p b / (2 V)", "rate_length": "reference_span" },
-    "q_hat": { "title": "Pitch rate, q c / (2 V)", "rate_length": "reference_chord" },
-    "r_hat": { "title": "Yaw rate, r b / (2 V)", "rate_length": "reference_span" },
-    "alpha_dot_hat": { "title": "Rate of the angle of attack, alpha-dot c / (2 V)", "rate_length": "reference_chord" },
-    "beta_dot_hat": { "title": "Rate of the sideslip, beta-dot b / (2 V)", "rate_length": "reference_span" },
-    "aero.alpha": { "title": "Angle of attack", "unit": "rad" },
-    "aero.beta": { "title": "Sideslip", "unit": "rad" },
-    "elevator": { "title": "Elevator, positive trailing edge down", "unit": "rad" },
-    "aileron": { "title": "Aileron, positive rolling right", "unit": "rad" },
-    "rudder": { "title": "Rudder, positive trailing edge left", "unit": "rad" },
-    "flaps": { "title": "Flaps, positive down", "unit": "rad" },
-    "speed_brake": { "title": "Speed brake, 0 retracted to 1 out", "unit": "1" }
-  },
-
-  // Beyond its heights, a table of ground effect holds its last value, no effect, by design.
-  "unbounded_inputs": ["height_over_span"],
-
-  // The layout the slots rely on. A vehicle file that breaks one of these no longer fits.
+  // The layout the engine's slots rely on. A vehicle file that breaks one of these no longer fits.
   "rules": [
-    { "at": "/kind", "equals": "vehicle" },
-    { "at": "/setup/motion", "equals": { "type": "6dof", "variable_mass": false },
-      "why": "the aircraft flies with six degrees of freedom and, as in JSBSim, without the terms of the changing mass" },
-
-    { "at": "/setup/models/aerodynamics/type", "equals": "coefficients" },
-    { "at": "/setup/models/aerodynamics/force_axes", "equals": "wind",
-      "why": "the slots c_drag, c_side and c_lift are in the wind axes" },
-    { "at": "/setup/models/aerodynamics/moment_axes", "exists": false,
-      "why": "the slots c_roll, c_pitch and c_yaw are about the body axes" },
-    { "at": "/setup/models/aerodynamics/force_coefficients",
-      "equals": ["drag_factor * c_drag", "side_factor * c_side", "lift_factor * c_lift"],
-      "why": "the forces are the slots c_drag, c_side and c_lift" },
-    { "at": "/setup/models/aerodynamics/moment_coefficients",
-      "equals": ["roll_factor * c_roll", "pitch_factor * c_pitch", "yaw_factor * c_yaw"],
-      "why": "the moments are the slots c_roll, c_pitch and c_yaw" },
-    { "at": "/setup/models/aerodynamics/reference_point", "equals": ["-aero_station", 0, "-aero_waterline"],
-      "why": "the moments are about the point of the slots aero_station and aero_waterline" },
-    { "at": "/setup/models/aerodynamics/reference_area", "exists": false,
-      "why": "the coefficients are on the slot reference_area, the vehicle's" },
-
-    { "at": "/setup/variables/p_hat", "equals": "aero.angular_velocity.x * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
-      "why": "terms per p_hat are per the roll rate times the span over twice the airspeed" },
-    { "at": "/setup/variables/q_hat", "equals": "aero.angular_velocity.y * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))",
-      "why": "terms per q_hat are per the pitch rate times the chord over twice the airspeed" },
-    { "at": "/setup/variables/r_hat", "equals": "aero.angular_velocity.z * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
-      "why": "terms per r_hat are per the yaw rate times the span over twice the airspeed" },
-    { "at": "/setup/variables/alpha_dot_hat", "equals": "aero.alpha_rate * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))",
-      "why": "terms per alpha_dot_hat are per the rate of the angle of attack times the chord over twice the airspeed" },
-    { "at": "/setup/variables/beta_dot_hat", "equals": "aero.beta_rate * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
-      "why": "terms per beta_dot_hat are per the rate of the sideslip times the span over twice the airspeed" },
-    { "at": "/setup/variables/height_over_span", "equals": "geo.height_above_terrain / aerodynamics.reference_span",
-      "why": "tables of ground effect are over the height above the ground over the span" },
-
     { "at": "/setup/models/engine/type", "equals": "thrust" },
     { "at": "/setup/models/engine/reference_force", "equals": "if(vehicle.fuel.mass > 0, thrust_factor * thrust, 0)",
       "why": "the engine reads the slot thrust, until the fuel runs out" },
@@ -151,26 +53,9 @@
     { "at": "/setup/variables/engine_throttle", "equals": "if(engine_time_constant > 0, engine_lag, throttle)",
       "why": "the slots thrust and fuel_flow are over the throttle the engine has reached" },
 
-    // Other parts may be added: stores, or a pilot.
-    { "at": "/setup/vehicle/parts/empty", "equals": {
-        "mass": "empty_mass", "center_of_mass": ["-empty_cg_station", 0, "-empty_cg_waterline"],
-        "inertia": ["empty_ixx", 0, "-empty_ixz", 0, "empty_iyy", 0, "-empty_ixz", 0, "empty_izz"] },
-      "why": "the empty aircraft is the slots empty_mass, empty_cg_station and the others" },
-    { "at": "/setup/vehicle/parts/fuel/mass/initial", "type": "number",
-      "why": "the fuel at the start is the slot fuel_mass" },
     { "at": "/setup/vehicle/parts/fuel/mass/rate", "equals": "-engine.mass_flow",
       "why": "the engine uses the fuel up" },
-    { "at": "/setup/vehicle/parts/fuel/center_of_mass", "equals": ["-fuel_station", 0, "-fuel_waterline"],
-      "why": "the fuel's centre is the slots fuel_station and fuel_waterline" },
-    { "at": "/setup/vehicle/parts/fuel/inertia", "exists": false,
-      "why": "the fuel is a point mass, as JSBSim's tanks are unless given a size" },
 
-    { "at": "/parameters/drag_factor", "exists": true },
-    { "at": "/parameters/side_factor", "exists": true },
-    { "at": "/parameters/lift_factor", "exists": true },
-    { "at": "/parameters/roll_factor", "exists": true },
-    { "at": "/parameters/pitch_factor", "exists": true },
-    { "at": "/parameters/yaw_factor", "exists": true },
     { "at": "/parameters/thrust_factor", "exists": true }
   ]
 }

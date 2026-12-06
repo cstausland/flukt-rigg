@@ -72,7 +72,7 @@ void check_pointer(const std::string& pointer, const std::string& where) {
     }
 }
 
-Slot read_slot(const std::string& name, const json& s, const std::string& where) {
+Slot read_slot(const std::string& name, const json& s, const std::string& where, const std::vector<std::string>& term_inputs) {
     if (!lower_name(name)) {
         throw flukt::ConfigError(where, "a slot's name is lower case: letters, digits and '_', starting with a letter");
     }
@@ -112,8 +112,13 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
             throw flukt::ConfigError(flukt::join_path(where, "terms"),
                                      "a sum of terms adds up \"force\" or \"moment\" coefficients, not \"" + slot.terms + "\"");
         }
+        if (slot.inputs.empty() && !term_inputs.empty()) {
+            slot.inputs = term_inputs;
+            slot.any_inputs = true;
+        }
         if (!slot.any_inputs) {
-            throw flukt::ConfigError(where, "a sum of terms needs \"inputs_from\": the variables its terms' tables may be over");
+            throw flukt::ConfigError(where, "a sum of terms needs \"inputs_from\", or the template's \"term_inputs\": "
+                                            "the variables its terms' tables may be over");
         }
         if (s.contains("kind") || s.contains("default") || slot.unit != "1") {
             throw flukt::ConfigError(where, "a sum of terms is a coefficient, of unit 1, without \"kind\" or \"default\"");
@@ -188,6 +193,174 @@ Rule read_rule(const json& r, const std::string& where) {
     return rule;
 }
 
+/// The values a member of a list sets, by JSON pointer, in the template's order.
+std::vector<std::pair<std::string, nlohmann::ordered_json>> read_places(const json& places, const nlohmann::ordered_json& ordered,
+                                                                       const std::string& where) {
+    if (!places.is_object()) {
+        throw flukt::ConfigError(where, "expected an object of values by JSON pointer, \"{name}\" standing for the member's name");
+    }
+    std::vector<std::pair<std::string, nlohmann::ordered_json>> out;
+    for (auto it = ordered.begin(); it != ordered.end(); ++it) {
+        check_pointer(it.key(), flukt::join_path(where, it.key()));
+        out.emplace_back(it.key(), it.value());
+    }
+    return out;
+}
+
+/// The slots of a list or of one of its kinds: by default the variable of the member's name and
+/// the slot's, "{name}_stiffness".
+std::vector<Slot> read_list_slots(const json& slots, const std::string& where, const std::vector<std::string>& order) {
+    if (!slots.is_object()) {
+        throw flukt::ConfigError(where, "expected an object of the slots of each member, by name");
+    }
+    std::vector<Slot> out;
+    for (const std::string& name : order) {
+        const std::string at = flukt::join_path(where, name);
+        Slot slot = read_slot(name, slots.at(name), at, {});
+        if (!slot.terms.empty()) {
+            throw flukt::ConfigError(at, "a list's slots are not sums of terms");
+        }
+        if (!slots.at(name).contains("at")) {
+            slot.at = "/setup/variables/{name}_" + name;
+        }
+        out.push_back(std::move(slot));
+    }
+    return out;
+}
+
+std::vector<Rule> read_rules(const json& rules, const std::string& where) {
+    if (!rules.is_array()) {
+        throw flukt::ConfigError(where, "expected a list of rules");
+    }
+    std::vector<Rule> out;
+    for (std::size_t i = 0; i < rules.size(); ++i) {
+        out.push_back(read_rule(rules[i], flukt::index_path(where, i)));
+    }
+    return out;
+}
+
+TemplateList read_list(const std::string& name, const json& l, const nlohmann::ordered_json& ordered, const std::string& where,
+                       const jsonc::Document& source, const std::string& pointer) {
+    if (!lower_name(name)) {
+        throw flukt::ConfigError(where, "a list's name is lower case: letters, digits and '_', starting with a letter");
+    }
+    if (!l.is_object()) {
+        throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(l));
+    }
+    flukt::check_keys(l, {"member", "title", "description", "at", "where", "kind_key", "default_kind", "slots", "rules", "kinds"},
+                      where);
+    TemplateList list;
+    list.name = name;
+    list.member = text(l, "member", where, true);
+    if (!lower_name(list.member)) {
+        throw flukt::ConfigError(flukt::join_path(where, "member"), "what a member is called, in lower case, such as \"contact\"");
+    }
+    list.title = text(l, "title", where, true);
+    list.description = text(l, "description", where, false);
+    list.at = text(l, "at", where, true);
+    check_pointer(list.at, flukt::join_path(where, "at"));
+    list.where = l.value("where", json::object());
+    if (!list.where.is_object()) {
+        throw flukt::ConfigError(flukt::join_path(where, "where"), "expected an object of the values each member has, such as "
+                                                                  "{\"type\": \"landing_gear\"}");
+    }
+    list.kind_key = text(l, "kind_key", where, false);
+    list.default_kind = text(l, "default_kind", where, false);
+    if (l.contains("slots")) {
+        list.slots = read_list_slots(l.at("slots"), flukt::join_path(where, "slots"), source.keys(pointer + "/slots"));
+    }
+    if (l.contains("rules")) {
+        list.rules = read_rules(l.at("rules"), flukt::join_path(where, "rules"));
+    }
+    if (!l.contains("kinds") || !l.at("kinds").is_object() || l.at("kinds").empty()) {
+        throw flukt::ConfigError(flukt::join_path(where, "kinds"), "expected an object of the kinds of member, by name, each with "
+                                                                  "what rigg add writes for one");
+    }
+    for (const std::string& kind_name : source.keys(pointer + "/kinds")) {
+        const std::string at = flukt::join_path(flukt::join_path(where, "kinds"), kind_name);
+        const std::string kind_pointer = pointer + "/kinds/" + jsonc::escape_token(kind_name);
+        const json& k = l.at("kinds").at(kind_name);
+        if (!lower_name(kind_name)) {
+            throw flukt::ConfigError(at, "a kind's name is lower case: letters, digits and '_', starting with a letter");
+        }
+        if (!k.is_object()) {
+            throw flukt::ConfigError(at, "expected an object, found " + flukt::describe_type(k));
+        }
+        flukt::check_keys(k, {"title", "slots", "rules", "add", "options"}, at);
+        ListKind kind;
+        kind.name = kind_name;
+        kind.title = text(k, "title", at, true);
+        if (k.contains("slots")) {
+            kind.slots = read_list_slots(k.at("slots"), flukt::join_path(at, "slots"), source.keys(kind_pointer + "/slots"));
+            for (const Slot& slot : kind.slots) {
+                if (std::any_of(list.slots.begin(), list.slots.end(), [&](const Slot& s) { return s.name == slot.name; })) {
+                    throw flukt::ConfigError(flukt::join_path(flukt::join_path(at, "slots"), slot.name),
+                                             "the list has a slot of this name for every kind");
+                }
+            }
+        }
+        if (k.contains("rules")) {
+            kind.rules = read_rules(k.at("rules"), flukt::join_path(at, "rules"));
+        }
+        if (!k.contains("add")) {
+            throw flukt::ConfigError(at, "\"add\" is required: what rigg add writes for a member of this kind");
+        }
+        const nlohmann::ordered_json& ordered_kind = ordered.at("kinds").at(kind_name);
+        kind.add = read_places(k.at("add"), ordered_kind.at("add"), flukt::join_path(at, "add"));
+        if (k.contains("options")) {
+            const json& options = k.at("options");
+            const std::string options_at = flukt::join_path(at, "options");
+            if (!options.is_object()) {
+                throw flukt::ConfigError(options_at, "expected an object of the choices rigg add offers, by name");
+            }
+            for (const std::string& option_name : source.keys(kind_pointer + "/options")) {
+                const std::string o_at = flukt::join_path(options_at, option_name);
+                const json& o = options.at(option_name);
+                if (!lower_name(option_name) || !o.is_object()) {
+                    throw flukt::ConfigError(o_at, "expected an option, with a lower-case name: {\"title\": ..., \"default\": ..., "
+                                                   "\"choices\": {...}}");
+                }
+                flukt::check_keys(o, {"title", "default", "choices"}, o_at);
+                ListOption option;
+                option.name = option_name;
+                option.title = text(o, "title", o_at, true);
+                option.default_choice = text(o, "default", o_at, true);
+                if (!o.contains("choices") || !o.at("choices").is_object() || o.at("choices").empty()) {
+                    throw flukt::ConfigError(flukt::join_path(o_at, "choices"), "expected an object of the choices, each the values it "
+                                                                               "sets by JSON pointer");
+                }
+                const nlohmann::ordered_json& ordered_choices = ordered_kind.at("options").at(option_name).at("choices");
+                for (auto it = ordered_choices.begin(); it != ordered_choices.end(); ++it) {
+                    if (!lower_name(it.key())) {
+                        throw flukt::ConfigError(flukt::join_path(flukt::join_path(o_at, "choices"), it.key()),
+                                                 "a choice's name is lower case: letters, digits and '_', starting with a letter");
+                    }
+                    option.choices.emplace_back(it.key(), read_places(o.at("choices").at(it.key()), it.value(),
+                                                                      flukt::join_path(flukt::join_path(o_at, "choices"), it.key())));
+                }
+                if (!o.at("choices").contains(option.default_choice)) {
+                    throw flukt::ConfigError(flukt::join_path(o_at, "default"), "expected one of the choices");
+                }
+                kind.options.push_back(std::move(option));
+            }
+        }
+        list.kinds.push_back(std::move(kind));
+    }
+    if (list.kind_key.empty()) {
+        if (list.kinds.size() > 1) {
+            throw flukt::ConfigError(flukt::join_path(where, "kind_key"), "a list of several kinds says where a member's kind is: "
+                                                                         "the key of the member's that holds it");
+        }
+        if (!list.default_kind.empty() && list.default_kind != list.kinds.front().name) {
+            throw flukt::ConfigError(flukt::join_path(where, "default_kind"), "expected the list's kind, \"" + list.kinds.front().name + "\"");
+        }
+        list.default_kind = list.kinds.front().name;
+    } else if (!list.default_kind.empty() && list.find_kind(list.default_kind) == nullptr) {
+        throw flukt::ConfigError(flukt::join_path(where, "default_kind"), "expected one of the list's kinds");
+    }
+    return list;
+}
+
 UpdateEdit read_edit(const json& e, const nlohmann::ordered_json& ordered, const std::string& where) {
     if (!e.is_object()) {
         throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(e));
@@ -252,7 +425,69 @@ std::map<std::string, std::map<std::string, std::string>> group_by_folder(
     return out;
 }
 
+/// The files of the other folders, by their paths from `folder` ("../shared/airframe.jsonc"),
+/// for a template to include.
+std::map<std::string, std::string> beside(const std::map<std::string, std::map<std::string, std::string>>& folders,
+                                          const std::string& folder) {
+    std::map<std::string, std::string> out;
+    for (const auto& [name, content] : folders) {
+        if (name == folder) {
+            continue;
+        }
+        for (const auto& [path, text] : content) {
+            out.emplace("../" + name + "/" + path, text);
+        }
+    }
+    return out;
+}
+
 } // namespace
+
+namespace detail {
+
+std::string with_name(std::string text, const std::string& name) {
+    static const std::string mark = "{name}";
+    for (std::size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + name.size())) {
+        text.replace(at, mark.size(), name);
+    }
+    return text;
+}
+
+namespace {
+
+template <class J>
+J replace_name(const J& value, const std::string& name) {
+    if (value.is_string()) {
+        return J(with_name(value.template get<std::string>(), name));
+    }
+    if (value.is_array()) {
+        J out = J::array();
+        for (const J& v : value) {
+            out.push_back(replace_name(v, name));
+        }
+        return out;
+    }
+    if (value.is_object()) {
+        J out = J::object();
+        for (auto it = value.begin(); it != value.end(); ++it) {
+            out[with_name(it.key(), name)] = replace_name(it.value(), name);
+        }
+        return out;
+    }
+    return value;
+}
+
+} // namespace
+
+json with_name(const json& value, const std::string& name) {
+    return replace_name(value, name);
+}
+
+nlohmann::ordered_json with_name(const nlohmann::ordered_json& value, const std::string& name) {
+    return replace_name(value, name);
+}
+
+} // namespace detail
 
 std::string slot_kind_name(SlotKind kind) {
     switch (kind) {
@@ -303,6 +538,106 @@ const TemplateMethod* Template::find_method(std::string_view method) const {
     return nullptr;
 }
 
+const ListKind* TemplateList::find_kind(std::string_view kind) const {
+    for (const ListKind& k : kinds) {
+        if (k.name == kind) {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+const TemplateList* Template::find_list(std::string_view member) const {
+    for (const TemplateList& l : lists) {
+        if (l.member == member || l.name == member) {
+            return &l;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<ListMember> Template::find_members(const json& vehicle_value,
+                                               std::vector<std::pair<std::string, std::string>>& found_problems) const {
+    std::vector<ListMember> out;
+    for (const TemplateList& list : lists) {
+        const json* place = jsonc::lookup(vehicle_value, list.at);
+        if (place == nullptr || !place->is_object()) {
+            continue;
+        }
+        for (const auto& [member, value] : place->items()) {
+            bool matches = value.is_object();
+            for (auto w = list.where.begin(); matches && w != list.where.end(); ++w) {
+                matches = value.contains(w.key()) && value.at(w.key()) == w.value();
+            }
+            if (!matches) {
+                continue;
+            }
+            const std::string at = list.at + "/" + jsonc::escape_token(member);
+            std::string kind = list.default_kind;
+            if (!list.kind_key.empty() && value.contains(list.kind_key)) {
+                const json& k = value.at(list.kind_key);
+                kind = k.is_string() ? k.get<std::string>() : std::string();
+            }
+            if (list.find_kind(kind) == nullptr) {
+                std::vector<std::string> kinds;
+                for (const ListKind& k : list.kinds) {
+                    kinds.push_back("\"" + k.name + "\"");
+                }
+                found_problems.emplace_back(at + (list.kind_key.empty() ? "" : "/" + jsonc::escape_token(list.kind_key)),
+                                      "the template's " + list.member + " " + member + " is of a kind it does not know; its kinds are " +
+                                          detail::join(kinds, " and "));
+                continue;
+            }
+            if (!lower_name(member)) {
+                found_problems.emplace_back(at, "the template names a " + list.member + "'s slots after it, so its name is lower case: "
+                                          "letters, digits and '_', starting with a letter");
+                continue;
+            }
+            out.push_back({list.name, member, kind});
+        }
+    }
+    return out;
+}
+
+Template Template::with_members(const json& vehicle_value, std::vector<std::pair<std::string, std::string>>& found_problems) const {
+    Template out = *this;
+    for (const ListMember& m : find_members(vehicle_value, found_problems)) {
+        const TemplateList& list = *find_list(m.list);
+        const ListKind& kind = *list.find_kind(m.kind);
+        std::vector<Slot> added;
+        for (const std::vector<Slot>* group : {&list.slots, &kind.slots}) {
+            for (const Slot& s : *group) {
+                Slot slot = s;
+                slot.name = m.name + "_" + s.name;
+                slot.title = s.title + " (" + m.name + ")";
+                slot.description = detail::with_name(s.description, m.name);
+                slot.at = detail::with_name(s.at, m.name);
+                slot.default_fill = detail::with_name(s.default_fill, m.name);
+                added.push_back(std::move(slot));
+            }
+        }
+        const auto taken = std::find_if(added.begin(), added.end(), [&](const Slot& s) { return out.find_slot(s.name) != nullptr; });
+        if (taken != added.end()) {
+            found_problems.emplace_back(list.at + "/" + jsonc::escape_token(m.name),
+                                  "the " + list.member + " " + m.name + " would have the slot " + taken->name +
+                                      ", which the template has already: rename the " + list.member);
+            continue;
+        }
+        out.slots.insert(out.slots.end(), added.begin(), added.end());
+        for (const std::vector<Rule>* group : {&list.rules, &kind.rules}) {
+            for (const Rule& r : *group) {
+                Rule rule = r;
+                rule.at = detail::with_name(r.at, m.name);
+                rule.value = detail::with_name(r.value, m.name);
+                rule.why = detail::with_name(r.why, m.name);
+                out.rules.push_back(std::move(rule));
+            }
+        }
+        out.members.push_back(m);
+    }
+    return out;
+}
+
 json Template::describe() const {
     json out = {{"name", name}, {"version", version}, {"title", title}, {"description", description},
                 {"origin", origin}, {"vehicle", vehicle}};
@@ -310,8 +645,7 @@ json Template::describe() const {
     for (const StartingScenario& s : scenarios) {
         out["scenarios"].push_back({{"name", s.name}, {"file", s.file}, {"description", s.description}});
     }
-    out["slots"] = json::array();
-    for (const Slot& s : slots) {
+    const auto describe_slot = [](const Slot& s) {
         json slot = {{"name", s.name}, {"title", s.title}, {"description", s.description},
                      {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required},
                      {"kind", slot_kind_name(s.kind)}, {"default", s.default_fill}};
@@ -324,7 +658,43 @@ json Template::describe() const {
                 slot["length"] = s.length;
             }
         }
-        out["slots"].push_back(slot);
+        return slot;
+    };
+    out["slots"] = json::array();
+    for (const Slot& s : slots) {
+        out["slots"].push_back(describe_slot(s));
+    }
+    out["term_inputs"] = term_inputs;
+    out["includes"] = includes;
+    out["lists"] = json::array();
+    for (const TemplateList& l : lists) {
+        json list = {{"name", l.name}, {"member", l.member}, {"title", l.title}, {"description", l.description},
+                     {"at", l.at}, {"where", l.where}, {"kind_key", l.kind_key}, {"default_kind", l.default_kind},
+                     {"slots", json::array()}, {"kinds", json::array()}};
+        for (const Slot& s : l.slots) {
+            list["slots"].push_back(describe_slot(s));
+        }
+        for (const ListKind& k : l.kinds) {
+            json kind = {{"name", k.name}, {"title", k.title}, {"slots", json::array()}, {"options", json::array()}};
+            for (const Slot& s : k.slots) {
+                kind["slots"].push_back(describe_slot(s));
+            }
+            for (const ListOption& o : k.options) {
+                json option = {{"name", o.name}, {"title", o.title}, {"default", o.default_choice}, {"choices", json::array()}};
+                for (const auto& [choice, places] : o.choices) {
+                    option["choices"].push_back(choice);
+                }
+                kind["options"].push_back(option);
+            }
+            list["kinds"].push_back(kind);
+        }
+        out["lists"].push_back(list);
+    }
+    if (!members.empty()) {
+        out["members"] = json::array();
+        for (const ListMember& m : members) {
+            out["members"].push_back({{"list", m.list}, {"name", m.name}, {"kind", m.kind}});
+        }
     }
     out["factors"] = json::array();
     for (const Factor& f : factors) {
@@ -476,7 +846,78 @@ TemplateMethod read_method(const std::string& name, const json& m, const std::st
 
 } // namespace
 
-Template read_template(const std::map<std::string, std::string>& files, const std::string& origin) {
+namespace {
+
+/// What a template and the files it includes may both give: slots, factors, unbounded inputs
+/// and rules, added to the template's.
+void read_parts(Template& t, const json& doc, const jsonc::Document& source) {
+    if (doc.contains("slots")) {
+        if (!doc.at("slots").is_object()) {
+            throw flukt::ConfigError("slots", "expected an object of the slots the user fills in, by name");
+        }
+        // In the template's own order, which front ends show.
+        for (const std::string& name : source.keys("/slots")) {
+            const std::string where = flukt::join_path("slots", name);
+            if (t.find_slot(name) != nullptr) {
+                throw flukt::ConfigError(where, "the template has a slot of this name already");
+            }
+            t.slots.push_back(read_slot(name, doc.at("slots").at(name), where, t.term_inputs));
+        }
+    }
+    if (doc.contains("factors")) {
+        const json& factors = doc.at("factors");
+        if (!factors.is_object()) {
+            throw flukt::ConfigError("factors", "expected an object of the factors the terms of sums may have, by name");
+        }
+        for (const std::string& name : source.keys("/factors")) {
+            const std::string where = flukt::join_path("factors", name);
+            const json& f = factors.at(name);
+            if (!detail::is_name(name)) {
+                throw flukt::ConfigError(where, "a factor is a variable: letters, digits, '_' and '.'");
+            }
+            if (t.find_factor(name) != nullptr) {
+                throw flukt::ConfigError(where, "the template has a factor of this name already");
+            }
+            if (!f.is_object()) {
+                throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(f));
+            }
+            flukt::check_keys(f, {"title", "unit", "rate_length"}, where);
+            Factor factor;
+            factor.name = name;
+            factor.title = text(f, "title", where, true);
+            if (f.contains("unit")) {
+                factor.unit = text(f, "unit", where, true);
+            }
+            factor.rate_length = text(f, "rate_length", where, false);
+            if (!factor.rate_length.empty() && factor.unit != "1") {
+                throw flukt::ConfigError(flukt::join_path(where, "unit"), "a normalised rate is a pure number, of unit 1");
+            }
+            t.factors.push_back(std::move(factor));
+        }
+    }
+    if (doc.contains("unbounded_inputs")) {
+        const json& inputs = doc.at("unbounded_inputs");
+        if (!inputs.is_array()) {
+            throw flukt::ConfigError("unbounded_inputs", "expected a list of the inputs whose tables hold their last value "
+                                                         "beyond their range by design");
+        }
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            if (!inputs[i].is_string() || !detail::is_name(inputs[i].get<std::string>())) {
+                throw flukt::ConfigError(flukt::index_path("unbounded_inputs", i), "expected the name of a variable");
+            }
+            t.unbounded_inputs.push_back(inputs[i].get<std::string>());
+        }
+    }
+    if (doc.contains("rules")) {
+        const std::vector<Rule> rules = read_rules(doc.at("rules"), "rules");
+        t.rules.insert(t.rules.end(), rules.begin(), rules.end());
+    }
+}
+
+} // namespace
+
+Template read_template(const std::map<std::string, std::string>& files, const std::string& origin,
+                       const std::map<std::string, std::string>& shared) {
     const auto found = files.find(template_file);
     if (found == files.end()) {
         throw Error(origin + ": there is no " + template_file);
@@ -490,9 +931,9 @@ Template read_template(const std::map<std::string, std::string>& files, const st
         if (!doc.is_object()) {
             throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(doc));
         }
-        flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "vehicle",
-                                "scenarios", "slots", "factors", "unbounded_inputs", "rules", "updates", "methods",
-                                "example_inputs", "warnings"},
+        flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "include", "vehicle",
+                                "scenarios", "slots", "factors", "term_inputs", "unbounded_inputs", "rules", "lists", "updates",
+                                "methods", "example_inputs", "warnings"},
                           "");
         if (doc.value("format_version", json()) != 1) {
             throw flukt::ConfigError("format_version", "a template needs \"format_version\": 1");
@@ -536,12 +977,51 @@ Template read_template(const std::map<std::string, std::string>& files, const st
                 t.scenarios.push_back(std::move(scenario));
             }
         }
-        if (!doc.contains("slots") || !doc.at("slots").is_object() || doc.at("slots").empty()) {
-            throw flukt::ConfigError("slots", "expected an object of the slots the user fills in, by name");
+        if (doc.contains("term_inputs")) {
+            const json& inputs = doc.at("term_inputs");
+            if (!inputs.is_array() || inputs.empty() ||
+                !std::all_of(inputs.begin(), inputs.end(), [](const json& v) { return v.is_string() && detail::is_name(v.get<std::string>()); })) {
+                throw flukt::ConfigError("term_inputs", "expected a list of the variables the terms of sums may be over, such as "
+                                                        "[\"aero.alpha\", \"aero.mach\"]");
+            }
+            t.term_inputs = inputs.get<std::vector<std::string>>();
         }
-        // In the template's own order, which front ends show.
-        for (const std::string& name : source.keys("/slots")) {
-            t.slots.push_back(read_slot(name, doc.at("slots").at(name), flukt::join_path("slots", name)));
+        // The files it includes first, then its own.
+        if (doc.contains("include")) {
+            const json& include = doc.at("include");
+            if (!include.is_array() ||
+                !std::all_of(include.begin(), include.end(), [](const json& v) { return v.is_string(); })) {
+                throw flukt::ConfigError("include", "expected a list of the files it includes, from its folder, such as "
+                                                    "[\"../shared/aircraft_airframe.jsonc\"]");
+            }
+            for (std::size_t i = 0; i < include.size(); ++i) {
+                const std::string path = include[i].get<std::string>();
+                const auto file = shared.find(path);
+                if (file == shared.end()) {
+                    throw flukt::ConfigError(flukt::index_path("include", i), "there is no file '" + path +
+                                                                              "' beside the template's folder to include");
+                }
+                const std::string label = origin + "/" + path;
+                const jsonc::Document part(file->second, label);
+                try {
+                    const json& p = part.value();
+                    if (!p.is_object()) {
+                        throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(p));
+                    }
+                    flukt::check_keys(p, {"format_version", "kind", "description", "slots", "factors", "unbounded_inputs", "rules"}, "");
+                    if (p.value("format_version", json()) != 1 || p.value("kind", json()) != "rigg.include") {
+                        throw flukt::ConfigError("", "a file a template includes needs \"format_version\": 1 and \"kind\": \"rigg.include\"");
+                    }
+                    read_parts(t, p, part);
+                } catch (const flukt::ConfigError& e) {
+                    throw Error(label + ": " + (e.where().empty() ? "" : e.where() + ": ") + e.message());
+                }
+                t.includes.push_back(path);
+            }
+        }
+        read_parts(t, doc, source);
+        if (t.slots.empty()) {
+            throw flukt::ConfigError("slots", "expected an object of the slots the user fills in, by name");
         }
         // A length a sum or a factor refers to is a slot of a single value.
         const auto check_length = [&](const std::string& length, const std::string& where) {
@@ -556,57 +1036,24 @@ Template read_template(const std::map<std::string, std::string>& files, const st
                 check_length(slot.length, flukt::join_path(flukt::join_path("slots", slot.name), "length"));
             }
         }
-        if (doc.contains("factors")) {
-            const json& factors = doc.at("factors");
-            if (!factors.is_object()) {
-                throw flukt::ConfigError("factors", "expected an object of the factors the terms of sums may have, by name");
-            }
-            for (const std::string& name : source.keys("/factors")) {
-                const std::string where = flukt::join_path("factors", name);
-                const json& f = factors.at(name);
-                if (!detail::is_name(name)) {
-                    throw flukt::ConfigError(where, "a factor is a variable: letters, digits, '_' and '.'");
-                }
-                if (!f.is_object()) {
-                    throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(f));
-                }
-                flukt::check_keys(f, {"title", "unit", "rate_length"}, where);
-                Factor factor;
-                factor.name = name;
-                factor.title = text(f, "title", where, true);
-                if (f.contains("unit")) {
-                    factor.unit = text(f, "unit", where, true);
-                }
-                factor.rate_length = text(f, "rate_length", where, false);
-                if (!factor.rate_length.empty()) {
-                    check_length(factor.rate_length, flukt::join_path(where, "rate_length"));
-                    if (factor.unit != "1") {
-                        throw flukt::ConfigError(flukt::join_path(where, "unit"), "a normalised rate is a pure number, of unit 1");
-                    }
-                }
-                t.factors.push_back(std::move(factor));
+        for (const Factor& factor : t.factors) {
+            if (!factor.rate_length.empty()) {
+                check_length(factor.rate_length, flukt::join_path(flukt::join_path("factors", factor.name), "rate_length"));
             }
         }
-        if (doc.contains("unbounded_inputs")) {
-            const json& inputs = doc.at("unbounded_inputs");
-            if (!inputs.is_array()) {
-                throw flukt::ConfigError("unbounded_inputs", "expected a list of the inputs whose tables hold their last value "
-                                                             "beyond their range by design");
+        if (doc.contains("lists")) {
+            const json& lists = doc.at("lists");
+            if (!lists.is_object()) {
+                throw flukt::ConfigError("lists", "expected an object of lists, by name");
             }
-            for (std::size_t i = 0; i < inputs.size(); ++i) {
-                if (!inputs[i].is_string() || !detail::is_name(inputs[i].get<std::string>())) {
-                    throw flukt::ConfigError(flukt::index_path("unbounded_inputs", i), "expected the name of a variable");
+            const nlohmann::ordered_json ordered = nlohmann::ordered_json::parse(found->second, nullptr, true, true);
+            for (const std::string& name : source.keys("/lists")) {
+                TemplateList list = read_list(name, lists.at(name), ordered.at("lists").at(name), flukt::join_path("lists", name),
+                                              source, "/lists/" + jsonc::escape_token(name));
+                if (t.find_list(list.member) != nullptr || t.find_list(list.name) != nullptr) {
+                    throw flukt::ConfigError(flukt::join_path("lists", name), "two lists have this name, or this member");
                 }
-                t.unbounded_inputs.push_back(inputs[i].get<std::string>());
-            }
-        }
-        if (doc.contains("rules")) {
-            const json& rules = doc.at("rules");
-            if (!rules.is_array()) {
-                throw flukt::ConfigError("rules", "expected a list of rules");
-            }
-            for (std::size_t i = 0; i < rules.size(); ++i) {
-                t.rules.push_back(read_rule(rules[i], flukt::index_path("rules", i)));
+                t.lists.push_back(std::move(list));
             }
         }
         if (doc.contains("updates")) {
@@ -730,8 +1177,13 @@ Catalogue Catalogue::built_in() {
             files.emplace_back(f.path, std::string(reinterpret_cast<const char*>(f.data), f.size));
         }
         Catalogue c;
-        for (const auto& [folder, content] : group_by_folder(files)) {
-            Template t = read_template(content, "built-in templates/" + folder);
+        const auto folders = group_by_folder(files);
+        for (const auto& [folder, content] : folders) {
+            // Other folders hold files the templates include.
+            if (content.find(template_file) == content.end()) {
+                continue;
+            }
+            Template t = read_template(content, "built-in templates/" + folder, beside(folders, folder));
             t.origin = "built in";
             c.add(std::move(t));
         }
@@ -793,12 +1245,13 @@ void Catalogue::add_folder(const std::string& folder, const Files& files) {
             contents.emplace_back(path, *std::move(content));
         }
     }
-    for (const auto& [name, content] : group_by_folder(contents)) {
+    const auto folders = group_by_folder(contents);
+    for (const auto& [name, content] : folders) {
         if (content.find(template_file) == content.end()) {
             continue;
         }
         const std::string origin = join_path(folder, name);
-        Template t = read_template(content, origin);
+        Template t = read_template(content, origin, beside(folders, name));
         if (t.name != name) {
             throw Error(origin + "/" + template_file + ": name: the template's folder must have its name, \"" +
                         t.name + "\"");

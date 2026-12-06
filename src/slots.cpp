@@ -126,7 +126,13 @@ Design open_design(const std::string& path, const Catalogue& catalogue, const Fi
     if (t == nullptr) {
         throw Error(path + " is made from the template " + e->template_name + ", which Rigg does not know");
     }
-    return Design{std::move(doc), t, parent_folder(path)};
+    if (t->lists.empty()) {
+        // The catalogue's own, without a copy.
+        return Design{std::move(doc), std::shared_ptr<const Template>(std::shared_ptr<const Template>(), t), t, parent_folder(path)};
+    }
+    std::vector<std::pair<std::string, std::string>> list_problems;
+    auto expanded = std::make_shared<const Template>(t->with_members(v, list_problems));
+    return Design{std::move(doc), std::move(expanded), t, parent_folder(path)};
 }
 
 const Slot& find_slot(const Template& t, const std::string& name) {

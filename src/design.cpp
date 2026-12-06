@@ -468,6 +468,12 @@ json Fit::to_json() const {
     for (const SlotFill& s : slots) {
         out["slots"].push_back(s.to_json());
     }
+    if (!members.empty()) {
+        out["members"] = json::array();
+        for (const ListMember& m : members) {
+            out["members"].push_back({{"list", m.list}, {"name", m.name}, {"kind", m.kind}});
+        }
+    }
     return out;
 }
 
@@ -525,8 +531,19 @@ std::optional<Extension> read_extension(const json& file, std::vector<Problem>& 
     return out;
 }
 
-Fit check_fit(const Template& t, const json& vehicle) {
+Fit check_fit(const Template& base, const json& vehicle) {
     Fit fit;
+    // With the slots and rules of the members of its lists.
+    std::optional<Template> expanded;
+    if (!base.lists.empty()) {
+        std::vector<std::pair<std::string, std::string>> list_problems;
+        expanded = base.with_members(vehicle, list_problems);
+        for (auto& [at, message] : list_problems) {
+            fit.problems.push_back({at, message});
+        }
+        fit.members = expanded->members;
+    }
+    const Template& t = expanded ? *expanded : base;
     const std::vector<Override> changes = overrides(vehicle);
     const auto under_setup = [](const std::string& at) { return at.compare(0, 7, "/setup/") == 0; };
 
@@ -670,7 +687,11 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
                 Fit fit = check_fit(*t, vehicle);
                 problems.insert(problems.end(), fit.problems.begin(), fit.problems.end());
                 notes.insert(notes.end(), fit.notes.begin(), fit.notes.end());
-                report["slots"] = fit.to_json()["slots"];
+                const json fit_json = fit.to_json();
+                report["slots"] = fit_json["slots"];
+                if (fit_json.contains("members")) {
+                    report["members"] = fit_json["members"];
+                }
                 // What the methods made: up to date with the inputs?
                 const std::vector<detail::GeneratedStatus> status =
                     detail::generated_status(vehicle, *extension, *t, parent_folder(vehicle_path), files);

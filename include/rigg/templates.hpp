@@ -147,6 +147,61 @@ struct TemplateWarning {
     json settings;
 };
 
+/// A choice `rigg add` offers for a member of a list, such as a wheel's brake: each choice
+/// sets places of the member's (docs/templates.md, "Lists").
+struct ListOption {
+    std::string name;
+    std::string title;
+    /// The choice made when none is given.
+    std::string default_choice;
+    /// Each choice, by name, with the values it sets, by JSON pointer, "{name}" standing for
+    /// the member's name.
+    std::vector<std::pair<std::string, std::vector<std::pair<std::string, nlohmann::ordered_json>>>> choices;
+};
+
+/// One kind of member of a list, such as a wheel or a skid among contact points.
+struct ListKind {
+    std::string name;
+    std::string title;
+    /// Its own slots and rules, besides the list's, with "{name}" for the member's name.
+    std::vector<Slot> slots;
+    std::vector<Rule> rules;
+    /// What `rigg add` writes for a member of this kind: values by JSON pointer, in order.
+    std::vector<std::pair<std::string, nlohmann::ordered_json>> add;
+    std::vector<ListOption> options;
+};
+
+/// A list: slots and rules repeated for each member a user adds, such as an aircraft's
+/// contact points (docs/templates.md, "Lists"). A member is an entry of the object at `at`
+/// that has the values of `where`; its kind is its value at `kind_key`, `default_kind` if
+/// it has none.
+struct TemplateList {
+    /// The list's name, "contacts", and a member's, "contact", as `rigg add` takes it.
+    std::string name;
+    std::string member;
+    std::string title;
+    std::string description;
+    std::string at;
+    json where;
+    std::string kind_key;
+    std::string default_kind;
+    /// The slots and rules of every member, whatever its kind. A slot's name is the member's
+    /// name and the slot's, "nose_stiffness"; it is the variable of that name unless `at`
+    /// says otherwise.
+    std::vector<Slot> slots;
+    std::vector<Rule> rules;
+    std::vector<ListKind> kinds;
+
+    [[nodiscard]] const ListKind* find_kind(std::string_view kind) const;
+};
+
+/// A member of one of a template's lists, as found in a vehicle file.
+struct ListMember {
+    std::string list;
+    std::string name;
+    std::string kind;
+};
+
 /// A scenario that comes with the template.
 struct StartingScenario {
     std::string name;
@@ -168,7 +223,16 @@ struct Template {
     /// Inputs whose tables hold their last value beyond their range by design, such as the
     /// height in a table of ground effect: Rigg does not narrow the envelope to them.
     std::vector<std::string> unbounded_inputs;
+    /// The inputs the terms of its sums may be over, for sums that do not list their own.
+    std::vector<std::string> term_inputs;
+    /// The shared files it includes (docs/templates.md, "Includes"), as it names them.
+    std::vector<std::string> includes;
     std::vector<Rule> rules;
+    /// Its lists, in the template's order.
+    std::vector<TemplateList> lists;
+    /// The members of its lists in the vehicle file whose slots and rules have been added to
+    /// `slots` and `rules` (Template::with_members); empty in the template itself.
+    std::vector<ListMember> members;
     /// How to update files made with older versions, in order of the version reached: one
     /// for each version from 2 to `version`, or none if older files cannot be updated.
     std::vector<TemplateUpdate> updates;
@@ -189,16 +253,32 @@ struct Template {
     [[nodiscard]] const Slot* find_slot(std::string_view slot) const;
     [[nodiscard]] const TemplateMethod* find_method(std::string_view method) const;
     [[nodiscard]] const Factor* find_factor(std::string_view factor) const;
+    /// The list whose member is called `member` ("contact"), or whose name it is ("contacts").
+    [[nodiscard]] const TemplateList* find_list(std::string_view member) const;
+
+    /// The members of its lists in a vehicle (the value of a vehicle file), in the order of
+    /// the lists and of the vehicle file. A member of a kind the list does not have adds to
+    /// `problems`, as a JSON pointer and a message, and is left out.
+    [[nodiscard]] std::vector<ListMember> find_members(const json& vehicle,
+                                                       std::vector<std::pair<std::string, std::string>>& problems) const;
+
+    /// The template with the slots and rules of each member of its lists in `vehicle` added,
+    /// "{name}" replaced by the member's name: what the vehicle must fit. A member whose slot
+    /// would have the name of another slot adds to `problems`, and is left out.
+    [[nodiscard]] Template with_members(const json& vehicle,
+                                        std::vector<std::pair<std::string, std::string>>& problems) const;
 
     /// What a front end needs to show the template: its name, version, title, description,
-    /// slots, factors, starting scenarios, methods, warnings and origin.
+    /// slots, factors, lists, starting scenarios, methods, warnings and origin.
     [[nodiscard]] json describe() const;
 };
 
 /// Reads a template from the files of its folder (template.jsonc and the starting files, by
-/// their paths in the folder). Throws rigg::Error, naming `origin` and the place, if it is
-/// not a valid template.
-[[nodiscard]] Template read_template(const std::map<std::string, std::string>& files, const std::string& origin);
+/// their paths in the folder). `shared` holds the files it may include from beside its folder,
+/// by their paths from its folder ("../shared/aircraft_airframe.jsonc"). Throws rigg::Error,
+/// naming `origin` and the place, if it is not a valid template.
+[[nodiscard]] Template read_template(const std::map<std::string, std::string>& files, const std::string& origin,
+                                     const std::map<std::string, std::string>& shared = {});
 
 /// The templates Rigg knows: the built-in ones, and those of the folders added.
 class Catalogue {

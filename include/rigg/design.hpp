@@ -95,8 +95,11 @@ struct Fit {
     std::vector<Problem> problems;
     /// What Rigg leaves unchecked, such as a slot filled by an expression.
     std::vector<Problem> notes;
-    /// How each slot is filled, in the order of the template's slots.
+    /// How each slot is filled, in the order of the template's slots, then the slots of the
+    /// members of its lists.
     std::vector<SlotFill> slots;
+    /// The members of the template's lists the vehicle has (docs/templates.md, "Lists").
+    std::vector<ListMember> members;
 
     [[nodiscard]] bool fits() const noexcept { return problems.empty(); }
     [[nodiscard]] json to_json() const;
@@ -108,7 +111,8 @@ struct Fit {
 
 /// Checks a vehicle against a template: the value of a vehicle file, or of a configuration
 /// with its vehicle written in it. Rules and slots under "/setup" are checked in the setup,
-/// and in every mode and phase that changes the same place.
+/// and in every mode and phase that changes the same place; so are those of each member of
+/// the template's lists the vehicle has.
 [[nodiscard]] Fit check_fit(const Template& t, const json& vehicle);
 
 struct CheckOptions {
