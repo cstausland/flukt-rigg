@@ -163,6 +163,16 @@ TEST_CASE("aircraft: reading tables of several inputs") {
         CHECK(t.axes == std::vector<std::vector<double>>{{0, 0.8}, {-5, 0, 5}});
         CHECK(t.values == std::vector<double>{-0.3, 0.1, 0.5, -0.4, 0.1, 0.6});
     }
+    SUBCASE("a grid whose corner cell names its inputs, the rows' and the columns'") {
+        std::vector<std::string> inputs;
+        const auto t = read_table("beta\\Alpha,0,10\n-5,1,2\n5,3,4\n", "g.csv", inputs, allowed, "", "", "x");
+        CHECK(inputs == std::vector<std::string>{"aero.beta", "aero.alpha"});
+        CHECK(t.axes == std::vector<std::vector<double>>{{-5, 5}, {0, 10}});
+        std::vector<std::string> unnamed;
+        CHECK(error_of([&] { (void)read_table("el\\alpha,0,10\n-5,1,2\n5,3,4\n", "g.csv", unnamed, allowed, "", "", "x"); }) ==
+              "g.csv is a grid of two inputs: say which they are, the rows' and the columns', with --inputs "
+              "<first>,<second>, or name them in its corner cell, as <first>\\<second>");
+    }
     SUBCASE("columns, found by the inputs' last part, in any order of rows") {
         std::vector<std::string> inputs;
         const auto t = read_table("alpha,mach,cl\n0,0.8,0.1\n0,0,0.12\n5,0,0.5\n5,0.8,0.6\n", "c.csv", inputs, allowed,

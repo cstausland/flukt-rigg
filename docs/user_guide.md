@@ -53,7 +53,7 @@ Changed the envelope aero.mach: max 2 to 0.8, where the table cna_tunnel ends.
 | Option | Meaning |
 |---|---|
 | `--slot <slot>` | The slot the table is for (required): a slot of tables, or a sum of terms, for one of its terms |
-| `--inputs <name>,...` | For a slot whose tables may be over any of its inputs, and a sum's terms: the inputs the table is over, in the order of its axes, by name in full or by the last part (`mach,alpha`). Without it, Rigg takes the columns named like the slot's inputs |
+| `--inputs <name>,...` | For a slot whose tables may be over any of its inputs, and a sum's terms: the inputs the table is over, in the order of its axes, by name in full or by the last part (`mach,alpha`). Without it, Rigg takes the columns named like the slot's inputs, or the inputs a grid's corner cell names (`beta\alpha`) |
 | `--factor <name>` | For a term of a sum: the template's factor that multiplies the table, such as `q_hat` or `elevator` |
 | `--id <id>` | The table's ID; from the file's name if not given, such as `cna_tunnel` for `tunnel.csv` (for a term, the file's name alone) |
 | `--column <name>`, `--input-column <name>` | The columns to read: the values (the column named like the slot, or the second of two) and the input (the first) |
@@ -68,7 +68,7 @@ Changed the envelope aero.mach: max 2 to 0.8, where the table cna_tunnel ends.
 | `--overwrite` | Replace a table of the same ID, and its file |
 | `--fill` | Fill the slot with the table, or add its term to the sum; with `--phase` (and `--profile`) or `--mode`, there only |
 
-A table of two inputs is a grid, as Flukt reads one (a corner cell, the second input's points along the first row), or columns, one for each input and one of values; a table of more inputs is columns. For an aircraft, a pitching moment derivative per degree of elevator, over the Mach number, on another wing's chord, goes in as a term of the sum `c_pitch`:
+A table of two inputs is a grid, as Flukt reads one (a corner cell, which may name the two inputs as `beta\alpha`, the second input's points along the first row), or columns, one for each input and one of values; a table of more inputs is columns. For an aircraft, a pitching moment derivative per degree of elevator, over the Mach number, on another wing's chord, goes in as a term of the sum `c_pitch`:
 
 ```
 rigg import jet/vehicle.jsonc cm_de.csv --slot c_pitch --factor elevator --unit 1/deg --reference-chord 2.1 --fill
@@ -83,10 +83,11 @@ Added the term elevator * cm_de to the sum c_pitch at setup.variables.c_pitch.
 
 `docs/templates.md`, "Importing tables", says which conventions each kind of slot converts. When a table fills a slot, Rigg narrows the vehicle's envelope to the table's range, so that Flukt warns when a flight leaves the tables.
 
-**rigg fill** fills a slot with a table already among the variables, or with a number, in the setup or in a phase or a mode:
+**rigg fill** fills a slot with a table already among the variables, or with a number, which may have its unit, in the setup or in a phase or a mode:
 
 ```
 rigg fill my_rocket/vehicle.jsonc reference_area 0.0127
+rigg fill my_rocket/vehicle.jsonc reference_area "127 cm^2"
 rigg fill my_rocket/vehicle.jsonc cd cd_power_off --phase coast
 rigg fill my_rocket/vehicle.jsonc cd --reset --phase coast
 ```

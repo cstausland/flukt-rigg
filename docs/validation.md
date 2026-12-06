@@ -8,8 +8,10 @@ What Rigg's templates fly, Flukt computes, and Flukt's `docs/validation.md` comp
 | RocketPy's Barrowman method | The method `barrowman` against RocketPy 1.13.0's, for the RocketPy check case's rocket (`tests/unit/test_rocket.cpp`) | The normal force slope to nine digits, the centre of pressure to a few micrometres |
 | [RocketPy](#rocketpy) | `rocket.passive_axisymmetric`, filled with RocketPy's numbers by `rigg import` and `rigg fill`, against RocketPy 1.14.0's flight of a hobby rocket to its 1535 m apogee | 1.9 m and 0.05 degrees: 0.5 m from Flukt's terms for the changing mass, 1.6 m from the template's layout |
 | [RocketPy, the example rocket](#rocketpy-the-example-rocket) | The template's example rocket, with every table made by the methods, against RocketPy 1.14.0's flight of the same rocket built from its parts, to 2499 m | 1.1 m: 0.39 m north, 0.29 m east, 1.04 m in height; the axis 0.023 degrees |
+| [NASA's F-16](#nasas-f-16) | `aircraft.tables`, filled with NASA's F-16 by `rigg import` and `rigg fill`, against Flukt's own F-16 for 60 s with every control moving | 1.6e-7 of each quantity's largest size, the integrator's error |
+| [NASA's F-16, case 11](#nasas-f-16) | The same design in NASA's check case 11, three minutes of trimmed level flight, against the three tools that flew it | Within their range throughout |
 
-The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"` and `-tc="OpenRocket*"`), and print their largest differences.
+The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"` and `-tc="F-16*"`), and print their largest differences.
 
 ## OpenRocket
 
@@ -52,3 +54,14 @@ The second RocketPy check tests the methods and the template's layout together, 
 The design flies to within 0.39 m north, 0.29 m east and 1.04 m in height of RocketPy's flight, 670 m from the rail at 22.1 s, and its axis within 0.023 degrees. To 16 s the two are within 0.3 m; the difference grows in the last seconds before the apogee, with or without wind, as the rocket slows and its angle of attack grows, and has not been traced further. The check found one error of the methods' own: the mass tables had only the thrust curve's points, with straight lines between them, which made the rocket up to 48 g heavier during the burn and moved it by 0.5 m; they now have times between them.
 
 The check was first made with RocketPy 1.13.0, and the design then flew 41 m east of RocketPy's flight. RocketPy 1.13.0 applies the distance between its centre of dry mass and the centre of mass with the wrong sign, so that it turned this rocket, whose motor puts the centre of mass 7.8 cm behind the centre of dry mass, into the crosswind with a moment about 40 % too large. RocketPy 1.14.0 corrects it (RocketPy's issue [#1186](https://github.com/RocketPy-Team/RocketPy/issues/1186)), and with the sign turned by hand 1.13.0 agreed with the design too. The first check's rocket has its propellant centred on the centre of dry mass, so the error does not touch it. RocketPy 1.14.0 also corrects the jet damping that Flukt's comparison found to be a quarter of the standard one, and the first check, made again from Flukt's comparison with 1.14.0, now finds 0.5 m from the terms for the changing mass instead of 2.6 m. `tests/rocketpy/README.md` has the details.
+
+## NASA's F-16
+
+NASA's check cases for flight simulators (NASA/TM-2015-218675) include an F-16 with subsonic aerodynamics from wind-tunnel data, an engine with an afterburner and a simple control system, published as DAVE-ML models. Flukt translated them line by line into its own files, and its own validation flies them against the tools that completed NASA's cases. The test makes a new design from `aircraft.tables` and fills it with NASA's tables in NASA's conventions, converting on the way:
+
+- the angles and deflections, in degrees (`--input-unit alpha=deg,beta=deg,elevator=deg`), and the control derivatives, per degree (`--unit 1/deg`);
+- the aileron, positive to the left in NASA's model and to the right in the template, as in JSBSim (`--negate aileron`);
+- the thrust, in pounds over the altitude in feet and the power lever in per cent (`--unit lbf --input-unit altitude=ft,engine_throttle=%`);
+- the forces, which NASA gives along the body axes and the template along the wind axes: their tables go in as they are, and three expressions turn them.
+
+It flies the design twice. Against Flukt's own F-16, for 60 s with a doublet of each surface and the throttle past military power, every quantity agrees to 1.6e-7 of its largest size, the position to 15 µm after 10 km: what is left is the integrator's error, which falls a hundredfold with the integrator's tolerance. In NASA's case 11, three minutes of trimmed level flight at Mach 0.53, it stays within the range of the three tools throughout, without the margins Flukt's validation allows. `tests/f16/README.md` has the details, the files and the steps with the command-line program.

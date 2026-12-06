@@ -1,0 +1,61 @@
+// NASA's check case 11 for the F-16 put into the template aircraft.tables (README.md): trimmed
+// level flight for three minutes, as Flukt's examples/f16.jsonc flies Flukt's own F-16. The
+// test copies this file into the design's scenarios folder; run it from there with:
+//   flukt run scenarios/case11.jsonc
+{
+  "format_version": 1,
+  "description": "NASA's F-16 in trimmed level flight (check case 11)",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "inputs": { "elevator_input": 0.0, "aileron_input": 0.0, "rudder_input": 0.0, "throttle_input": 0.0 }
+  },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_inertial" },
+
+  "setup": {
+    "variables": {
+      // The pitch attitude at the start, which the trim adjusts.
+      "pitch0": { "initial": 0.046 }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" }
+    },
+
+    // NASA's starting point: 10,013 ft over the Outer Banks of North Carolina, heading
+    // north-east at 565.7 ft/s.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 36.019167, "unit": "deg" },
+                                  "longitude": { "value": -75.674444, "unit": "deg" },
+                                  "altitude": { "value": 10013, "unit": "ft" } } },
+      "velocity": { "ned": { "value": [400, 400, 0], "unit": "ft/s" } },
+      "attitude": { "euler": { "yaw": { "value": 45, "unit": "deg" }, "pitch": "pitch0", "roll": 0 } },
+      "angular_velocity": { "ned": [0, 0, 0] }
+    },
+
+    // Level, unaccelerated flight: the elevator, the throttle and the pitch attitude.
+    "trim": {
+      "adjust": ["elevator_trim", "throttle_trim", "pitch0"],
+      "zero": ["aero.airspeed_rate", "aero.alpha_rate", "motion.angular_acceleration.y"]
+    },
+
+    "integrator": { "rtol": 1e-10, "atol": 1e-8 },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.latitude", "geo.longitude", "geo.altitude", "aero.airspeed",
+                      "aero.mach", "aero.alpha", "body.yaw", "body.pitch", "body.roll",
+                      "elevator", "aileron", "rudder", "engine_throttle"],
+        "every": 0.5,
+        "units": { "geo.altitude": "ft", "aero.airspeed": "kt", "aero.alpha": "deg",
+                   "body.yaw": "deg", "body.pitch": "deg", "body.roll": "deg",
+                   "elevator": "deg", "aileron": "deg", "rudder": "deg" },
+        "file": "case11.csv"
+      }
+    },
+
+    "stop": "time >= 180"
+  }
+}

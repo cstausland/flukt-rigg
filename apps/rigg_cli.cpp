@@ -77,9 +77,10 @@ void usage(std::FILE* out) {
                  "  rigg fill <vehicle file> <slot> <table ID or number>\n"
                  "            [--phase <name> [--profile <name>] | --mode <name>]\n"
                  "  rigg fill <vehicle file> <slot> --reset (--phase <name> [--profile <name>] | --mode <name>)\n"
-                 "      Fills a slot with a table or a number: in the setup, or in a phase (of\n"
-                 "      every profile that has one of that name, or of one) or a mode. --reset\n"
-                 "      removes a phase's or a mode's own filling, so that the setup's holds.\n"
+                 "      Fills a slot with a table or a number, which may have its unit (\"300\n"
+                 "      ft^2\"): in the setup, or in a phase (of every profile that has one of\n"
+                 "      that name, or of one) or a mode. --reset removes a phase's or a mode's\n"
+                 "      own filling, so that the setup's holds.\n"
                  "  rigg inputs <vehicle file> [--example [--overwrite]] [--json]\n"
                  "      Shows what the inputs of the template's methods describe, and whether\n"
                  "      they are complete for each method. --example writes the template's\n"
@@ -614,7 +615,10 @@ std::string describe_place(const std::string& pointer) {
 }
 
 void print_fill(const rigg::FillResult& r, const std::string& slot, const json& value, bool term = false) {
-    const std::string what = value.is_string() ? value.get<std::string>() : value.dump();
+    std::string what = value.is_string() ? value.get<std::string>() : value.dump();
+    if (value.is_object() && value.contains("value") && value.contains("unit")) {
+        what = value["value"].dump() + " " + value["unit"].get<std::string>();
+    }
     for (const std::string& place : r.places) {
         if (term) {
             std::printf("Added the term %s to the sum %s at %s.\n", what.c_str(), slot.c_str(), describe_place(place).c_str());
@@ -733,10 +737,19 @@ int command_fill(const Args& a, rigg::Files& files) {
         }
         return exit_ok;
     }
+    // A number, a number with its unit ("300 ft^2"), or a name.
     const std::string text = a.positional[2];
     char* stop = nullptr;
     const double x = std::strtod(text.c_str(), &stop);
-    const json value = !text.empty() && stop == text.c_str() + text.size() ? json(x) : json(text);
+    json value = text;
+    if (!text.empty() && stop == text.c_str() + text.size()) {
+        value = x;
+    } else if (stop != text.c_str() && *stop == ' ') {
+        const std::size_t from = text.find_first_not_of(' ', static_cast<std::size_t>(stop - text.c_str()));
+        if (from != std::string::npos) {
+            value = json{{"value", x}, {"unit", text.substr(from)}};
+        }
+    }
     print_fill(rigg::fill(path, slot, value, c, files, fill_place(a)), slot, value);
     return exit_ok;
 }

@@ -1,0 +1,15 @@
+# Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it.
+# Normal force coefficient, along the body z axis, at zero sideslip; angle of attack, deg.
+alpha,czt
+-10,0.77
+-5,0.241
+0,-0.1
+5,-0.416
+10,-0.731
+15,-1.053
+20,-1.366
+25,-1.646
+30,-1.917
+35,-2.12
+40,-2.248
+45,-2.229

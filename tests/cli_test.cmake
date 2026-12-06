@@ -130,4 +130,10 @@ rigg_run(0 "Imported the table clda for the term aileron [*] clda of c_roll: 2 p
 rigg_run(0 "  c_roll +a sum of 6 terms\n.*      aileron [*] clda: a table written in place" check jet/vehicle.jsonc)
 rigg_run(1 "give each input's unit by name, such as alpha=deg" import jet/vehicle.jsonc cl_tunnel.csv --slot c_lift --inputs aero.mach,alpha --input-unit deg --id cl2)
 rigg_run(2 "--input-unit takes a unit, or <input>=<unit> for each input, not \"alpha=\"" import jet/vehicle.jsonc cl_tunnel.csv --slot c_lift --input-unit alpha=)
+# A grid whose corner cell names its inputs, and a number with its unit.
+file(WRITE "${WORK_DIR}/roll_beta.csv" "beta\\alpha,0,10\n-5,0.002,0.003\n5,-0.002,-0.003\n")
+rigg_run(0 "Imported the table roll_beta_table for the term roll_beta_table of c_roll: 4 points, aero\\.beta from -0\\.0872665 to 0\\.0872665 and aero\\.alpha from 0 to 0\\.174533, in the vehicle file\\.\n  converted: aero\\.beta from deg to rad\n  converted: aero\\.alpha from deg to rad"
+         import jet/vehicle.jsonc roll_beta.csv --slot c_roll --input-unit alpha=deg,beta=deg --id roll_beta_table)
+rigg_run(0 "Filled the slot reference_span with 32\\.8 ft at setup\\.models\\.aerodynamics\\.reference_span\\." fill jet/vehicle.jsonc reference_span "32.8 ft")
+rigg_run(1 "the slot reference_span: " fill jet/vehicle.jsonc reference_span "32.8 kg")
 rigg_run(0 "a scenario flying jet/vehicle\\.jsonc\nFlukt: accepts it; it ran to 120 s" check jet/scenarios/level_flight.jsonc --run)

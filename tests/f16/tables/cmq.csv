@@ -1,0 +1,15 @@
+# Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it.
+# Pitching moment per q c / (2 V), body axes; angle of attack, deg.
+alpha,cmq
+-10,-7.21
+-5,-5.4
+0,-5.23
+5,-5.26
+10,-6.11
+15,-6.64
+20,-5.69
+25,-6
+30,-6.2
+35,-6.4
+40,-6.6
+45,-6

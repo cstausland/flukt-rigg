@@ -1,0 +1,15 @@
+# Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it.
+# Rolling moment per r b / (2 V), body axes; angle of attack, deg.
+alpha,clr
+-10,-0.126
+-5,-0.026
+0,0.063
+5,0.113
+10,0.208
+15,0.23
+20,0.319
+25,0.437
+30,0.68
+35,0.1
+40,0.447
+45,-0.33

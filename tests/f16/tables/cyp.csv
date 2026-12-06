@@ -1,0 +1,15 @@
+# Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it.
+# Side force per p b / (2 V), body axes; angle of attack, deg.
+alpha,cyp
+-10,-0.108
+-5,-0.108
+0,-0.188
+5,0.11
+10,0.258
+15,0.226
+20,0.344
+25,0.362
+30,0.611
+35,0.529
+40,0.298
+45,-0.227

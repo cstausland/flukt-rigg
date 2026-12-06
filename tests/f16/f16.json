@@ -1,0 +1,16 @@
+{
+  "comment": "Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it. Lengths in ft, areas in ft^2, masses in slug, inertias in slug ft^2; coefficients per degree.",
+  "reference_area": 300.0,
+  "reference_span": 30.0,
+  "reference_chord": 11.32,
+  "mass": 637.1595,
+  "ixx": 9496.0,
+  "iyy": 55814.0,
+  "izz": 63100.0,
+  "ixz": 982.0,
+  "cg_ahead_of_reference": 1.132,
+  "cy_beta": -0.02,
+  "cy_aileron": 0.00105,
+  "cy_rudder": 0.00286666666667,
+  "cz_elevator": -0.0076
+}

@@ -239,11 +239,28 @@ TableN read_table(const std::string& text, const std::string& source, std::vecto
     const Row& first = rows.front();
     const bool header = !all_numbers(first.cells, 0);
 
-    // A grid: a corner cell, then numbers.
+    // A grid: a corner cell, then numbers. The corner cell may name the inputs, the rows' and
+    // the columns', as "beta\alpha".
     if (first.cells.size() >= 3 && all_numbers(first.cells, 1) && (header || inputs.size() == 2)) {
+        if (inputs.empty()) {
+            const std::string& corner = first.cells[0];
+            if (const std::size_t slash = corner.find('\\'); slash != std::string::npos) {
+                for (const std::string& part : {corner.substr(0, slash), corner.substr(slash + 1)}) {
+                    for (const std::string& a : allowed) {
+                        if (names(trim(part), a) && std::find(inputs.begin(), inputs.end(), a) == inputs.end()) {
+                            inputs.push_back(a);
+                            break;
+                        }
+                    }
+                }
+                if (inputs.size() != 2) {
+                    inputs.clear();
+                }
+            }
+        }
         if (inputs.size() != 2) {
             throw Error(source + " is a grid of two inputs: say which they are, the rows' and the columns', with "
-                                 "--inputs <first>,<second>");
+                                 "--inputs <first>,<second>, or name them in its corner cell, as <first>\\<second>");
         }
         return read_grid(rows, source, inputs);
     }

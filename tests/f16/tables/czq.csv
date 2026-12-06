@@ -1,0 +1,15 @@
+# Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it.
+# Normal force per q c / (2 V), body axes; angle of attack, deg.
+alpha,czq
+-10,-8.8
+-5,-25.8
+0,-28.9
+5,-31.4
+10,-31.2
+15,-30.7
+20,-27.7
+25,-28.2
+30,-29
+35,-29.8
+40,-38.3
+45,-35.3

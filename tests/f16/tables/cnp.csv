@@ -1,0 +1,15 @@
+# Made by make_tables.py from NASA's F-16 (NASA/TM-2015-218675), as Flukt's examples/vehicles/f16/data has it.
+# Yawing moment per p b / (2 V), body axes; angle of attack, deg.
+alpha,cnp
+-10,0.061
+-5,0.052
+0,0.052
+5,-0.012
+10,-0.013
+15,-0.024
+20,0.05
+25,0.15
+30,0.13
+35,0.158
+40,0.24
+45,0.15
