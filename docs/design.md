@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 5 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 propose parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, for review.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 5 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -187,9 +187,9 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 5:** the template `aircraft.tables` (section 17). *Done on 6 December 2026, checked against NASA's F-16 and against JSBSim.*
 
-**Part 6:** the template `aircraft.propeller` (section 18). *Proposed on 6 December 2026.*
+**Part 6:** the template `aircraft.propeller` (section 18). *Decided on 6 December 2026; under way.*
 
-**Part 7:** the template `rocket.guided` (section 19), right after part 6. *Proposed on 6 December 2026.*
+**Part 7:** the template `rocket.guided` (section 19), right after part 6. *Decided on 6 December 2026.*
 
 **Later:** more templates, and the GUI.
 
@@ -290,7 +290,7 @@ A term's table may be over any of the inputs the template lists (the angle of at
 
 ## 18. Part 6: the template `aircraft.propeller`
 
-Proposed on 6 December 2026, with the decisions below for review. They follow JSBSim where it has a way, as part 5's do: its propeller, engines and landing gear in its source, and the 24 aircraft with propellers among those it ships (read on 6 December 2026). They also follow Flukt's `propeller`, rotors and `landing_gear` (Flukt's `docs/vehicle_physics.md`) and its example `light_aircraft.jsonc`, which flies a made-up light aircraft from takeoff to a stop.
+Proposed on 6 December 2026, with the decisions below for review, and decided the same day: all as recommended. They follow JSBSim where it has a way, as part 5's do: its propeller, engines and landing gear in its source, and the 24 aircraft with propellers among those it ships (read on 6 December 2026). They also follow Flukt's `propeller`, rotors and `landing_gear` (Flukt's `docs/vehicle_physics.md`) and its example `light_aircraft.jsonc`, which flies a made-up light aircraft from takeoff to a stop.
 
 **What it covers.** A light aircraft with one engine turning a propeller, and with landing gear. The airframe is `aircraft.tables`': aerodynamics built up from tables, the empty aircraft and its fuel. The propeller's thrust and power are tables of its advance ratio, and also of its blade pitch for a constant-speed propeller. The engine's power at the shaft is a table of its speed, the altitude and the throttle. The points that touch the ground are wheels that roll, brake and steer, and skids. It flies in the air and on the ground, from a takeoff to a landing, with Flukt's `coefficients`, `propeller` and `landing_gear` models and a rotor for the propeller and the engine.
 
@@ -410,7 +410,7 @@ The checks:
 
 ## 19. Part 7: the template `rocket.guided`
 
-Proposed on 6 December 2026, to follow part 6, with the decisions below for review. They draw on:
+Proposed on 6 December 2026, to follow part 6, with the decisions below for review, and decided the same day: all as recommended. They draw on:
 
 - Flukt's `thrust`, `actuator` and controller models;
 - its example launcher, `examples/vehicles/example_launcher`, flown by `launch_to_orbit.jsonc`;
