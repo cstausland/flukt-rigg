@@ -47,17 +47,79 @@ struct Design {
 /// value names a table.
 std::optional<json> check_value(const json& v, const Slot& slot, const json& value, const std::string& variables);
 
-/// Narrows the vehicle's envelope for the slot's input to a table's range, where it is wider.
-std::vector<std::string> narrow_envelope(jsonc::Document& doc, const Slot& slot, std::pair<double, double> range,
-                                         const std::string& id);
+/// The range of each input of a table, from its axes.
+using Ranges = std::vector<std::pair<std::string, std::pair<double, double>>>;
+
+/// Narrows the vehicle's envelope for each input of a table to its range, where it is wider
+/// (not for time, whose tables end at burnout on purpose).
+std::vector<std::string> narrow_envelope(jsonc::Document& doc, const Ranges& ranges, const std::string& id,
+                                         const std::vector<std::string>& skip = {});
 
 /// Fills the slot in the open document; validates everything before it changes anything.
 FillResult fill_in(Design& d, const Slot& slot, const json& value, const FillPlace& where, const Files& files,
-                   std::optional<std::pair<double, double>> known_range = std::nullopt);
+                   std::optional<Ranges> known_ranges = std::nullopt);
+
+/// What is wrong with a table's inputs for a slot: they must be the slot's inputs in order, or
+/// for a slot over any of its inputs (and a sum's terms) some of them, each once. Empty if
+/// they suit.
+[[nodiscard]] std::string inputs_problem(const json& table_inputs, const Slot& slot);
+
+/// One term of a sum of terms, as Rigg reads it: a number, a variable (usually a table), or a
+/// factor of the template's times a variable.
+struct Term {
+    /// As written, without the spaces around it.
+    std::string text;
+    std::string factor;
+    std::string name;
+    std::optional<double> number;
+    /// False for a term Rigg cannot read, such as one with brackets.
+    bool read = true;
+};
+
+/// The terms of a sum: the expression split at its additions. "0" is a sum of no terms.
+[[nodiscard]] std::vector<Term> parse_sum(const std::string& expression, const Template& t);
+
+/// The text of a term, "q_hat * lift_q", and of a sum of terms ("0" for none).
+[[nodiscard]] std::string term_text(const std::string& factor, const std::string& name);
+[[nodiscard]] std::string sum_text(const std::vector<Term>& terms);
+
+/// A table of any number of inputs: its axes, and its values with the last input's varying
+/// fastest, as Flukt lays them out.
+struct TableN {
+    /// The columns read: the inputs', in the axes' order, and the values'.
+    std::vector<std::string> input_columns;
+    std::string value_column;
+    std::vector<std::vector<double>> axes;
+    std::vector<double> values;
+};
+
+/// Reads a CSV table of `inputs` (if empty, the columns named like one of `allowed`, in the
+/// columns' order): for one input, two columns, as read_csv_table; for two, a grid as Flukt
+/// reads one (a corner cell and the second input's points in the first row, the first input's
+/// in the first column) or columns; for more, a column for each input and one of values, with
+/// a row for each point of the grid, in any order. Columns are found by the inputs' names, in
+/// full ("aero.alpha") or their last part ("alpha"); inputs not found are in the first columns,
+/// in order, if those found are where that order puts them. The values' column is `value_column`, or
+/// the one named `preferred`, or the only one left. Fills `inputs` if it was empty. Throws
+/// rigg::Error naming `source` and the line for anything else.
+[[nodiscard]] TableN read_table(const std::string& text, const std::string& source, std::vector<std::string>& inputs,
+                                const std::vector<std::string>& allowed, const std::string& input_column,
+                                const std::string& value_column, const std::string& preferred);
+
+/// The ranges of a table's inputs, from the table written in place or its file (CSV or
+/// JSON); nothing if they cannot be read.
+[[nodiscard]] std::optional<Ranges> table_ranges(const json& def, const std::string& folder, const Files& files);
 
 /// The vehicle's reference area or length ("reference_area", "m^2"). Throws rigg::Error if it
 /// is not a number.
 [[nodiscard]] double vehicle_reference(const json& v, const char* key, const char* unit);
+
+/// The text without spaces, tabs and carriage returns at its ends.
+[[nodiscard]] std::string trim(std::string_view s);
+/// A finite number written in full, with '.' as the decimal point.
+[[nodiscard]] bool parse_number(std::string_view text, double& out);
+/// The text in lower case (ASCII).
+[[nodiscard]] std::string lower(std::string s);
 
 /// x to twelve significant digits.
 [[nodiscard]] double round12(double x);

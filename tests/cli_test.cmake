@@ -115,3 +115,19 @@ rigg_run(0 "Ran barrowman, drag, components and motor on the inputs of methods/v
          generate methods/vehicle.jsonc)
 rigg_run(0 "Nothing changed" generate methods/vehicle.jsonc --method barrowman,motor)
 rigg_run(0 "Made by rigg generate:\n  barrowman   up to date\n  drag        up to date" check methods/scenarios/launch.jsonc --run)
+
+# The aircraft: sums of terms, and tables of several inputs in other units and signs.
+rigg_run(0 "aircraft\\.tables +version 1 +Aircraft from tables" templates)
+rigg_run(0 "Wrote 7 files from the template aircraft\\.tables" new jet --template aircraft.tables)
+rigg_run(0 "  c_lift +a sum of 6 terms\n      lift_basic: a table in data/lift_basic\\.csv\n      lift_flaps: a table written in place\n.*      q_hat [*] lift_q: a number"
+         check jet/vehicle.jsonc)
+file(WRITE "${WORK_DIR}/cl_tunnel.csv" "mach\\alpha,-10,0,10,20\n0,-0.8,0.1,1.0,1.3\n0.6,-0.9,0.1,1.1,1.4\n")
+rigg_run(0 "Imported the table cl_tunnel for the term cl_tunnel of c_lift: 8 points, aero\\.mach from 0 to 0\\.6 and aero\\.alpha from -0\\.174533 to 0\\.349066, in the vehicle file\\.\n  converted: aero\\.alpha from deg to rad\nAdded the term cl_tunnel to the sum c_lift at setup\\.variables\\.c_lift\\."
+         import jet/vehicle.jsonc cl_tunnel.csv --slot c_lift --inputs aero.mach,alpha --input-unit alpha=deg --fill)
+file(WRITE "${WORK_DIR}/clda.csv" "mach,clda\n0,-0.0022\n0.8,-0.0018\n")
+rigg_run(0 "Imported the table clda for the term aileron [*] clda of c_roll: 2 points, aero\\.mach from 0 to 0\\.8, in the vehicle file\\.\n  converted: aileron the other way round\n  converted: values from 1/deg to 1/rad\n  converted: reference span 9\\.5 m to 10 m"
+         import jet/vehicle.jsonc clda.csv --slot c_roll --factor aileron --negate aileron --unit 1/deg --reference-span "9.5 m" --fill)
+rigg_run(0 "  c_roll +a sum of 6 terms\n.*      aileron [*] clda: a table written in place" check jet/vehicle.jsonc)
+rigg_run(1 "give each input's unit by name, such as alpha=deg" import jet/vehicle.jsonc cl_tunnel.csv --slot c_lift --inputs aero.mach,alpha --input-unit deg --id cl2)
+rigg_run(2 "--input-unit takes a unit, or <input>=<unit> for each input, not \"alpha=\"" import jet/vehicle.jsonc cl_tunnel.csv --slot c_lift --input-unit alpha=)
+rigg_run(0 "a scenario flying jet/vehicle\\.jsonc\nFlukt: accepts it; it ran to 120 s" check jet/scenarios/level_flight.jsonc --run)

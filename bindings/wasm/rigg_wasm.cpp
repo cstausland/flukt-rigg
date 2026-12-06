@@ -409,8 +409,10 @@ EMSCRIPTEN_BINDINGS(rigg) {
     register_type<CreateOptions>("{ name?: string; overwrite?: boolean; templates?: string[] } | undefined");
     register_type<CheckOptions>("{ run?: boolean; flukt?: boolean; templates?: string[] } | undefined");
     register_type<ImportOptions>(
-        "{ slot: string; id?: string; column?: string; input_column?: string; unit?: string; input_unit?: string; "
-        "reference_area?: number | string; reference_length?: number | string; per?: \"L/V\" | \"L/(2V)\"; "
+        "{ slot: string; inputs?: string[] | string; factor?: string; id?: string; column?: string; "
+        "input_column?: string; unit?: string; input_unit?: string | Record<string, string>; negate?: string[] | string; "
+        "reference_area?: number | string; reference_length?: number | string; reference_span?: number | string; "
+        "reference_chord?: number | string; per?: \"L/V\" | \"L/(2V)\"; "
         "origin?: number | string; forward?: boolean; out_of_range?: \"clamp\" | \"linear\" | \"error\"; "
         "place?: \"automatic\" | \"inline\" | \"file\"; overwrite?: boolean; fill?: boolean; phase?: string; "
         "profile?: string; mode?: string; templates?: string[] }");
@@ -420,7 +422,9 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "{ name: string; version: number; title: string; description: string; origin: string; vehicle: string; "
         "scenarios: { name: string; file: string; description: string }[]; "
         "slots: { name: string; title: string; description: string; unit: string; inputs: string[]; at: string; "
-        "required: boolean; kind: string; default: unknown }[]; "
+        "required: boolean; kind: string; default: unknown; any_inputs?: boolean; terms?: \"force\" | \"moment\"; "
+        "length?: string }[]; "
+        "factors: { name: string; title: string; unit: string; rate_length?: string }[]; unbounded_inputs: string[]; "
         "methods: { name: string; title: string; description: string; "
         "fills: { slot: string; output: string; phase?: string }[]; parameters: Record<string, string> }[]; "
         "example_inputs: boolean; warnings: { name: string; title: string; limits: Record<string, number | string> }[]; "
@@ -429,6 +433,7 @@ EMSCRIPTEN_BINDINGS(rigg) {
     register_type<CheckReport>("Record<string, any>");
     register_type<ImportResult>(
         "{ id: string; file: string; points: number; input: string; input_min: number; input_max: number; "
+        "inputs: { input: string; min: number; max: number }[]; term?: string; "
         "conversions: string[]; filled: { places: string[]; changes: string[] } }");
     register_type<FillResult>("{ places: string[]; changes: string[] }");
     register_type<UpdateResult>("{ from: number; to: number; changes: string[] }");

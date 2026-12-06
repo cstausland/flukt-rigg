@@ -51,21 +51,29 @@ void usage(std::FILE* out) {
                  "  rigg adopt <vehicle file> --template <name>\n"
                  "      Marks a vehicle file written by hand as made from a template it fits,\n"
                  "      by adding the extension flukt.rigg. Nothing else in it changes.\n"
-                 "  rigg import <vehicle file> <table file> --slot <slot> [--id <id>]\n"
-                 "              [--column <name>] [--input-column <name>] [--unit <unit>]\n"
-                 "              [--input-unit <unit>] [--reference-area <area>]\n"
-                 "              [--reference-length <length>] [--per L/V] [--origin <length>]\n"
-                 "              [--forward] [--out-of-range clamp|linear|error] [--inline | --file]\n"
-                 "              [--overwrite] [--fill [--phase <name> [--profile <name>] | --mode <name>]]\n"
+                 "  rigg import <vehicle file> <table file> --slot <slot> [--inputs <name>,...]\n"
+                 "              [--factor <name>] [--id <id>] [--column <name>] [--input-column <name>]\n"
+                 "              [--unit <unit>] [--input-unit <unit> | <input>=<unit>,...]\n"
+                 "              [--negate <name>,...] [--reference-area <area>]\n"
+                 "              [--reference-length | --reference-span | --reference-chord <length>]\n"
+                 "              [--per L/V] [--origin <length>] [--forward]\n"
+                 "              [--out-of-range clamp|linear|error] [--inline | --file] [--overwrite]\n"
+                 "              [--fill [--phase <name> [--profile <name>] | --mode <name>]]\n"
                  "      Converts a table (CSV) from the convention it is given in to the\n"
                  "      template's, and adds it to the vehicle file under its ID (from the file's\n"
                  "      name if not given): in the file if it has at most ten points, else in\n"
-                 "      data/<id>.csv beside it. --unit is the values' unit (1/deg, mm, lbf);\n"
-                 "      --reference-area and --reference-length the reference of coefficients\n"
+                 "      data/<id>.csv (data/<id>.json beyond two inputs) beside it. A table of\n"
+                 "      two inputs is a grid or columns, of more columns; --inputs names them,\n"
+                 "      if the columns do not. For a sum of terms, the table is a term, which\n"
+                 "      --factor multiplies (a rate, or a control for a derivative). --unit is the\n"
+                 "      values' unit (1/deg, mm, lbf), --input-unit the inputs' (alpha=deg);\n"
+                 "      --negate the inputs or the factor whose sign is the other way round;\n"
+                 "      --reference-area and the lengths the reference of coefficients\n"
                  "      (\"127 cm^2\"); --per L/V damping per omega L/V instead of L/(2V);\n"
                  "      --origin and --forward where positions are measured from, as a distance\n"
                  "      aft of the vehicle's reference point, and whether forward. --fill also\n"
-                 "      fills the slot with it. See templates.md, \"Importing tables\".\n"
+                 "      fills the slot with it, or adds the term to the sum. See templates.md,\n"
+                 "      \"Importing tables\".\n"
                  "  rigg fill <vehicle file> <slot> <table ID or number>\n"
                  "            [--phase <name> [--profile <name>] | --mode <name>]\n"
                  "  rigg fill <vehicle file> <slot> --reset (--phase <name> [--profile <name>] | --mode <name>)\n"
@@ -103,7 +111,8 @@ public:
 // Options that take a value, and options that are flags.
 const std::vector<std::string_view> value_options{
     "--templates", "--template", "--name", "--slot", "--id", "--column", "--input-column", "--unit",
-    "--input-unit", "--reference-area", "--reference-length", "--per", "--origin", "--out-of-range",
+    "--input-unit", "--reference-area", "--reference-length", "--reference-span", "--reference-chord", "--per",
+    "--origin", "--out-of-range", "--inputs", "--factor", "--negate",
     "--phase", "--profile", "--mode", "--method", "--slots"};
 const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
                                                  "--inline", "--file", "--fill", "--reset", "--example", "--force"};
@@ -171,6 +180,23 @@ void allow(const Args& a, std::initializer_list<std::string_view> allowed, std::
                                           : std::to_string(positional) + (most > positional ? " or " + std::to_string(most) : "") +
                                                 " arguments; rigg --help shows them"));
     }
+}
+
+/// Names separated by commas: "aero.alpha,elevator".
+std::vector<std::string> names(const std::string& text) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    while (start <= text.size() && !text.empty()) {
+        const std::size_t comma = std::min(text.find(',', start), text.size());
+        std::string name = text.substr(start, comma - start);
+        name.erase(0, name.find_first_not_of(' '));
+        name.erase(name.find_last_not_of(' ') + 1);
+        if (!name.empty()) {
+            out.push_back(name);
+        }
+        start = comma + 1;
+    }
+    return out;
 }
 
 /// A quantity given to an option as "<number> [unit]", in `si`.
@@ -243,10 +269,17 @@ int command_template(const Args& a, const rigg::Files& files) {
     std::size_t unit_width = 0;
     std::size_t over_width = 0;
     std::vector<std::string> overs;
+    // The inputs of the sums' terms, listed once below the slots for each set of them.
+    std::vector<std::vector<std::string>> term_inputs;
     for (const rigg::Slot& s : t.slots) {
         std::string over = "a single value";
-        if (!s.inputs.empty()) {
-            over = "over";
+        if (!s.terms.empty()) {
+            over = "a sum of " + s.terms + " terms";
+            if (std::find(term_inputs.begin(), term_inputs.end(), s.inputs) == term_inputs.end()) {
+                term_inputs.push_back(s.inputs);
+            }
+        } else if (!s.inputs.empty()) {
+            over = s.any_inputs ? "over any of" : "over";
             for (std::size_t i = 0; i < s.inputs.size(); ++i) {
                 over += (i == 0 ? " " : ", ") + s.inputs[i];
             }
@@ -260,6 +293,23 @@ int command_template(const Args& a, const rigg::Files& files) {
         const rigg::Slot& s = t.slots[i];
         std::printf("  %s  %s  %s  %s\n", pad(s.name, width).c_str(), pad(s.unit, unit_width).c_str(),
                     pad(overs[i], over_width).c_str(), s.title.c_str());
+    }
+    for (const std::vector<std::string>& inputs : term_inputs) {
+        std::string names;
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            names += (i == 0 ? "" : ", ") + inputs[i];
+        }
+        std::printf("The terms' tables may be over any of %s.\n", names.c_str());
+    }
+    if (!t.factors.empty()) {
+        std::size_t factor_width = 0;
+        for (const rigg::Factor& f : t.factors) {
+            factor_width = std::max(factor_width, f.name.size());
+        }
+        std::printf("Factors of terms, which a term's table is per:\n");
+        for (const rigg::Factor& f : t.factors) {
+            std::printf("  %s  %s  %s\n", pad(f.name, factor_width).c_str(), pad(f.unit, 3).c_str(), f.title.c_str());
+        }
     }
     std::printf("\nStarting files: %zu, with the vehicle file %s\n", t.files.size() - t.example_files.size(),
                 t.vehicle.c_str());
@@ -339,6 +389,23 @@ std::string describe_fill(const json& s) {
     }
     if (kind == "removed") {
         return "removed";
+    }
+    if (kind == "sum") {
+        if (!s.contains("terms") || s.at("terms").empty()) {
+            return "a sum of no terms (zero)";
+        }
+        std::string out = "a sum of " + std::to_string(s.at("terms").size()) + " terms";
+        for (const json& term : s.at("terms")) {
+            const std::string term_kind = str(term, "kind");
+            const std::string term_file = str(term, "file");
+            out += "\n      " + str(term, "term") + ": " +
+                   (term_kind == "table"          ? (term_file.empty() ? std::string("a table") : "a table in " + term_file)
+                    : term_kind == "inline_table" ? std::string("a table written in place")
+                    : term_kind == "number"       ? std::string("a number")
+                    : term_kind == "expression"   ? std::string("an expression, which Rigg does not check")
+                                                  : std::string("a term Rigg cannot read, which it does not check"));
+        }
+        return out;
     }
     return "another kind of variable";
 }
@@ -546,10 +613,14 @@ std::string describe_place(const std::string& pointer) {
     return rigg::jsonc::describe_pointer(pointer);
 }
 
-void print_fill(const rigg::FillResult& r, const std::string& slot, const json& value) {
+void print_fill(const rigg::FillResult& r, const std::string& slot, const json& value, bool term = false) {
     const std::string what = value.is_string() ? value.get<std::string>() : value.dump();
     for (const std::string& place : r.places) {
-        std::printf("Filled the slot %s with %s at %s.\n", slot.c_str(), what.c_str(), describe_place(place).c_str());
+        if (term) {
+            std::printf("Added the term %s to the sum %s at %s.\n", what.c_str(), slot.c_str(), describe_place(place).c_str());
+        } else {
+            std::printf("Filled the slot %s with %s at %s.\n", slot.c_str(), what.c_str(), describe_place(place).c_str());
+        }
     }
     for (const std::string& change : r.changes) {
         std::printf("Changed the %s.\n", change.c_str());
@@ -557,9 +628,10 @@ void print_fill(const rigg::FillResult& r, const std::string& slot, const json& 
 }
 
 int command_import(const Args& a, rigg::Files& files) {
-    allow(a, {"--slot", "--id", "--column", "--input-column", "--unit", "--input-unit", "--reference-area",
-              "--reference-length", "--per", "--origin", "--forward", "--out-of-range", "--inline", "--file",
-              "--overwrite", "--fill", "--phase", "--profile", "--mode"},
+    allow(a, {"--slot", "--inputs", "--factor", "--id", "--column", "--input-column", "--unit", "--input-unit",
+              "--negate", "--reference-area", "--reference-length", "--reference-span", "--reference-chord", "--per",
+              "--origin", "--forward", "--out-of-range", "--inline", "--file", "--overwrite", "--fill", "--phase",
+              "--profile", "--mode"},
           2);
     if (!a.has("--slot")) {
         throw UsageError("rigg import needs --slot <slot>: the slot the table is for");
@@ -575,13 +647,33 @@ int command_import(const Args& a, rigg::Files& files) {
     o.id = a.value("--id");
     o.input_column = a.value("--input-column");
     o.value_column = a.value("--column");
+    o.inputs = names(a.value("--inputs"));
+    o.factor = a.value("--factor");
     o.convention.unit = a.value("--unit");
-    o.convention.input_unit = a.value("--input-unit");
+    // One unit, or a unit for each input by name: alpha=deg,elevator=deg.
+    if (const std::string units = a.value("--input-unit"); units.find('=') == std::string::npos) {
+        o.convention.input_unit = units;
+    } else {
+        for (const std::string& item : names(units)) {
+            const std::size_t equals = item.find('=');
+            if (equals == std::string::npos || equals == 0 || equals + 1 == item.size()) {
+                throw UsageError("--input-unit takes a unit, or <input>=<unit> for each input, not \"" + item + "\"");
+            }
+            o.convention.input_units[item.substr(0, equals)] = item.substr(equals + 1);
+        }
+    }
+    o.convention.negate = names(a.value("--negate"));
     if (a.has("--reference-area")) {
         o.convention.reference_area = quantity("--reference-area", a.value("--reference-area"), "m^2", "m^2");
     }
     if (a.has("--reference-length")) {
         o.convention.reference_length = quantity("--reference-length", a.value("--reference-length"), "m", "m");
+    }
+    for (const char* option : {"--reference-span", "--reference-chord"}) {
+        if (a.has(option)) {
+            o.convention.reference_lengths[std::string("reference_") + (option + 12)] =
+                quantity(option, a.value(option), "m", "m");
+        }
     }
     if (a.has("--per")) {
         const std::string per = a.value("--per");
@@ -610,14 +702,20 @@ int command_import(const Args& a, rigg::Files& files) {
     o.where = fill_place(a);
     const rigg::Catalogue c = catalogue(a, files);
     const rigg::ImportResult r = rigg::import_table(a.positional[0], a.positional[1], c, files, o);
-    std::printf("Imported the table %s for the slot %s: %zu points, %s from %s to %s, %s.\n", r.id.c_str(),
-                o.slot.c_str(), r.points, r.input.c_str(), number(r.input_min).c_str(), number(r.input_max).c_str(),
-                r.file.empty() ? "in the vehicle file" : ("in " + r.file).c_str());
+    std::string over;
+    for (std::size_t k = 0; k < r.inputs.size(); ++k) {
+        over += (k == 0 ? "" : k + 1 == r.inputs.size() ? " and " : ", ") + r.inputs[k] + " from " +
+                number(r.ranges[k].first) + " to " + number(r.ranges[k].second);
+    }
+    const std::string where = r.file.empty() ? "in the vehicle file" : "in " + r.file;
+    std::printf("Imported the table %s for %s: %zu points, %s, %s.\n", r.id.c_str(),
+                r.term.empty() ? ("the slot " + o.slot).c_str() : ("the term " + r.term + " of " + o.slot).c_str(), r.points,
+                over.c_str(), where.c_str());
     for (const std::string& conversion : r.conversions) {
         std::printf("  converted: %s\n", conversion.c_str());
     }
     if (o.fill) {
-        print_fill(r.filled, o.slot, r.id);
+        print_fill(r.filled, o.slot, r.term.empty() ? r.id : r.term, !r.term.empty());
     }
     return exit_ok;
 }

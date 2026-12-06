@@ -2,7 +2,7 @@
 
 A template describes one kind of vehicle at one level of detail: a fin-stabilised rocket, a propeller aircraft. It says what the user fills in, the **slots**, and how Flukt's models read them, and it comes with starting files: a vehicle file, scenarios and tables, all ordinary Flukt files. `rigg new` copies them into a folder of the user's; from then on the Flukt files are all there is.
 
-Templates are data. Rigg has its templates built in (`templates/` in this repository), and reads templates of your own from folders you name (`--templates <folder>`, or the environment variable `RIGG_TEMPLATES`). This page describes the format, the extension Rigg writes into vehicle files, and the first template.
+Templates are data. Rigg has its templates built in (`templates/` in this repository), and reads templates of your own from folders you name (`--templates <folder>`, or the environment variable `RIGG_TEMPLATES`). This page describes the format, the extension Rigg writes into vehicle files, and the built-in templates: `rocket.passive_axisymmetric` and `aircraft.tables`.
 
 ## A template's folder
 
@@ -73,6 +73,8 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
 | `vehicle` | Required: the starting vehicle file, in the template's folder |
 | `scenarios` | The starting scenarios by name: each with its `file` and a `description` |
 | `slots` | Required: what the user fills in (below), in the order front ends show them |
+| `factors` | What the terms of sums may multiply their tables by, by name (below, "Sums of terms") |
+| `unbounded_inputs` | Inputs whose tables hold their last value beyond their range by design, such as the height in a table of ground effect: Rigg does not narrow the envelope to them (below, "Importing tables") |
 | `rules` | What a vehicle file must meet to fit the template (below) |
 | `updates` | How `rigg update` brings files made with older versions up to this one (below, "Versions") |
 | `methods` | The methods that can compute slots from the inputs, by name (below, "Methods") |
@@ -91,6 +93,9 @@ A slot is a quantity the user fills in, usually with a table they already have: 
 | `description` | What it is, and its convention: where it is measured from, what it is per |
 | `unit` | Its unit, as Flukt writes units (`1/rad`, `m`, `kg m^2`); `1` for a pure number, the default |
 | `inputs` | The variables its table is over, in order: `["aero.mach"]`, `["time"]`. Without it, the slot takes a single value |
+| `inputs_from` | Instead of `inputs`: the variables its table may be over, any of them, in any order: `["aero.mach", "geo.altitude", "engine_throttle"]` |
+| `terms` | For a sum of terms (below): `"force"` or `"moment"`, the kind of coefficient it adds up. Its unit is `1` and it gives `inputs_from` |
+| `length` | For a sum of moment terms: the slot that holds its reference length, such as `reference_span` |
 | `at` | Where it is in the vehicle file, as a JSON pointer. The default is the variable of the slot's name, `/setup/variables/<name>` |
 | `required` | Whether the vehicle must fill it; `true` by default |
 | `kind` | What kind of quantity it is, which says how `rigg import` converts a table given in another convention (below): `quantity` (the default), `force_coefficient`, `moment_coefficient`, `damping_coefficient`, `rate_force_coefficient` or `position` |
@@ -115,6 +120,24 @@ A slot can be filled in four ways, and `rigg check` shows which:
 | An expression, or a variable that holds one | `"cld": "2.5 * cld_tunnel"` | nothing: it says so in a note, unless it is the slot's `default` |
 
 A slot without inputs takes a single value; a table there is an error.
+
+### Sums of terms
+
+An aircraft's coefficients are built up from many tables, as JSBSim builds them: the lift of the clean wing over the angle of attack and the Mach number, the flaps' increment, the elevator's derivative, the damping by the pitch rate, the ground effect. A slot with `terms` is such a sum: a variable whose value adds up terms, each a table, or a table times one of the template's **factors**:
+
+```jsonc
+"c_lift": "lift_basic + lift_flaps + elevator * lift_elevator + q_hat * lift_q + alpha_dot_hat * lift_alpha_dot"
+```
+
+Each term's table may be over any of the slot's `inputs_from`, in any order; a term may also be a number, or a variable that holds one. `"0"` is a sum of no terms. The factors are the template's:
+
+| Key | Meaning |
+|---|---|
+| `title` | Required: the factor's name for people, with its convention: `"Elevator, positive trailing edge down"` |
+| `unit` | Its unit: `rad` for an angle or a control, `1` (the default) for a pure number. A term's table is per this unit |
+| `rate_length` | For a rate made non-dimensional by a length over twice the airspeed, such as q c / (2 V): the slot that holds the length. The unit is `1` |
+
+`rigg check` shows each term and checks it as it checks a slot's table. A term it cannot read, such as one with brackets, a subtraction, or a product of two tables, it notes as unchecked, as it notes a term whose variable is an expression; Flukt flies them all the same. `rigg import --factor` converts a table for a term (below) and `--fill` adds the term to the sum, or replaces the term of the same table; `rigg fill` fills a sum only with terms it can read.
 
 **Modes and phases.** A slot under `/setup` may be filled differently in a mode or a phase, at the same place under theirs: `"variables": {"cd": "cd_power_off"}` in a coasting phase switches the drag to another table. Rigg checks each of these as it checks the setup, and the table may be among the variables of the mode or the phase, or of the setup. Removing a slot in a mode or a phase (`null`) is an error, since the layout still reads it.
 
@@ -174,10 +197,15 @@ Users' tables come in many conventions: per degree, on another reference area, w
 | `damping_coefficient` | The reference area and the square of the length, C' S' L'^2 / (S L^2), and the normalisation of the rate: a coefficient per omega L / V is twice as large per omega L / (2 V) | `--reference-area`, `--reference-length`, `--per L/V` |
 | `rate_force_coefficient` | A force per rate, such as the normal force from the pitch rate: the reference area and the length, C' S' L' / (S L), and the rate's normalisation as for damping | `--reference-area`, `--reference-length`, `--per L/V` |
 | `position` | The origin and the direction: a distance x from an origin o metres aft of the vehicle's reference point becomes o + x, or o - x if x counts forward | `--origin`, `--forward` |
+| a term of a force sum | The reference area, as a force coefficient; with a rate as its factor, also the rate's length and normalisation, as a rate force coefficient | `--reference-area`, `--reference-span`, `--reference-chord`, `--per L/V` |
+| a term of a moment sum | The reference area and the sum's length, as a moment coefficient; with a rate as its factor, also the rate's length, as damping | the same |
+| a term with a factor | The values per the factor's unit: a derivative per degree of elevator is converted to per radian with `--unit 1/deg`; and the factor's sign, with `--negate`, for an aileron positive to the left | `--factor`, `--unit`, `--negate` |
+
+**Tables of several inputs.** A table for a slot over several inputs, or for a term, may be over two or more. A CSV file of two inputs is a grid, as Flukt reads one: a corner cell, the second input's points along the first row and the first input's down the first column, and a value at each point; or columns. A file of columns has one for each input and one of values, a row for each point of the grid, in any order. Rigg finds the inputs' columns by their names, in full (`aero.alpha`) or by their last part (`alpha`); `--inputs` names the inputs in the order of the axes where the columns do not, and the inputs not found by name are then the first columns, in order. Each input's unit and sign converts on its own: `--input-unit alpha=deg,altitude=ft` and `--negate aileron` (the axis is turned round and its values with it). A table of three or more inputs goes into `data/<id>.json`, Flukt's JSON table with the last input varying fastest.
 
 The vehicle's reference area and length are its own settings (`setup.vehicle.reference_area` and `reference_length`), which must be numbers when a coefficient converts: fill them first. A table of at most ten points goes into the vehicle file, a larger one into `data/<id>.csv` beside it, with a comment saying where it came from and what was converted. Converted values are written to twelve significant digits.
 
-**The envelope.** When a table fills a slot (`rigg import --fill`, or `rigg fill`), Rigg narrows the vehicle's `envelope` for the table's input to the table's range, where the envelope is wider, so that Flukt warns when a flight leaves the tables (Flukt's `docs/vehicles.md`). Tables of time are left out, since a motor's tables end at burnout on purpose. A missing lower limit is added only above zero, since Mach numbers start there. Rigg never widens the envelope: after replacing a table with a wider one, widen it by hand.
+**The envelope.** When a table fills a slot (`rigg import --fill`, or `rigg fill`), Rigg narrows the vehicle's `envelope` for each of the table's inputs to the table's range, where the envelope is wider, so that Flukt warns when a flight leaves the tables (Flukt's `docs/vehicles.md`). Tables of time are left out, since a motor's tables end at burnout on purpose, and so are the template's `unbounded_inputs`, such as the height of a table of ground effect, beyond which the effect is zero. A missing lower limit is added only above zero, since Mach numbers start there. Rigg never widens the envelope: after replacing a table with a wider one, widen it by hand.
 
 ## The extension
 
@@ -278,3 +306,82 @@ Flukt's body axes point forward from a reference point, here the nose tip, so th
 **Parameters and outputs.** `cn_factor`, `ca_factor` and `thrust_factor` have uncertainties, so that a Monte Carlo study can vary the tables (`docs/design.md`, section 4); `fin_cant` is the fins' cant angle, zero by default. The variable `static_margin` is the centre of pressure's distance behind the centre of mass in reference lengths; the starting scenario records it.
 
 The starting tables are made up, from Flukt's example rocket: 25 kg at lift-off, a motor of 6.9 kN s, 2.5 km to the apogee at Mach 0.73, a static margin of 2.7 to 3.2 calibres. Replace them with your own. `docs/simplifications.md` lists what the template leaves out.
+
+## aircraft.tables
+
+An aircraft described by tables, as JSBSim describes one and as NASA's F-16 is published: aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number, the height above the ground and the controls, with damping by the body's rates; a jet engine whose thrust and fuel flow are tables of the Mach number, the altitude and the throttle; the empty aircraft's mass properties, and the fuel the engine uses up. It starts in flight: the layout has no landing gear and no control system (`docs/design.md`, section 17). Propellers belong to `aircraft.propeller`, a template to come.
+
+### Conventions
+
+As JSBSim's, in SI units:
+
+- **Units:** SI, angles in radians. `rigg import --input-unit alpha=deg` converts an input from degrees, `--unit 1/deg` a derivative.
+- **Forces** in the wind axes: drag along the airflow and against it, side force to the right across it, lift up across it in the plane of symmetry. **Moments** about the body axes, at the aerodynamic reference point: rolling (on the span) positive right wing down, pitching (on the chord) nose up, yawing (on the span) nose right.
+- **Controls:** elevator positive trailing edge down, aileron positive rolling right, rudder positive trailing edge left, flaps positive down, all in radians; speed brake 0 to 1. A table with a control the other way round, as NASA's F-16's aileron, imports with `--negate`.
+- **Rates:** p b / (2 V), q c / (2 V), r b / (2 V), alpha-dot c / (2 V), beta-dot b / (2 V), with b the span, c the chord and V the airspeed: JSBSim's `bi2vel` and `ci2vel`. A table per q c / V imports with `--per L/V`.
+- **Positions:** stations (aft) and waterlines (up), in metres, from a datum of the user's choice, which is the vehicle's reference point; the aircraft is symmetric, so they lie in its plane of symmetry.
+
+### Slots
+
+| Slot | Unit | Over | Convention |
+|---|---|---|---|
+| `c_drag`, `c_side`, `c_lift` | 1 | sums of terms | Drag, side force and lift coefficients, in the wind axes |
+| `c_roll`, `c_pitch`, `c_yaw` | 1 | sums of terms | Rolling, pitching and yawing moment coefficients, about the body axes at the aerodynamic reference point; on the span, the chord and the span |
+| `reference_area` | m^2 | | Reference area, usually the wing's |
+| `reference_span` | m | | Reference length of the rolling and yawing moments, and of the roll and yaw rates: usually the span |
+| `reference_chord` | m | | Reference length of the pitching moment and of the pitch rate: usually the mean aerodynamic chord |
+| `aero_station`, `aero_waterline` | m | | The aerodynamic reference point, often a quarter of the mean aerodynamic chord |
+| `thrust` | N | any of Mach number, altitude, engine throttle | Thrust of the engines together, along the body x axis |
+| `fuel_flow` | kg/s | the same | Fuel the engines use |
+| `engine_time_constant` | s | | Time constant of the engine's lag behind the throttle; zero for none |
+| `thrust_station`, `thrust_waterline` | m | | The point the thrust acts through |
+| `empty_mass` | kg | | Mass of the aircraft without its fuel |
+| `empty_cg_station`, `empty_cg_waterline` | m | | The empty aircraft's centre of mass |
+| `empty_ixx`, `empty_iyy`, `empty_izz` | kg m^2 | | The empty aircraft's moments of inertia about its centre of mass |
+| `empty_ixz` | kg m^2 | | The empty aircraft's product of inertia, the integral of x z dm in the body axes (x forward, z down), usually positive. The inertia tensor holds it negated |
+| `fuel_mass` | kg | | The fuel at the start |
+| `fuel_station`, `fuel_waterline` | m | | The fuel's centre of mass |
+
+The sums' terms may be over the angle of attack `aero.alpha`, the sideslip `aero.beta`, the Mach number `aero.mach`, `height_over_span` (the height above the ground over the span, for ground effect), and the controls `elevator`, `aileron`, `rudder`, `flaps` and `speed_brake`. Their factors are the rates `p_hat`, `q_hat`, `r_hat`, `alpha_dot_hat` and `beta_dot_hat`, the angles `aero.alpha` and `aero.beta`, and the controls.
+
+### Layout
+
+```jsonc
+"motion": { "type": "6dof", "variable_mass": false },
+"vehicle": {
+  "reference_area": 18.0,
+  "parts": {
+    "empty": { "mass": "empty_mass", "center_of_mass": ["-empty_cg_station", 0, "-empty_cg_waterline"],
+               "inertia": ["empty_ixx", 0, "-empty_ixz", 0, "empty_iyy", 0, "-empty_ixz", 0, "empty_izz"] },
+    "fuel": { "mass": { "initial": 900.0, "rate": "-engine.mass_flow" },
+              "center_of_mass": ["-fuel_station", 0, "-fuel_waterline"] }
+  }
+},
+"models": {
+  "aerodynamics": {
+    "type": "coefficients", "force_axes": "wind",
+    "force_coefficients": ["drag_factor * c_drag", "side_factor * c_side", "lift_factor * c_lift"],
+    "moment_coefficients": ["roll_factor * c_roll", "pitch_factor * c_pitch", "yaw_factor * c_yaw"],
+    "reference_span": 10.0, "reference_chord": 1.9,
+    "reference_point": ["-aero_station", 0, "-aero_waterline"]
+  },
+  "engine": {
+    "type": "thrust",
+    "reference_force": "if(vehicle.fuel.mass > 0, thrust_factor * thrust, 0)",
+    "propellant_flow": "if(vehicle.fuel.mass > 0, fuel_flow, 0)",
+    "position": ["-thrust_station", 0, "-thrust_waterline"]
+  }
+}
+```
+
+The factors are variables of fixed definitions, `"q_hat": "aero.angular_velocity.y * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))"` and so on, with the rates relative to the air, which turbulence can turn; and `"height_over_span": "geo.height_above_terrain / aerodynamics.reference_span"`.
+
+**Mass.** The empty aircraft and the fuel are two Flukt parts, which Flukt adds up, so the centre of mass and the inertia follow the fuel as the engine uses it. The fuel is a point mass at its centre, as JSBSim's tanks are unless they are given a size. Other parts may be added beside them: stores, a pilot. As in JSBSim, the flight leaves out the terms of the changing mass (`"variable_mass": false`), which for an aircraft are far smaller than its tables' accuracy.
+
+**The engine** follows the throttle with the lag `engine_time_constant`: `engine_lag` integrates towards `throttle`, and `engine_throttle`, the input of the thrust and fuel flow tables, is `engine_lag`, or `throttle` itself with no lag. When the fuel runs out, the thrust and the fuel flow stop.
+
+**The controls.** Each control is its trimmed position plus the pilot's input: `"elevator": "elevator_trim + elevator_input"`, and so for the aileron, the rudder and the throttle. The trims are stored variables a scenario's trim adjusts; the pilot's inputs, and the flaps and the speed brake, are the vehicle's inputs, zero unless a scenario gives them. The controls are not limited, and move at once; a control system, actuators or limits are Flukt models a user may add, which Rigg leaves alone.
+
+**Parameters and outputs.** `drag_factor`, `side_factor`, `lift_factor`, `roll_factor`, `pitch_factor`, `yaw_factor` and `thrust_factor` multiply the coefficients and the thrust, with uncertainties for Monte Carlo studies.
+
+**The starting files** are a made-up jet trainer of 4.5 tonnes, with a wing of 18 m^2, 10 m span and 1.9 m chord, and a single engine of 16 kN, whose tables use every kind of term: tables of one input in place and of two in files, numbers, and tables and numbers times factors. Its scenario `level_flight` trims it to level flight at 3000 m and 150 m/s, with the engine settled at the throttle (the trim adjusts `engine_lag` and zeroes `engine_settling`), and flies it for two minutes. `docs/simplifications.md` lists what the template leaves out.

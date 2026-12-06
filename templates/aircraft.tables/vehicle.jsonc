@@ -1,0 +1,204 @@
+// An aircraft described by tables, set up by Rigg from the template aircraft.tables. The six
+// coefficients (c_drag, c_side, c_lift, c_roll, c_pitch, c_yaw) are sums of terms, each term a
+// table or a table times a factor such as q_hat or elevator; the other slots, under
+// "variables", are numbers or tables. Import your own tables with rigg import, which adds a
+// term to a sum with --factor and --fill. The aircraft that comes with the template, a jet
+// trainer, is made up.
+//
+// Units are SI and angles radians. Positions are stations (aft) and waterlines (up) from the
+// datum, the vehicle's reference point: here the nose tip.
+//
+// Check it with:  rigg check vehicle.jsonc   or   flukt check vehicle.jsonc
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "New aircraft",
+  "description": "A jet aircraft described by tables",
+  "fidelity": "Rigid body with six degrees of freedom; aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number, the height above the ground and the controls, with damping by the body's rates; thrust and fuel flow from tables of the Mach number, the altitude and the throttle; the fuel a point mass that the engine uses up",
+
+  "parameters": {
+    "drag_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the drag coefficient",
+                     "uncertainty": { "normal": { "sd": 0.05 } } },
+    "side_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the side force coefficient",
+                     "uncertainty": { "normal": { "sd": 0.05 } } },
+    "lift_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the lift coefficient",
+                     "uncertainty": { "normal": { "sd": 0.03 } } },
+    "roll_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the rolling moment coefficient",
+                     "uncertainty": { "normal": { "sd": 0.05 } } },
+    "pitch_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the pitching moment coefficient",
+                      "uncertainty": { "normal": { "sd": 0.05 } } },
+    "yaw_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the yawing moment coefficient",
+                    "uncertainty": { "normal": { "sd": 0.05 } } },
+    "thrust_factor": { "value": 1.0, "unit": "1", "range": [0.8, 1.2], "description": "Factor on the engine's thrust",
+                       "uncertainty": { "normal": { "sd": 0.02 } } }
+  },
+  // The pilot's controls, added to the trimmed positions, and the flaps and the speed brake.
+  "inputs": {
+    "elevator_input": { "unit": "rad", "default": 0.0, "description": "Elevator from the pilot, positive trailing edge down, added to the trim" },
+    "aileron_input": { "unit": "rad", "default": 0.0, "description": "Aileron from the pilot, positive rolling right, added to the trim" },
+    "rudder_input": { "unit": "rad", "default": 0.0, "description": "Rudder from the pilot, positive trailing edge left, added to the trim" },
+    "throttle_input": { "unit": "1", "default": 0.0, "description": "Throttle from the pilot, added to the trim; 0 is idle and 1 full" },
+    "flaps": { "unit": "rad", "default": 0.0, "description": "Flaps, positive down" },
+    "speed_brake": { "unit": "1", "default": 0.0, "description": "Speed brake, 0 retracted to 1 out" }
+  },
+  "outputs": {
+    "aero.alpha": "Angle of attack",
+    "aero.mach": "Mach number",
+    "elevator": "Elevator, positive trailing edge down",
+    "throttle": "Throttle",
+    "engine.magnitude": "Thrust of the engine",
+    "engine.mass_flow": "Fuel flow of the engine",
+    "vehicle.fuel.mass": "Fuel on board"
+  },
+
+  // The ranges of the tables. rigg import narrows them to a table it imports.
+  "envelope": {
+    "aero.alpha": { "min": -0.2, "max": 0.5 },
+    "aero.beta": { "min": -0.3, "max": 0.3 },
+    "aero.mach": { "max": 0.85 },
+    "geo.altitude": { "max": 12000 },
+    "elevator": { "min": -0.4, "max": 0.4 },
+    "flaps": { "max": 0.7 }
+  },
+
+  "setup": {
+    "motion": { "type": "6dof", "variable_mass": false },
+
+    "variables": {
+      // The template's slots. The coefficients are sums of terms: tables, and tables times
+      // the template's factors.
+      "c_drag": "drag_basic + drag_beta + drag_elevator + drag_flaps + speed_brake * drag_speed_brake",
+      "c_side": "aero.beta * side_beta + rudder * side_rudder + p_hat * side_p + r_hat * side_r",
+      "c_lift": "lift_basic + lift_flaps + lift_ground + elevator * lift_elevator + q_hat * lift_q + alpha_dot_hat * lift_alpha_dot",
+      "c_roll": "aero.beta * roll_beta + aileron * roll_aileron + rudder * roll_rudder + p_hat * roll_p + r_hat * roll_r",
+      "c_pitch": "pitch_basic + pitch_flaps + elevator * pitch_elevator + speed_brake * pitch_speed_brake + q_hat * pitch_q + alpha_dot_hat * pitch_alpha_dot",
+      "c_yaw": "aero.beta * yaw_beta + aileron * yaw_aileron + rudder * yaw_rudder + p_hat * yaw_p + r_hat * yaw_r",
+      "aero_station": 5.1,
+      "aero_waterline": 0.0,
+      "thrust": "thrust_example",
+      "fuel_flow": "fuel_flow_example",
+      "engine_time_constant": 1.5,
+      "thrust_station": 10.0,
+      "thrust_waterline": 0.0,
+      "empty_mass": 3600.0,
+      "empty_cg_station": 4.95,
+      "empty_cg_waterline": -0.05,
+      "empty_ixx": 7000.0,
+      "empty_iyy": 24000.0,
+      "empty_izz": 30000.0,
+      "empty_ixz": 900.0,
+      "fuel_station": 4.8,
+      "fuel_waterline": 0.1,
+
+      // The factors of the terms: the rates made non-dimensional by the span or the chord over
+      // twice the airspeed (held above 1 m/s, where they are negligible).
+      "p_hat": "aero.angular_velocity.x * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
+      "q_hat": "aero.angular_velocity.y * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))",
+      "r_hat": "aero.angular_velocity.z * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
+      "alpha_dot_hat": "aero.alpha_rate * aerodynamics.reference_chord / (2 * max(aero.airspeed, 1))",
+      "beta_dot_hat": "aero.beta_rate * aerodynamics.reference_span / (2 * max(aero.airspeed, 1))",
+      "height_over_span": "geo.height_above_terrain / aerodynamics.reference_span",
+
+      // The controls: the trimmed positions, which a scenario's trim finds, and the pilot's.
+      "elevator": "elevator_trim + elevator_input",
+      "aileron": "aileron_trim + aileron_input",
+      "rudder": "rudder_trim + rudder_input",
+      "throttle": "throttle_trim + throttle_input",
+      "elevator_trim": { "initial": 0.0 },
+      "aileron_trim": { "initial": 0.0 },
+      "rudder_trim": { "initial": 0.0 },
+      "throttle_trim": { "initial": 0.5 },
+
+      // The engine follows the throttle with a lag. A trim adjusts engine_lag and zeroes
+      // engine_settling, so that the engine starts settled.
+      "engine_lag": { "initial": 0.5, "rate": "if(engine_time_constant > 0, (throttle - engine_lag) / engine_time_constant, 0)" },
+      "engine_throttle": "if(engine_time_constant > 0, engine_lag, throttle)",
+      "engine_settling": "throttle - engine_lag",
+
+      // The terms, by ID: tables, and numbers per their factor.
+      "drag_basic": { "table": "data/drag_basic.csv", "inputs": ["aero.mach", "aero.alpha"], "out_of_range": "clamp" },
+      "drag_beta": { "table": { "axes": [[-0.3, -0.15, 0, 0.15, 0.3]], "values": [0.05, 0.012, 0, 0.012, 0.05] },
+                     "inputs": ["aero.beta"], "out_of_range": "clamp" },
+      "drag_elevator": { "table": { "axes": [[-0.4, -0.2, 0, 0.2, 0.4]], "values": [0.032, 0.008, 0, 0.008, 0.032] },
+                         "inputs": ["elevator"], "out_of_range": "clamp" },
+      "drag_flaps": { "table": { "axes": [[0, 0.35, 0.7]], "values": [0, 0.015, 0.05] },
+                      "inputs": ["flaps"], "out_of_range": "clamp" },
+      "drag_speed_brake": 0.035,
+      "side_beta": -0.75,
+      "side_rudder": 0.18,
+      "side_p": -0.03,
+      "side_r": 0.3,
+      "lift_basic": { "table": "data/lift_basic.csv", "inputs": ["aero.mach", "aero.alpha"], "out_of_range": "clamp" },
+      "lift_flaps": { "table": { "axes": [[0, 0.35, 0.7]], "values": [0, 0.38, 0.62] },
+                      "inputs": ["flaps"], "out_of_range": "clamp" },
+      "lift_ground": { "table": { "axes": [[0, 0.1, 0.2, 0.4, 0.7, 1.0]], "values": [0.18, 0.12, 0.08, 0.035, 0.01, 0] },
+                       "inputs": ["height_over_span"], "out_of_range": "clamp" },
+      "lift_elevator": 0.42,
+      "lift_q": 5.2,
+      "lift_alpha_dot": 1.9,
+      "roll_beta": { "table": { "axes": [[-0.2, 0, 0.2, 0.4]], "values": [-0.06, -0.085, -0.11, -0.13] },
+                     "inputs": ["aero.alpha"], "out_of_range": "clamp" },
+      "roll_aileron": { "table": { "axes": [[0, 0.5, 0.7, 0.85]], "values": [0.13, 0.13, 0.115, 0.09] },
+                        "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "roll_rudder": 0.014,
+      "roll_p": -0.48,
+      "roll_r": { "table": { "axes": [[-0.2, 0, 0.2, 0.4]], "values": [-0.08, 0.07, 0.22, 0.3] },
+                  "inputs": ["aero.alpha"], "out_of_range": "clamp" },
+      "pitch_basic": { "table": "data/pitch_basic.csv", "inputs": ["aero.mach", "aero.alpha"], "out_of_range": "clamp" },
+      "pitch_flaps": { "table": { "axes": [[0, 0.35, 0.7]], "values": [0, -0.045, -0.08] },
+                       "inputs": ["flaps"], "out_of_range": "clamp" },
+      "pitch_elevator": { "table": { "axes": [[0, 0.5, 0.7, 0.85]], "values": [-1.15, -1.15, -1.05, -0.85] },
+                          "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "pitch_speed_brake": -0.008,
+      "pitch_q": -14.5,
+      "pitch_alpha_dot": -5.2,
+      "yaw_beta": { "table": { "axes": [[0, 0.6, 0.85]], "values": [0.11, 0.115, 0.125] },
+                    "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "yaw_aileron": -0.009,
+      "yaw_rudder": -0.08,
+      "yaw_p": -0.035,
+      "yaw_r": -0.17,
+      "thrust_example": { "table": "data/thrust.json", "inputs": ["aero.mach", "geo.altitude", "engine_throttle"], "out_of_range": "clamp" },
+      "fuel_flow_example": { "table": "data/fuel_flow.json", "inputs": ["aero.mach", "geo.altitude", "engine_throttle"], "out_of_range": "clamp" }
+    },
+
+    // The template's layout: how Flukt's models read the slots. Positions are in the body
+    // frame (x forward, z down) from the datum, so stations and waterlines are negated.
+    "vehicle": {
+      "reference_area": 18.0,
+      // The empty aircraft, and the fuel as a point mass at its centre, which the engine uses
+      // up: Flukt adds them up, so the centre of mass and the inertia follow the fuel.
+      "parts": {
+        "empty": { "mass": "empty_mass", "center_of_mass": ["-empty_cg_station", 0, "-empty_cg_waterline"],
+                   "inertia": ["empty_ixx", 0, "-empty_ixz", 0, "empty_iyy", 0, "-empty_ixz", 0, "empty_izz"] },
+        "fuel": { "mass": { "initial": 900.0, "rate": "-engine.mass_flow" },
+                  "center_of_mass": ["-fuel_station", 0, "-fuel_waterline"] }
+      }
+    },
+    "models": {
+      // Drag, side force and lift in the wind axes; the moments about the body axes at the
+      // aerodynamic reference point.
+      "aerodynamics": {
+        "type": "coefficients",
+        "force_axes": "wind",
+        "force_coefficients": ["drag_factor * c_drag", "side_factor * c_side", "lift_factor * c_lift"],
+        "moment_coefficients": ["roll_factor * c_roll", "pitch_factor * c_pitch", "yaw_factor * c_yaw"],
+        "reference_span": 10.0,
+        "reference_chord": 1.9,
+        "reference_point": ["-aero_station", 0, "-aero_waterline"]
+      },
+      // The engine, along the body x axis, until the fuel runs out.
+      "engine": {
+        "type": "thrust",
+        "reference_force": "if(vehicle.fuel.mass > 0, thrust_factor * thrust, 0)",
+        "propellant_flow": "if(vehicle.fuel.mass > 0, fuel_flow, 0)",
+        "position": ["-thrust_station", 0, "-thrust_waterline"]
+      }
+    }
+  },
+
+  "extensions": {
+    "flukt.rigg": { "template": "aircraft.tables", "version": 1 }
+  }
+}

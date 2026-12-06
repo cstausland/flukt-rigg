@@ -84,6 +84,37 @@ def test_positions_from_another_origin(design, tmp_path):
     assert doc.get("/setup/variables/xcp_rocketpy/table/values") == [1.68, 1.7]
 
 
+def test_aircraft_terms(tmp_path):
+    rigg.new(tmp_path / "jet", template="aircraft.tables")
+    vehicle = tmp_path / "jet" / "vehicle.jsonc"
+    t = rigg.template("aircraft.tables")
+    lift = next(s for s in t["slots"] if s["name"] == "c_lift")
+    assert lift["terms"] == "force" and lift["any_inputs"] and "aero.alpha" in lift["inputs"]
+    assert {"name": "q_hat", "title": "Pitch rate, q c / (2 V)", "unit": "1", "rate_length": "reference_chord"} in t["factors"]
+
+    grid = tmp_path / "cl_tunnel.csv"
+    grid.write_text("mach\\alpha,-10,0,10,20\n0,-0.8,0.1,1.0,1.3\n0.6,-0.9,0.1,1.1,1.4\n", encoding="utf-8")
+    result = rigg.import_table(vehicle, grid, slot="c_lift", inputs=["mach", "alpha"], input_unit={"alpha": "deg"},
+                               fill=True)
+    assert result["term"] == "cl_tunnel" and result["points"] == 8
+    assert [i["input"] for i in result["inputs"]] == ["aero.mach", "aero.alpha"]
+    assert result["inputs"][1]["max"] == pytest.approx(math.radians(20))
+
+    table = tmp_path / "clda.csv"
+    table.write_text("mach,clda\n0,-0.0022\n0.8,-0.0018\n", encoding="utf-8")
+    result = rigg.import_table(vehicle, table, slot="c_roll", factor="aileron", negate="aileron", unit="1/deg",
+                               reference_span="9.5 m", fill=True)
+    assert result["term"] == "aileron * clda"
+    doc = rigg.Document(vehicle.read_text(encoding="utf-8"))
+    assert doc.get("/setup/variables/c_roll").endswith(" + aileron * clda")
+    assert doc.get("/setup/variables/clda/table/values")[0] == pytest.approx(0.0022 * 180 / math.pi * 9.5 / 10)
+    report = rigg.check(vehicle)
+    roll = next(s for s in report["slots"] if s["slot"] == "c_roll")
+    assert roll["kind"] == "sum" and roll["terms"][-1]["term"] == "aileron * clda"
+    with pytest.raises(rigg.Error, match="has no factor \"q\""):
+        rigg.import_table(vehicle, table, slot="c_roll", factor="q", id="clda2")
+
+
 def test_adopt(design):
     path = design / "vehicle.jsonc"
     doc = rigg.Document(path.read_text(encoding="utf-8"), str(path))

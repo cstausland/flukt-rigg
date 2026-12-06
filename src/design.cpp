@@ -22,21 +22,6 @@ std::string dump(const json& value) {
     return value.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
-/// "aero.mach", "aero.mach and aero.alpha_total", "a, b and c"; "no variable" for none.
-std::string list_names(const json& names) {
-    if (!names.is_array() || names.empty()) {
-        return "no variable";
-    }
-    std::string out;
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        if (i > 0) {
-            out += i + 1 == names.size() ? " and " : ", ";
-        }
-        out += names[i].is_string() ? names[i].get<std::string>() : dump(names[i]);
-    }
-    return out;
-}
-
 std::string type_name(const json& value) {
     if (value.is_number()) {
         return "number";
@@ -174,23 +159,74 @@ void apply_rule(const Rule& rule, const json* found, const std::string& at, bool
     }
 }
 
-void classify(const Slot& slot, const json& def, const std::string& at, const std::string& context,
+/// The variable a name refers to: among those of the same mode or phase, or of the setup.
+const json* find_variable(const json& vehicle, const std::string& name, const std::string& variables_at) {
+    const json* target = nullptr;
+    if (is_name(name)) {
+        if (!variables_at.empty()) {
+            target = jsonc::lookup(vehicle, variables_at + "/" + jsonc::escape_token(name));
+        }
+        if (target == nullptr) {
+            target = jsonc::lookup(vehicle, "/setup/variables/" + jsonc::escape_token(name));
+        }
+    }
+    return target;
+}
+
+void classify(const Template& t, const Slot& slot, const json& def, const std::string& at, const std::string& context,
               const json& vehicle, const std::string& variables_at, Fit& fit) {
-    SlotFill fill{slot.name, at, context, SlotFill::Kind::other, {}, {}};
+    SlotFill fill{slot.name, at, context, SlotFill::Kind::other, {}, {}, {}};
     const std::string label = "the slot " + slot.name;
     const auto problem = [&](const std::string& message) { fit.problems.push_back({at, label + ": " + message}); };
     const auto note = [&](const std::string& message) { fit.notes.push_back({at, label + " " + message}); };
-    const auto check_table = [&](const json& table, const std::string& what) {
-        const json inputs = table.contains("inputs") ? table.at("inputs") : json::array();
+    const auto check_table = [&](const json& table, const std::string& what, std::string& file) {
         if (slot.inputs.empty()) {
             problem("takes a single value, not a table");
-        } else if (inputs != json(slot.inputs)) {
-            problem(what + " is over " + list_names(inputs) + ", but the slot is over " + list_names(json(slot.inputs)));
+        } else if (const std::string wrong = detail::inputs_problem(table.contains("inputs") ? table.at("inputs") : json::array(), slot);
+                   !wrong.empty()) {
+            // The message names the slot already.
+            std::string message = wrong;
+            const std::string named = "the slot " + slot.name + " ";
+            if (const std::size_t at_name = message.find(named); at_name != std::string::npos) {
+                message.replace(at_name, named.size(), "the slot ");
+            }
+            problem(what + " " + message);
         }
         if (table.at("table").is_string()) {
-            fill.file = table.at("table").get<std::string>();
+            file = table.at("table").get<std::string>();
         }
     };
+
+    // A sum of terms, written as one: each term is checked as a slot's table is.
+    if (!slot.terms.empty() && def.is_string() && !is_name(def.get<std::string>())) {
+        fill.kind = SlotFill::Kind::sum;
+        for (const detail::Term& term : detail::parse_sum(def.get<std::string>(), t)) {
+            SlotFill::TermFill tf{term.text, term.factor, "unread", {}, {}};
+            if (!term.read) {
+                note("has the term \"" + term.text + "\", which Rigg cannot read; it does not check it");
+            } else if (term.number) {
+                tf.kind = "number";
+            } else if (const json* target = find_variable(vehicle, term.name, variables_at); target == nullptr) {
+                problem("the term " + term.text + " names " + term.name + ", which is not a variable of the vehicle");
+            } else if (target->is_object() && target->contains("table")) {
+                tf.kind = target->at("table").is_string() ? "table" : "inline_table";
+                tf.table = term.name;
+                check_table(*target, "the table " + term.name, tf.file);
+            } else if (target->is_number() || is_unit_value(*target)) {
+                tf.kind = "number";
+                tf.table = term.name;
+            } else {
+                tf.kind = "expression";
+                tf.table = term.name;
+                note("has the term " + term.text + ", whose " + term.name +
+                     (target->is_string() ? " is an expression; Rigg does not check what it depends on"
+                                          : " is not a table or a number; Rigg does not check it"));
+            }
+            fill.terms.push_back(std::move(tf));
+        }
+        fit.slots.push_back(std::move(fill));
+        return;
+    }
 
     if (def.is_null()) {
         fill.kind = SlotFill::Kind::removed;
@@ -199,23 +235,15 @@ void classify(const Slot& slot, const json& def, const std::string& at, const st
         fill.kind = SlotFill::Kind::number;
     } else if (def.is_object() && def.contains("table")) {
         fill.kind = SlotFill::Kind::inline_table;
-        check_table(def, "its table");
+        check_table(def, "its table", fill.file);
     } else if (def.is_string()) {
         const std::string name = def.get<std::string>();
         // A table by its ID: among the variables of the same mode or phase, or of the setup.
-        const json* target = nullptr;
-        if (is_name(name)) {
-            if (!variables_at.empty()) {
-                target = jsonc::lookup(vehicle, variables_at + "/" + jsonc::escape_token(name));
-            }
-            if (target == nullptr) {
-                target = jsonc::lookup(vehicle, "/setup/variables/" + jsonc::escape_token(name));
-            }
-        }
+        const json* target = find_variable(vehicle, name, variables_at);
         if (target != nullptr && target->is_object() && target->contains("table")) {
             fill.kind = SlotFill::Kind::table;
             fill.table = name;
-            check_table(*target, "the table " + name);
+            check_table(*target, "the table " + name, fill.file);
         } else if (target != nullptr && (target->is_number() || is_unit_value(*target))) {
             fill.kind = SlotFill::Kind::number;
             fill.table = name;
@@ -287,6 +315,7 @@ std::string kind_name(SlotFill::Kind kind) {
     case SlotFill::Kind::other: return "other";
     case SlotFill::Kind::missing: return "missing";
     case SlotFill::Kind::removed: return "removed";
+    case SlotFill::Kind::sum: return "sum";
     }
     return {};
 }
@@ -409,6 +438,22 @@ json SlotFill::to_json() const {
     if (!file.empty()) {
         out["file"] = file;
     }
+    if (kind == Kind::sum) {
+        out["terms"] = json::array();
+        for (const TermFill& t : terms) {
+            json term = {{"term", t.term}, {"kind", t.kind}};
+            if (!t.factor.empty()) {
+                term["factor"] = t.factor;
+            }
+            if (!t.table.empty()) {
+                term["table"] = t.table;
+            }
+            if (!t.file.empty()) {
+                term["file"] = t.file;
+            }
+            out["terms"].push_back(term);
+        }
+    }
     return out;
 }
 
@@ -497,9 +542,9 @@ Fit check_fit(const Template& t, const json& vehicle) {
 
     for (const Slot& slot : t.slots) {
         if (const json* def = jsonc::lookup(vehicle, slot.at)) {
-            classify(slot, *def, slot.at, "", vehicle, "", fit);
+            classify(t, slot, *def, slot.at, "", vehicle, "", fit);
         } else {
-            fit.slots.push_back({slot.name, slot.at, "", SlotFill::Kind::missing, {}, {}});
+            fit.slots.push_back({slot.name, slot.at, "", SlotFill::Kind::missing, {}, {}, {}});
             if (slot.required) {
                 fit.problems.push_back({slot.at, "the slot " + slot.name + " (" + lower_first(slot.title) + ") is not filled"});
             }
@@ -508,7 +553,7 @@ Fit check_fit(const Template& t, const json& vehicle) {
             for (const Override& o : changes) {
                 const std::string at = o.prefix + slot.at.substr(6);
                 if (const json* def = jsonc::lookup(vehicle, at)) {
-                    classify(slot, *def, at, o.context, vehicle, o.prefix + "/variables", fit);
+                    classify(t, slot, *def, at, o.context, vehicle, o.prefix + "/variables", fit);
                 }
             }
         }

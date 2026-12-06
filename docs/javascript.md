@@ -29,7 +29,7 @@ A page has no disk, so every function that reads or writes files takes them as a
 | `check(path, files, options?)` | Checks a vehicle file or a scenario; options `run`, `flukt` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, files, options?)` | Marks a vehicle file written by hand as made from a template | Nothing |
 | `update(path, files, options?)` | Updates a vehicle file made with an older version of its template | `{ from, to, changes }` |
-| `importTable(vehicle, table, files, options)` | Converts a table and adds it to the vehicle file; the options of `rigg import` | `{ id, file, points, input, input_min, input_max, conversions, filled }` |
+| `importTable(vehicle, table, files, options)` | Converts a table and adds it to the vehicle file; the options of `rigg import` | `{ id, file, points, input, input_min, input_max, inputs, term, conversions, filled }` |
 | `fill(vehicle, slot, value, files, options?)` | Fills a slot; options `phase`, `profile`, `mode` | `{ places, changes }` |
 | `unfill(vehicle, slot, files, options)` | Removes a phase's or a mode's own filling | `{ places, changes }` |
 | `inputs(path, files, options?)` | What the inputs for the template's methods describe (`docs/methods.md`) | `{ inputs, methods, rocket }` |
@@ -37,7 +37,7 @@ A page has no disk, so every function that reads or writes files takes them as a
 | `generate(path, files, options?)` | Runs the template's methods and fills the slots with what they give; options `methods`, `slots` (lists of names), `force` | `{ methods, variables, files, filled, changes, left }` |
 | `version`, `fluktVersion` | The versions of Rigg and of the Flukt inside it | |
 
-The options of `importTable` have the names of the Python package's: `slot` (required), `id`, `column`, `input_column`, `unit`, `input_unit`, `reference_area`, `reference_length`, `per`, `origin`, `forward`, `out_of_range`, `place`, `overwrite`, `fill`, `phase`, `profile` and `mode` (`docs/python.md`). An option a function does not take is an error, with its name.
+The options of `importTable` have the names of the Python package's: `slot` (required), `inputs`, `factor`, `id`, `column`, `input_column`, `unit`, `input_unit` (text, or an object of each input's: `{ alpha: "deg" }`), `negate`, `reference_area`, `reference_length`, `reference_span`, `reference_chord`, `per`, `origin`, `forward`, `out_of_range`, `place`, `overwrite`, `fill`, `phase`, `profile` and `mode` (`docs/python.md`). An option a function does not take is an error, with its name.
 
 Templates of your own are folders among the files: give their names as the option `templates` (`{ templates: ["my_templates"] }`); `templates()` and `template()` then take the files as the option `files`.
 

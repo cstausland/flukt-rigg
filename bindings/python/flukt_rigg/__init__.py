@@ -85,37 +85,49 @@ def update(path, templates=None):
     return _core.update(_os.fspath(path), _folders(templates))
 
 
-def import_table(vehicle, table, slot, *, id=None, column=None, input_column=None, unit=None, input_unit=None,
-                 reference_area=None, reference_length=None, per=None, origin=None, forward=False,
+def import_table(vehicle, table, slot, *, inputs=None, factor=None, id=None, column=None, input_column=None,
+                 unit=None, input_unit=None, negate=None, reference_area=None, reference_length=None,
+                 reference_span=None, reference_chord=None, per=None, origin=None, forward=False,
                  out_of_range="clamp", place="automatic", overwrite=False, fill=False, phase=None, profile=None,
                  mode=None, templates=None):
     """Converts the table in the CSV file `table` from the convention it is given in to the
     template's, and adds it to the vehicle file under its ID (docs/templates.md, "Importing
     tables").
 
+    - `inputs`: the variables the table is over, in the order of its axes, for a slot whose
+      tables may be over any of its inputs ("aero.mach", or "mach" for short); from the
+      columns' names if not given. A table of two inputs is a grid or columns, of more columns.
+    - `factor`: for a term of a sum of terms, the template's factor that multiplies the table
+      ("q_hat", "elevator").
     - `id`: the table's ID; from the file's name if not given.
     - `column`, `input_column`: the columns to read (the column named like the slot, or the second
       of two; and the first).
     - `unit`, `input_unit`: the values' unit and the input's, as Flukt writes units ("1/deg",
-      "mm", "lbf", "ms").
-    - `reference_area`, `reference_length`: the reference the coefficients were given for, in m^2
-      and m, or as text with a unit ("200 cm^2").
+      "mm", "lbf", "ms"); for several inputs, `input_unit` gives each input's by name
+      ({"alpha": "deg"}).
+    - `negate`: the inputs, and the factor, whose sign the table has the other way round
+      (["aileron"]).
+    - `reference_area`, `reference_length`, `reference_span`, `reference_chord`: the reference
+      the coefficients were given for, in m^2 and m, or as text with a unit ("200 cm^2").
     - `per`: "L/V" for damping per omega L / V instead of L / (2 V).
     - `origin`, `forward`: positions are measured from a point `origin` aft of the vehicle's
       reference point (m, or text with a unit), and forward from it if `forward`.
     - `out_of_range`: Flukt's "clamp", "linear" or "error".
-    - `place`: "automatic" (in the vehicle file up to ten points, else in data/<id>.csv),
-      "inline" or "file".
+    - `place`: "automatic" (in the vehicle file up to ten points, else in data/<id>.csv, or
+      data/<id>.json beyond two inputs), "inline" or "file".
     - `overwrite`: replace a table of the same ID.
-    - `fill`: also fill the slot with the table; in a `phase` (of every profile with one of that
-      name, or of `profile`) or a `mode` if given.
+    - `fill`: also fill the slot with the table, or add its term to the sum; in a `phase` (of
+      every profile with one of that name, or of `profile`) or a `mode` if given.
 
-    Returns {"id", "file", "points", "input", "input_min", "input_max", "conversions",
-    "filled": {"places", "changes"}}."""
-    options = {"slot": slot, "id": id, "column": column, "input_column": input_column, "unit": unit,
-               "input_unit": input_unit, "reference_area": reference_area, "reference_length": reference_length,
-               "per": per, "origin": origin, "forward": forward, "out_of_range": out_of_range, "place": place,
-               "overwrite": overwrite, "fill": fill, "phase": phase, "profile": profile, "mode": mode}
+    Returns {"id", "file", "points", "input", "input_min", "input_max", "inputs" (a list of
+    {"input", "min", "max"}), "term" (for a term of a sum), "conversions", "filled": {"places",
+    "changes"}}."""
+    options = {"slot": slot, "inputs": inputs, "factor": factor, "id": id, "column": column,
+               "input_column": input_column, "unit": unit, "input_unit": input_unit, "negate": negate,
+               "reference_area": reference_area, "reference_length": reference_length,
+               "reference_span": reference_span, "reference_chord": reference_chord, "per": per, "origin": origin,
+               "forward": forward, "out_of_range": out_of_range, "place": place, "overwrite": overwrite,
+               "fill": fill, "phase": phase, "profile": profile, "mode": mode}
     return _core.import_table(_os.fspath(vehicle), _os.fspath(table), options, _folders(templates))
 
 

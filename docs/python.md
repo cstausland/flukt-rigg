@@ -31,7 +31,7 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | `check(path, run=False, flukt=True, templates=None)` | Checks a vehicle file or a scenario, as `rigg check` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, templates=None)` | Marks a vehicle file written by hand as made from a template | None |
 | `update(path, templates=None)` | Updates a vehicle file made with an older version of its template, as `rigg update` | `{"from", "to", "changes"}` |
-| `import_table(vehicle, table, slot, **options)` | Converts a table and adds it to the vehicle file, as `rigg import` | `{"id", "file", "points", "input", "input_min", "input_max", "conversions", "filled"}` |
+| `import_table(vehicle, table, slot, **options)` | Converts a table and adds it to the vehicle file, as `rigg import` | `{"id", "file", "points", "input", "input_min", "input_max", "inputs", "term", "conversions", "filled"}` |
 | `fill(vehicle, slot, value, phase=None, profile=None, mode=None, templates=None)` | Fills a slot with a table's ID, a variable's name or a number | `{"places", "changes"}` |
 | `unfill(vehicle, slot, phase=None, profile=None, mode=None, templates=None)` | Removes a phase's or a mode's own filling | `{"places", "changes"}` |
 | `inputs(path, templates=None)` | What the inputs for the template's methods describe, as `rigg inputs` (`docs/methods.md`) | `{"inputs", "methods", "rocket"}`: each method, whether it is `ready` (or what is `missing`), and the state of what it `generated` |
@@ -40,7 +40,7 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 
 `templates` names folders of templates of your own (a folder, or a list of them), as `--templates` does; the folders the environment variable `RIGG_TEMPLATES` names count too.
 
-The options of `import_table` are those of `rigg import`, by keyword: `id`, `column`, `input_column`, `unit`, `input_unit`, `reference_area` and `reference_length` (a number in m^2 and m, or text with a unit: `"200 cm^2"`), `per` (`"L/V"`), `origin` (a number in m, or text with a unit) and `forward`, `out_of_range`, `place` (`"automatic"`, `"inline"` or `"file"`), `overwrite`, and `fill` with `phase`, `profile` or `mode`. `docs/templates.md`, "Importing tables", says what each converts.
+The options of `import_table` are those of `rigg import`, by keyword: `inputs` (a list of names, or text separated by commas), `factor`, `id`, `column`, `input_column`, `unit`, `input_unit` (text, or for several inputs a dict of each input's: `{"alpha": "deg"}`), `negate` (a list of names), `reference_area`, `reference_length`, `reference_span` and `reference_chord` (a number in m^2 and m, or text with a unit: `"200 cm^2"`), `per` (`"L/V"`), `origin` (a number in m, or text with a unit) and `forward`, `out_of_range`, `place` (`"automatic"`, `"inline"` or `"file"`), `overwrite`, and `fill` with `phase`, `profile` or `mode`. The result's `inputs` lists each input with its range, `{"input", "min", "max"}`, and `term` is the term added to a sum. `docs/templates.md`, "Importing tables", says what each converts.
 
 A value for `fill` is a table's ID, a variable's name, a number, or a number with a unit: `{"value": 177, "unit": "cm^2"}`.
 

@@ -275,16 +275,9 @@ std::optional<json> check_value(const json& v, const Slot& slot, const json& val
         if (slot.inputs.empty()) {
             throw Error("the slot " + slot.name + " takes a single value, not a table");
         }
-        const json inputs = def->contains("inputs") ? def->at("inputs") : json::array();
-        if (inputs != json(slot.inputs)) {
-            std::vector<std::string> given;
-            if (inputs.is_array()) {
-                for (const json& i : inputs) {
-                    given.push_back(i.is_string() ? i.get<std::string>() : i.dump());
-                }
-            }
-            throw Error("the table " + name + " is over " + (given.empty() ? "no variable" : join(given)) +
-                        ", but the slot " + slot.name + " is over " + join(slot.inputs));
+        const std::string problem = inputs_problem(def->contains("inputs") ? def->at("inputs") : json::array(), slot);
+        if (!problem.empty()) {
+            throw Error("the table " + name + " " + problem);
         }
         return *def;
     }
@@ -294,78 +287,86 @@ std::optional<json> check_value(const json& v, const Slot& slot, const json& val
     throw Error("the variable " + name + " is not a table, a number or an expression");
 }
 
-/// The range of a table's input: from the table in the file, or from its own axes.
-std::optional<std::pair<double, double>> table_range(const json& def, const std::string& folder, const Files& files) {
-    const json& table = def.at("table");
-    if (table.is_string()) {
-        const std::string path = join_path(folder, table.get<std::string>());
-        const std::optional<std::string> text = files.read(path);
-        if (!text) {
-            return std::nullopt;
+std::vector<std::string> narrow_envelope(jsonc::Document& doc, const Ranges& ranges, const std::string& id,
+                                         const std::vector<std::string>& skip) {
+    std::vector<std::string> changes;
+    for (const auto& [input, range] : ranges) {
+        if (input == "time" || input == "phase.time" || std::find(skip.begin(), skip.end(), input) != skip.end()) {
+            continue;  // A motor's tables end at burnout on purpose, and ground effect at a height.
         }
-        try {
-            const Table1 t = read_csv_table(*text, path, "", "");
-            return std::make_pair(t.inputs.front(), t.inputs.back());
-        } catch (const Error&) {
-            return std::nullopt;
-        }
+        const std::string at = "/envelope/" + jsonc::escape_token(input);
+        const auto side = [&](const char* key, double limit, bool upper) {
+            // Read before the edit, which replaces the document's value.
+            const json* found = jsonc::lookup(doc.value(), at + "/" + key);
+            if (found != nullptr && !found->is_number()) {
+                return;  // A value with a unit: left as it is.
+            }
+            const std::optional<double> old = found != nullptr ? std::optional<double>(found->get<double>()) : std::nullopt;
+            // A missing lower limit of zero is not added: Mach numbers, altitudes and throttles
+            // start there.
+            const bool narrower = old ? (upper ? limit < *old : limit > *old) : (upper || limit != 0.0);
+            if (!narrower) {
+                return;
+            }
+            doc.set(at + "/" + key, limit);
+            changes.push_back("envelope " + input + ": " + key + " " + (old ? number(*old) + " to " : "") + number(limit) +
+                              ", where the table " + id + " " + (upper ? "ends" : "begins"));
+        };
+        side("min", range.first, false);
+        side("max", range.second, true);
     }
-    if (table.is_object() && table.contains("axes") && table.at("axes").is_array() && !table.at("axes").empty()) {
-        const json& axis = table.at("axes")[0];
-        if (axis.is_array() && !axis.empty() && axis.front().is_number() && axis.back().is_number()) {
-            return std::make_pair(axis.front().get<double>(), axis.back().get<double>());
-        }
-    }
-    return std::nullopt;
+    return changes;
 }
 
-/// Narrows the vehicle's envelope for the slot's input to a table's range, where it is wider.
-std::vector<std::string> narrow_envelope(jsonc::Document& doc, const Slot& slot, std::pair<double, double> range,
-                                         const std::string& id) {
-    std::vector<std::string> changes;
-    if (slot.inputs.size() != 1 || slot.inputs[0] == "time") {
-        return changes;
+/// Checks a sum of terms that is to fill a slot: each term a number, a variable or a factor
+/// times a variable. Returns the tables among them, by ID.
+std::vector<std::pair<std::string, json>> check_sum(const json& v, const Template& t, const Slot& slot,
+                                                    const std::string& sum, const std::string& variables) {
+    std::vector<std::pair<std::string, json>> tables;
+    for (const Term& term : parse_sum(sum, t)) {
+        if (!term.read) {
+            std::vector<std::string> factors;
+            for (const Factor& f : t.factors) {
+                factors.push_back(f.name);
+            }
+            throw Error("Rigg fills a sum of terms with terms it can check: numbers, tables, and a factor times a table (" +
+                        (factors.empty() ? std::string("the template has no factors") : "the factors are " + join(factors)) +
+                        "); \"" + term.text + "\" is not one. Write other terms in the vehicle file itself");
+        }
+        if (term.number) {
+            continue;
+        }
+        if (const std::optional<json> table = check_value(v, slot, json(term.name), variables)) {
+            tables.emplace_back(term.name, *table);
+        }
     }
-    const std::string input = slot.inputs[0];
-    const std::string at = "/envelope/" + jsonc::escape_token(input);
-    const auto side = [&](const char* key, double limit, bool upper) {
-        // Read before the edit, which replaces the document's value.
-        const json* found = jsonc::lookup(doc.value(), at + "/" + key);
-        if (found != nullptr && !found->is_number()) {
-            return;  // A value with a unit: left as it is.
-        }
-        const std::optional<double> old = found != nullptr ? std::optional<double>(found->get<double>()) : std::nullopt;
-        // A missing lower limit is added only above zero: Mach numbers and times start there.
-        const bool narrower = old ? (upper ? limit < *old : limit > *old) : (upper || limit > 0.0);
-        if (!narrower) {
-            return;
-        }
-        doc.set(at + "/" + key, limit);
-        changes.push_back("envelope " + input + ": " + key + " " + (old ? number(*old) + " to " : "") + number(limit) +
-                          ", where the table " + id + " " + (upper ? "ends" : "begins"));
-    };
-    side("min", range.first, false);
-    side("max", range.second, true);
-    return changes;
+    return tables;
 }
 
 /// Fills the slot in the open document; validates everything before it changes anything.
 FillResult fill_in(Design& d, const Slot& slot, const json& value, const FillPlace& where, const Files& files,
-                   std::optional<std::pair<double, double>> known_range) {
+                   std::optional<Ranges> known_ranges) {
     const std::vector<std::string> places = fill_places(d.doc.value(), slot, where);
-    std::optional<json> table;
+    const bool sum = !slot.terms.empty() && value.is_string() && !is_name(value.get<std::string>());
+    std::vector<std::pair<std::string, json>> tables;
     for (const std::string& place : places) {
-        table = check_value(d.doc.value(), slot, value, place_variables(place, slot));
+        tables.clear();
+        if (sum) {
+            tables = check_sum(d.doc.value(), *d.t, slot, value.get<std::string>(), place_variables(place, slot));
+        } else if (const std::optional<json> table = check_value(d.doc.value(), slot, value, place_variables(place, slot))) {
+            tables.emplace_back(value.get<std::string>(), *table);
+        }
     }
     FillResult r;
     for (const std::string& place : places) {
         d.doc.set(place, value);
         r.places.push_back(place);
     }
-    if (table) {
-        const auto range = known_range ? known_range : table_range(*table, d.folder, files);
-        if (range) {
-            r.changes = narrow_envelope(d.doc, slot, *range, value.get<std::string>());
+    for (const auto& [id, table] : tables) {
+        const std::optional<Ranges> ranges = known_ranges ? known_ranges : table_ranges(table, d.folder, files);
+        if (ranges) {
+            const std::vector<std::string> changes = narrow_envelope(d.doc, *ranges, id, d.t->unbounded_inputs);
+            r.changes.insert(r.changes.end(), changes.begin(), changes.end());
         }
     }
     return r;
@@ -566,6 +567,31 @@ bool option_flag(const json& j, const char* key, const std::string& what) {
     return j.at(key).get<bool>();
 }
 
+/// A list of names: a list of texts, or one text with the names separated by commas.
+std::vector<std::string> option_names(const json& j, const char* key, const std::string& what) {
+    std::vector<std::string> names;
+    if (!j.contains(key) || j.at(key).is_null()) {
+        return names;
+    }
+    const json& v = j.at(key);
+    if (v.is_string()) {
+        const std::string text = v.get<std::string>();
+        std::size_t start = 0;
+        while (start <= text.size()) {
+            const std::size_t comma = std::min(text.find(',', start), text.size());
+            if (const std::string name = trim(std::string_view(text).substr(start, comma - start)); !name.empty()) {
+                names.push_back(name);
+            }
+            start = comma + 1;
+        }
+        return names;
+    }
+    if (v.is_array() && std::all_of(v.begin(), v.end(), [](const json& x) { return x.is_string(); })) {
+        return v.get<std::vector<std::string>>();
+    }
+    throw Error(what + ": \"" + key + "\" is a list of names");
+}
+
 /// A length or an area: a number in `si`, or text with a unit.
 std::optional<double> option_quantity(const json& j, const char* key, const std::string& si, const std::string& what) {
     if (!j.contains(key) || j.at(key).is_null()) {
@@ -598,22 +624,39 @@ json FillResult::to_json() const {
 
 ImportOptions ImportOptions::from_json(const json& j) {
     const std::string what = "import";
-    check_option_keys(j, {"slot", "id", "column", "input_column", "unit", "input_unit", "reference_area", "reference_length",
-                          "per", "origin", "forward", "out_of_range", "place", "overwrite", "fill", "phase", "profile",
-                          "mode"},
+    check_option_keys(j, {"slot", "inputs", "factor", "id", "column", "input_column", "unit", "input_unit", "negate",
+                          "reference_area", "reference_length", "reference_span", "reference_chord", "per", "origin",
+                          "forward", "out_of_range", "place", "overwrite", "fill", "phase", "profile", "mode"},
                       what);
     ImportOptions o;
     o.slot = option_text(j, "slot", what);
     if (o.slot.empty()) {
         throw Error(what + ": \"slot\", the slot the table is for, is required");
     }
+    o.inputs = option_names(j, "inputs", what);
+    o.factor = option_text(j, "factor", what);
     o.id = option_text(j, "id", what);
     o.value_column = option_text(j, "column", what);
     o.input_column = option_text(j, "input_column", what);
     o.convention.unit = option_text(j, "unit", what);
-    o.convention.input_unit = option_text(j, "input_unit", what);
+    if (j.contains("input_unit") && j.at("input_unit").is_object()) {
+        for (const auto& [input, unit] : j.at("input_unit").items()) {
+            if (!unit.is_string()) {
+                throw Error(what + ": \"input_unit\" gives each input's unit as text");
+            }
+            o.convention.input_units[input] = unit.get<std::string>();
+        }
+    } else {
+        o.convention.input_unit = option_text(j, "input_unit", what);
+    }
+    o.convention.negate = option_names(j, "negate", what);
     o.convention.reference_area = option_quantity(j, "reference_area", "m^2", what);
     o.convention.reference_length = option_quantity(j, "reference_length", "m", what);
+    for (const char* key : {"reference_span", "reference_chord"}) {
+        if (const std::optional<double> length = option_quantity(j, key, "m", what)) {
+            o.convention.reference_lengths[key] = *length;
+        }
+    }
     if (const std::string per = option_text(j, "per", what); !per.empty()) {
         if (per == "L/V") {
             o.convention.rate_divisor = 1.0;
@@ -645,8 +688,16 @@ ImportOptions ImportOptions::from_json(const json& j) {
 }
 
 json ImportResult::to_json() const {
-    return {{"id", id},       {"file", file},           {"points", points},           {"input", input},
-            {"input_min", input_min}, {"input_max", input_max}, {"conversions", conversions}, {"filled", filled.to_json()}};
+    json out = {{"id", id},       {"file", file},           {"points", points},           {"input", input},
+                {"input_min", input_min}, {"input_max", input_max}, {"inputs", json::array()}, {"conversions", conversions},
+                {"filled", filled.to_json()}};
+    for (std::size_t k = 0; k < inputs.size() && k < ranges.size(); ++k) {
+        out["inputs"].push_back({{"input", inputs[k]}, {"min", ranges[k].first}, {"max", ranges[k].second}});
+    }
+    if (!term.empty()) {
+        out["term"] = term;
+    }
+    return out;
 }
 
 FillResult fill(const std::string& path, const std::string& slot, const json& value, const Catalogue& catalogue,
@@ -687,16 +738,153 @@ FillResult unfill(const std::string& path, const std::string& slot, const Catalo
     return r;
 }
 
+namespace {
+
+/// A reference area or length of the vehicle, from the slot that holds it (or the vehicle's own
+/// setting of that name).
+double reference_value(const Design& d, const std::string& name, const char* unit) {
+    const Slot* slot = d.t->find_slot(name);
+    const std::string at = slot != nullptr ? slot->at : "/setup/vehicle/" + name;
+    const std::string what = slot != nullptr ? lower(slot->title) : name;
+    const json* value = jsonc::lookup(d.doc.value(), at);
+    if (value == nullptr || !(value->is_number() || flukt::has_unit(*value))) {
+        throw Error("the vehicle's " + what + " (" + jsonc::describe_pointer(at) +
+                    ") is not a number, so Rigg cannot convert coefficients to it");
+    }
+    try {
+        return flukt::number_in(*value, unit, jsonc::describe_pointer(at));
+    } catch (const flukt::Error& e) {
+        throw Error(e.what());
+    }
+}
+
+/// What a table's values are, for converting them: a coefficient or not, per a rate or not, and
+/// the reference lengths it scales with (the slots that hold them; one twice for a damping
+/// moment).
+struct Scaling {
+    bool coefficient = false;
+    bool per_rate = false;
+    std::vector<std::string> lengths;
+};
+
+Scaling scaling(const Slot& slot, const Factor* factor) {
+    Scaling sc;
+    if (!slot.terms.empty()) {
+        sc.coefficient = true;
+        if (slot.terms == "moment") {
+            sc.lengths.push_back(slot.length.empty() ? "reference_length" : slot.length);
+        }
+        if (factor != nullptr && !factor->rate_length.empty()) {
+            sc.per_rate = true;
+            sc.lengths.push_back(factor->rate_length);
+        }
+        return sc;
+    }
+    switch (slot.kind) {
+    case SlotKind::force_coefficient:
+        sc.coefficient = true;
+        break;
+    case SlotKind::moment_coefficient:
+        sc.coefficient = true;
+        sc.lengths = {"reference_length"};
+        break;
+    case SlotKind::damping_coefficient:
+        sc = {true, true, {"reference_length", "reference_length"}};
+        break;
+    case SlotKind::rate_force_coefficient:
+        sc = {true, true, {"reference_length"}};
+        break;
+    default:
+        break;
+    }
+    return sc;
+}
+
+/// The name in a map of names given by the user, in full or by the last part.
+const std::string* by_name(const std::map<std::string, std::string>& given, const std::string& name) {
+    const std::string last = name.substr(name.find_last_of('.') == std::string::npos ? 0 : name.find_last_of('.') + 1);
+    for (const auto& [key, value] : given) {
+        if (key == name || key == last) {
+            return &value;
+        }
+    }
+    return nullptr;
+}
+
+bool names_variable(const std::string& key, const std::string& name) {
+    const std::string last = name.substr(name.find_last_of('.') == std::string::npos ? 0 : name.find_last_of('.') + 1);
+    return key == name || key == last;
+}
+
+/// Turns an axis round: its points negated and reversed, and the values with them.
+void negate_axis(TableN& t, std::size_t k) {
+    std::vector<double>& axis = t.axes[k];
+    std::reverse(axis.begin(), axis.end());
+    for (double& x : axis) {
+        x = -x;
+    }
+    std::size_t inner = 1;
+    for (std::size_t j = k + 1; j < t.axes.size(); ++j) {
+        inner *= t.axes[j].size();
+    }
+    const std::size_t n = axis.size();
+    const std::size_t outer = t.values.size() / (n * inner);
+    std::vector<double> values(t.values.size());
+    for (std::size_t o = 0; o < outer; ++o) {
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t m = 0; m < inner; ++m) {
+                values[(o * n + i) * inner + m] = t.values[(o * n + (n - 1 - i)) * inner + m];
+            }
+        }
+    }
+    t.values = std::move(values);
+}
+
+std::string short_input(const std::string& input) {
+    return input.substr(input.find_last_of('.') == std::string::npos ? 0 : input.find_last_of('.') + 1);
+}
+
+/// The ID of a term's table from its file's name: "lift_q.csv" is "lift_q".
+std::string file_id(const std::string& path) {
+    std::string stem = path.substr(path.find_last_of("/\\") == std::string::npos ? 0 : path.find_last_of("/\\") + 1);
+    if (const std::size_t dot = stem.rfind('.'); dot != std::string::npos && dot > 0) {
+        stem.resize(dot);
+    }
+    for (char& c : stem) {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) {
+            c = '_';
+        }
+    }
+    return stem;
+}
+
+} // namespace
+
 ImportResult import_table(const std::string& path, const std::string& table_path, const Catalogue& catalogue,
                           Files& files, const ImportOptions& options) {
     Design d = open_design(path, catalogue, files);
     const Slot& slot = find_slot(*d.t, options.slot);
+    const bool sum = !slot.terms.empty();
     if (slot.inputs.empty()) {
         throw Error("the slot " + slot.name + " takes a single value: fill it with rigg fill " + path + " " + slot.name +
                     " <value>");
     }
-    if (slot.inputs.size() != 1) {
-        throw Error("Rigg imports tables of one input, but the slot " + slot.name + " is over " + join(slot.inputs));
+    const Factor* factor = nullptr;
+    if (!options.factor.empty()) {
+        if (!sum) {
+            throw Error("a factor is for a term of a sum of terms, and the slot " + slot.name + " is not one");
+        }
+        factor = d.t->find_factor(options.factor);
+        if (factor == nullptr) {
+            std::vector<std::string> factors;
+            for (const Factor& f : d.t->factors) {
+                factors.push_back(f.name);
+            }
+            const std::string close = flukt::closest_match(options.factor, factors);
+            throw Error("the template " + d.t->name + " has no factor \"" + options.factor + "\"" +
+                        (close.empty() ? "." : "; did you mean \"" + close + "\"?") +
+                        (factors.empty() ? " It has none." : " Its factors are " + join(factors) + "."));
+        }
     }
     if (options.out_of_range != "clamp" && options.out_of_range != "linear" && options.out_of_range != "error") {
         throw Error("out of range: expected \"clamp\", \"linear\" or \"error\", not \"" + options.out_of_range + "\"");
@@ -705,10 +893,36 @@ ImportResult import_table(const std::string& path, const std::string& table_path
     if (!text) {
         throw Error("cannot read the file '" + table_path + "'");
     }
-    Table1 table = read_csv_table(*text, table_path, options.input_column, options.value_column, slot.name);
+
+    // The inputs, and the table.
+    // The inputs by name in full, or by their last part ("alpha").
+    std::vector<std::string> inputs = options.inputs;
+    for (std::string& input : inputs) {
+        for (const std::string& allowed : slot.inputs) {
+            if (input != allowed && names_variable(input, allowed)) {
+                input = allowed;
+                break;
+            }
+        }
+    }
+    if (!slot.any_inputs) {
+        if (!inputs.empty() && inputs != slot.inputs) {
+            throw Error("the slot " + slot.name + " is over " + join(slot.inputs) + ", in that order; leave out the inputs");
+        }
+        inputs = slot.inputs;
+    } else if (!inputs.empty()) {
+        if (const std::string problem = inputs_problem(json(inputs), slot); !problem.empty()) {
+            throw Error("the table " + problem);
+        }
+    }
+    const std::string id = !options.id.empty() ? options.id : sum ? file_id(table_path) : default_id(slot.name, table_path);
+    TableN table = read_table(*text, table_path, inputs, slot.inputs, options.input_column, options.value_column,
+                              sum ? id : slot.name);
+    if (const std::string problem = inputs_problem(json(inputs), slot); !problem.empty()) {
+        throw Error("the table " + problem);
+    }
 
     // The ID.
-    const std::string id = options.id.empty() ? default_id(slot.name, table_path) : options.id;
     if (!is_name(id)) {
         throw Error("a table's ID is a variable's name: letters, digits, '_' and '.', not starting with a digit; not \"" +
                     id + "\"");
@@ -718,6 +932,9 @@ ImportResult import_table(const std::string& path, const std::string& table_path
             throw Error("the ID " + id + " is the name of a slot; choose another with --id");
         }
     }
+    if (d.t->find_factor(id) != nullptr) {
+        throw Error("the ID " + id + " is the name of a factor; choose another with --id");
+    }
     const std::string at = "/setup/variables/" + jsonc::escape_token(id);
     const bool exists = d.doc.contains(at);
     if (exists && !options.overwrite) {
@@ -725,42 +942,99 @@ ImportResult import_table(const std::string& path, const std::string& table_path
                     "--overwrite");
     }
 
-    // The conversions.
+    // The inputs' units and signs.
     ImportResult r;
     r.id = id;
     const Convention& c = options.convention;
-    if (!c.input_unit.empty()) {
+    if (!c.input_unit.empty() && inputs.size() > 1) {
+        throw Error("the table is over " + join(inputs) + ": give each input's unit by name, such as alpha=deg");
+    }
+    for (const auto& [key, unit] : c.input_units) {
+        if (std::none_of(inputs.begin(), inputs.end(), [&](const std::string& in) { return names_variable(key, in); })) {
+            throw Error("a unit is given for " + key + ", but the table is over " + join(inputs));
+        }
+    }
+    for (std::size_t k = 0; k < inputs.size(); ++k) {
+        const std::string* named = by_name(c.input_units, inputs[k]);
+        const std::string unit = named != nullptr ? *named : inputs.size() == 1 ? c.input_unit : std::string();
+        if (unit.empty()) {
+            continue;
+        }
         std::string si;
         try {
-            si = flukt::si_unit(flukt::unit_of(c.input_unit));
+            si = flukt::si_unit(flukt::unit_of(unit));
         } catch (const flukt::Error& e) {
-            throw Error(std::string("the input's unit: ") + e.what());
+            throw Error("the unit of " + inputs[k] + ": " + e.what());
         }
-        const flukt::Conversion in = unit_conversion(c.input_unit, si, "the input's unit");
-        for (double& x : table.inputs) {
+        const flukt::Conversion in = unit_conversion(unit, si, "the unit of " + inputs[k]);
+        for (double& x : table.axes[k]) {
             x = in(x);
         }
         if (!in.identity()) {
-            r.conversions.push_back("inputs from " + c.input_unit + " to " + (si.empty() ? "1" : si));
+            r.conversions.push_back((inputs.size() == 1 ? std::string("inputs") : inputs[k]) + " from " + unit + " to " +
+                                    (si.empty() ? "1" : si));
         }
     }
-    const std::string given = c.unit.empty() ? slot.unit : c.unit;
-    const bool per_rate = slot.kind == SlotKind::damping_coefficient || slot.kind == SlotKind::rate_force_coefficient;
-    const bool coefficient = slot.kind == SlotKind::force_coefficient || slot.kind == SlotKind::moment_coefficient || per_rate;
-    if (c.rate_divisor != 2.0 && !per_rate) {
-        throw Error("a rate's normalisation is for damping and rate coefficients, and the slot " + slot.name +
-                    " is not one");
+    bool negate_values = false;
+    for (const std::string& name : c.negate) {
+        bool found = false;
+        for (std::size_t k = 0; k < inputs.size(); ++k) {
+            if (names_variable(name, inputs[k])) {
+                negate_axis(table, k);
+                r.conversions.push_back(inputs[k] + " the other way round");
+                found = true;
+            }
+        }
+        if (!found && factor != nullptr && names_variable(name, factor->name)) {
+            negate_values = !negate_values;
+            r.conversions.push_back(factor->name + " the other way round");
+            found = true;
+        }
+        if (!found) {
+            throw Error("--negate names " + name + ", but the table is over " + join(inputs) +
+                        (factor != nullptr ? " with the factor " + factor->name : std::string()));
+        }
+    }
+
+    // The values.
+    const std::string own_unit = !sum ? slot.unit
+                                 : factor != nullptr && factor->rate_length.empty() && factor->unit != "1" ? "1/" + factor->unit
+                                                                                                             : "1";
+    const std::string given = c.unit.empty() ? own_unit : c.unit;
+    const Scaling sc = scaling(slot, factor);
+    const bool position = !sum && slot.kind == SlotKind::position;
+    if (c.rate_divisor != 2.0 && !sc.per_rate) {
+        throw Error("a rate's normalisation is for damping and rate coefficients, and the " +
+                    (sum ? "table, without a rate as its factor," : "slot " + slot.name) + " is not one");
     }
     if (c.rate_divisor != 2.0 && c.rate_divisor != 1.0) {
         throw Error("damping and rate coefficients are per omega L / V or per omega L / (2 V)");
     }
-    if ((c.reference_area || c.reference_length) && !coefficient) {
+    if ((c.reference_area || c.reference_length || !c.reference_lengths.empty()) && !sc.coefficient) {
         throw Error("a reference area or length is for coefficients, and the slot " + slot.name + " is not one");
     }
-    if ((c.origin != 0.0 || c.forward) && slot.kind != SlotKind::position) {
+    if ((c.origin != 0.0 || c.forward) && !position) {
         throw Error("an origin and a direction are for positions, and the slot " + slot.name + " is not one");
     }
-    if (slot.kind == SlotKind::position) {
+    // Each length given is one the values scale with.
+    std::map<std::string, double> lengths = c.reference_lengths;
+    if (c.reference_length) {
+        lengths["reference_length"] = *c.reference_length;
+    }
+    for (const auto& [name, value] : lengths) {
+        if (std::find(sc.lengths.begin(), sc.lengths.end(), name) == sc.lengths.end()) {
+            if (!sum && name == "reference_length" && sc.lengths.empty()) {
+                throw Error("a reference length is for moment, damping and rate coefficients, and the slot " + slot.name +
+                            " is a force coefficient");
+            }
+            const Slot* length_slot = d.t->find_slot(name);
+            throw Error("a " + (length_slot != nullptr ? lower(length_slot->title) : name) + " is given, but " +
+                        (sc.lengths.empty() ? std::string("the values scale with no length") :
+                                              "the values scale with the " + join(sc.lengths)) +
+                        (d.t->find_slot(name) == nullptr ? " (the template has no slot " + name + ")" : std::string()));
+        }
+    }
+    if (position) {
         const flukt::Conversion to_m = unit_conversion(given, "m", "the values' unit");
         for (double& x : table.values) {
             x = c.origin + (c.forward ? -1.0 : 1.0) * to_m(x);
@@ -773,96 +1047,177 @@ ImportResult import_table(const std::string& path, const std::string& table_path
                                     number(c.origin) + " m aft of the reference point, to aft of the reference point");
         }
     } else {
-        const flukt::Conversion conv = unit_conversion(given, slot.unit, "the values' unit");
+        const flukt::Conversion conv = unit_conversion(given, own_unit, "the values' unit");
         for (double& x : table.values) {
             x = conv(x);
         }
         if (!conv.identity()) {
-            r.conversions.push_back("values from " + given + " to " + slot.unit);
+            r.conversions.push_back("values from " + given + " to " + own_unit);
         }
     }
-    if (coefficient && (c.reference_area || c.reference_length || c.rate_divisor != 2.0)) {
-        const double s = vehicle_reference(d.doc.value(), "reference_area", "m^2");
-        const double l = vehicle_reference(d.doc.value(), "reference_length", "m");
-        const double sg = c.reference_area.value_or(s);
-        const double lg = c.reference_length.value_or(l);
-        double factor = sg / s;
-        if (sg != s) {
-            r.conversions.push_back("reference area " + number(sg) + " m^2 to " + number(s) + " m^2");
+    if (negate_values) {
+        for (double& x : table.values) {
+            x = -x;
         }
-        if (slot.kind == SlotKind::moment_coefficient || per_rate) {
-            // A force per omega L / (k V) has one length in its normalisation; a moment one
-            // more, and a damping moment both.
-            factor *= lg / l;
-            if (slot.kind == SlotKind::damping_coefficient) {
-                factor *= lg / l;
+    }
+    if (sc.coefficient && (c.reference_area || !lengths.empty() || c.rate_divisor != 2.0)) {
+        double factor_value = 1.0;
+        if (c.reference_area) {
+            const double s0 = reference_value(d, "reference_area", "m^2");
+            factor_value *= *c.reference_area / s0;
+            if (*c.reference_area != s0) {
+                r.conversions.push_back("reference area " + number(*c.reference_area) + " m^2 to " + number(s0) + " m^2");
             }
-            if (per_rate) {
-                factor *= 2.0 / c.rate_divisor;
-            }
-            if (lg != l) {
-                r.conversions.push_back("reference length " + number(lg) + " m to " + number(l) + " m");
-            }
-        } else if (c.reference_length) {
-            throw Error("a reference length is for moment, damping and rate coefficients, and the slot " + slot.name +
-                        " is a force coefficient");
         }
-        if (c.rate_divisor == 1.0) {
-            r.conversions.push_back(std::string(slot.kind == SlotKind::damping_coefficient ? "damping" : "values") +
-                                    " per omega L / V to per omega L / (2 V)");
+        std::vector<std::string> said;
+        for (const std::string& name : sc.lengths) {
+            if (const auto g = lengths.find(name); g != lengths.end()) {
+                const double l0 = reference_value(d, name, "m");
+                factor_value *= g->second / l0;
+                if (g->second != l0 && std::find(said.begin(), said.end(), name) == said.end()) {
+                    const Slot* length_slot = d.t->find_slot(name);
+                    r.conversions.push_back((length_slot != nullptr ? lower(length_slot->title) : name) + " " +
+                                            number(g->second) + " m to " + number(l0) + " m");
+                    said.push_back(name);
+                }
+            }
+        }
+        if (sc.per_rate) {
+            factor_value *= 2.0 / c.rate_divisor;
+            if (c.rate_divisor == 1.0) {
+                r.conversions.push_back(std::string(sc.lengths.size() == 2 ? "damping" : "values") +
+                                        " per omega L / V to per omega L / (2 V)");
+            }
         }
         for (double& x : table.values) {
-            x *= factor;
+            x *= factor_value;
         }
     }
 
     // The table, in the vehicle file or in a file beside it.
-    r.points = table.inputs.size();
-    r.input = slot.inputs[0];
-    r.input_min = table.inputs.front();
-    r.input_max = table.inputs.back();
+    r.points = table.values.size();
+    r.inputs = inputs;
+    for (const std::vector<double>& axis : table.axes) {
+        r.ranges.emplace_back(axis.front(), axis.back());
+    }
+    r.input = inputs[0];
+    r.input_min = r.ranges[0].first;
+    r.input_max = r.ranges[0].second;
+    if (sum) {
+        r.term = term_text(factor != nullptr ? factor->name : "", id);
+    }
     const bool in_file = options.place == ImportOptions::Place::file ||
-                         (options.place == ImportOptions::Place::automatic && table.inputs.size() > 10);
-    std::string comment = "Imported by Rigg from " + relative_path(table_path, d.folder) + " for the slot " + slot.name +
+                         (options.place == ImportOptions::Place::automatic && r.points > 10);
+    const std::string what = sum ? "the term " + r.term + " of " + slot.name : "the slot " + slot.name;
+    std::string comment = "Imported by Rigg from " + relative_path(table_path, d.folder) + " for " + what +
                           (r.conversions.empty() ? "." : "; converted: " + join(r.conversions, "; ") + ".");
     // Converted values to twelve significant digits, far below any data's accuracy.
-    for (std::vector<double>* column : {&table.inputs, &table.values}) {
-        for (double& x : *column) {
+    for (std::vector<double>& axis : table.axes) {
+        for (double& x : axis) {
             x = round12(x);
         }
     }
+    for (double& x : table.values) {
+        x = round12(x);
+    }
     jsonc::ordered_json def = jsonc::ordered_json::object();
-    std::string csv;
+    std::string content;
     if (in_file) {
-        r.file = "data/" + id + ".csv";
+        r.file = "data/" + id + (inputs.size() > 2 ? ".json" : ".csv");
         if (files.exists(join_path(d.folder, r.file)) && !options.overwrite) {
             throw Error("the file " + join_path(d.folder, r.file) + " is there already; choose another ID with --id, or "
                         "replace it with --overwrite");
         }
         def["table"] = r.file;
-        const std::string input = slot.inputs[0].substr(slot.inputs[0].find_last_of('.') == std::string::npos
-                                                            ? 0
-                                                            : slot.inputs[0].find_last_of('.') + 1);
-        csv = "# " + comment + "\n" + input + "," + id + "\n";
-        for (std::size_t i = 0; i < table.inputs.size(); ++i) {
-            csv += json(table.inputs[i]).dump() + "," + json(table.values[i]).dump() + "\n";
+        if (inputs.size() == 1) {
+            content = "# " + comment + "\n" + short_input(inputs[0]) + "," + id + "\n";
+            for (std::size_t i = 0; i < table.values.size(); ++i) {
+                content += json(table.axes[0][i]).dump() + "," + json(table.values[i]).dump() + "\n";
+            }
+        } else if (inputs.size() == 2) {
+            // A grid, as Flukt reads one: the second input's points along the first row.
+            content = "# " + comment + "\n# Rows: " + inputs[0] + "; columns: " + inputs[1] + ".\n" +
+                      short_input(inputs[0]) + "\\" + short_input(inputs[1]);
+            for (const double x : table.axes[1]) {
+                content += "," + json(x).dump();
+            }
+            content += "\n";
+            const std::size_t n = table.axes[1].size();
+            for (std::size_t i = 0; i < table.axes[0].size(); ++i) {
+                content += json(table.axes[0][i]).dump();
+                for (std::size_t j = 0; j < n; ++j) {
+                    content += "," + json(table.values[i * n + j]).dump();
+                }
+                content += "\n";
+            }
+        } else {
+            content = "// " + comment + "\n// Over " + join(inputs) + ", with the last varying fastest.\n{\n  \"axes\": [\n";
+            for (std::size_t k = 0; k < table.axes.size(); ++k) {
+                content += "    " + json(table.axes[k]).dump() + (k + 1 < table.axes.size() ? ",\n" : "\n");
+            }
+            content += "  ],\n  \"values\": [\n";
+            const std::size_t n = table.axes.back().size();
+            for (std::size_t i = 0; i < table.values.size(); i += n) {
+                content += "    ";
+                for (std::size_t j = 0; j < n; ++j) {
+                    content += json(table.values[i + j]).dump() + (i + j + 1 < table.values.size() ? "," : "");
+                }
+                content += "\n";
+            }
+            content += "  ]\n}\n";
         }
-        comment = "Imported by Rigg for the slot " + slot.name + "; the file says from where.";
+        comment = "Imported by Rigg for " + what + "; the file says from where.";
     } else {
         jsonc::ordered_json inline_table = jsonc::ordered_json::object();
-        inline_table["axes"] = jsonc::ordered_json::array({table.inputs});
+        inline_table["axes"] = table.axes;
         inline_table["values"] = table.values;
         def["table"] = inline_table;
     }
-    def["inputs"] = slot.inputs;
+    def["inputs"] = inputs;
     def["out_of_range"] = options.out_of_range;
     d.doc.set_ordered(at, def, comment);
 
     if (options.fill) {
-        r.filled = fill_in(d, slot, id, options.where, files, std::make_pair(r.input_min, r.input_max));
+        Ranges ranges;
+        for (std::size_t k = 0; k < inputs.size(); ++k) {
+            ranges.push_back({inputs[k], r.ranges[k]});
+        }
+        if (sum) {
+            // The term joins the sum at each place, replacing a term of the same table.
+            for (const std::string& place : fill_places(d.doc.value(), slot, options.where)) {
+                const json* current = jsonc::lookup(d.doc.value(), place);
+                if (current == nullptr && place != slot.at) {
+                    current = jsonc::lookup(d.doc.value(), slot.at);
+                }
+                std::vector<Term> terms;
+                if (current != nullptr && current->is_number() && current->get<double>() != 0.0) {
+                    terms.push_back(Term{current->dump(), "", "", current->get<double>(), true});
+                } else if (current != nullptr && current->is_string()) {
+                    terms = parse_sum(current->get<std::string>(), *d.t);
+                } else if (current != nullptr && !current->is_number()) {
+                    throw Error("the sum " + slot.name + " at " + jsonc::describe_pointer(place) +
+                                " is not an expression; Rigg adds terms to an expression");
+                }
+                for (const Term& t : terms) {
+                    if (!t.read) {
+                        throw Error("the sum " + slot.name + " at " + jsonc::describe_pointer(place) + " has the term \"" +
+                                    t.text + "\", which Rigg cannot read, so it does not add to it; add " + r.term +
+                                    " to it by hand");
+                    }
+                }
+                terms.erase(std::remove_if(terms.begin(), terms.end(), [&](const Term& t) { return t.name == id; }),
+                            terms.end());
+                terms.push_back(Term{r.term, factor != nullptr ? factor->name : "", id, std::nullopt, true});
+                d.doc.set(place, sum_text(terms));
+                r.filled.places.push_back(place);
+            }
+            r.filled.changes = narrow_envelope(d.doc, ranges, id, d.t->unbounded_inputs);
+        } else {
+            r.filled = fill_in(d, slot, id, options.where, files, ranges);
+        }
     }
     if (in_file) {
-        files.write(join_path(d.folder, r.file), csv);
+        files.write(join_path(d.folder, r.file), content);
     }
     files.write(path, d.doc.text());
     return r;

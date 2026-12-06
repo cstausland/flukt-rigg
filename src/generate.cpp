@@ -514,7 +514,7 @@ GenerateResult generate(const std::string& path, const Catalogue& catalogue, Fil
                 filled = true;
             }
             if (filled && o.kind == MethodOutput::Kind::table) {
-                const auto changes = detail::narrow_envelope(d.doc, slot, {c.x.front(), c.x.back()},
+                const auto changes = detail::narrow_envelope(d.doc, {{o.input, {c.x.front(), c.x.back()}}},
                                                              output_id(f.output, s.method->name));
                 result.changes.insert(result.changes.end(), changes.begin(), changes.end());
             }

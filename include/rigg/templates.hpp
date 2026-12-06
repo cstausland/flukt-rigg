@@ -41,6 +41,15 @@ struct Slot {
     std::string unit = "1";
     /// The variables its table is over, in order ("aero.mach"); empty for a single value.
     std::vector<std::string> inputs;
+    /// Whether its table may be over any of `inputs`, in any order, rather than over all of
+    /// them in order (the template's "inputs_from").
+    bool any_inputs = false;
+    /// For a sum of terms (docs/templates.md, "Sums of terms"): "force" or "moment", the kind
+    /// of coefficient it adds up. Its terms' tables may be over any of `inputs`. Empty for
+    /// other slots.
+    std::string terms;
+    /// For a sum of moment terms: the slot that holds its reference length, such as the span.
+    std::string length;
     /// Where it is in the vehicle file, as a JSON pointer: "/setup/variables/<name>" unless
     /// the template says otherwise. A slot under "/setup" may be changed by modes and phases
     /// at the same place under theirs.
@@ -53,6 +62,19 @@ struct Slot {
     /// template's own, such as an estimate from other slots: Rigg notes other expressions
     /// as unchecked, but not this one.
     std::string default_fill;
+};
+
+/// A factor that a term of a sum may multiply its table by: a normalised rate, or a control or
+/// an angle for a term given as a derivative (docs/templates.md, "Sums of terms").
+struct Factor {
+    /// The variable, such as "q_hat" or "elevator".
+    std::string name;
+    std::string title;
+    /// Its unit: "rad" for an angle, "1" for a pure number. A term's table is per this unit.
+    std::string unit = "1";
+    /// For a rate made non-dimensional by a length over twice the airspeed: the slot that holds
+    /// that length, such as the chord for the pitch rate. Empty for other factors.
+    std::string rate_length;
 };
 
 /// A condition a vehicle file must meet to fit its template.
@@ -141,6 +163,11 @@ struct Template {
     std::string vehicle;
     std::vector<StartingScenario> scenarios;
     std::vector<Slot> slots;
+    /// The factors the terms of its sums may have, in the template's order.
+    std::vector<Factor> factors;
+    /// Inputs whose tables hold their last value beyond their range by design, such as the
+    /// height in a table of ground effect: Rigg does not narrow the envelope to them.
+    std::vector<std::string> unbounded_inputs;
     std::vector<Rule> rules;
     /// How to update files made with older versions, in order of the version reached: one
     /// for each version from 2 to `version`, or none if older files cannot be updated.
@@ -161,9 +188,10 @@ struct Template {
 
     [[nodiscard]] const Slot* find_slot(std::string_view slot) const;
     [[nodiscard]] const TemplateMethod* find_method(std::string_view method) const;
+    [[nodiscard]] const Factor* find_factor(std::string_view factor) const;
 
     /// What a front end needs to show the template: its name, version, title, description,
-    /// slots, starting scenarios, methods, warnings and origin.
+    /// slots, factors, starting scenarios, methods, warnings and origin.
     [[nodiscard]] json describe() const;
 };
 

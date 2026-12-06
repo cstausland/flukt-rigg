@@ -107,3 +107,67 @@ The roll damping `clp` is by strips of the fins, each meeting the air at the ang
 **Why acceptable.** RASP files give no more than the motor's size, masses and thrust curve, and OpenRocket and RocketPy make similar assumptions from them.
 
 **What would remove it.** A motor of RockSim's format (`.rse`), which gives the centre of mass over time; or the motor's mass properties as tables in the inputs.
+
+## aircraft.tables
+
+The template lays out Flukt's models as JSBSim lays out its own for an aircraft of tables, so its simplifications are mostly JSBSim's too. The checks against Flukt's own F-16 and against JSBSim are in `docs/validation.md`.
+
+### The fuel is a point mass whose tanks drain together
+
+**What.** The fuel is one Flukt part at a fixed centre, `fuel_station` and `fuel_waterline`, whose mass the engine uses up: as if every tank drained in proportion to its contents. Its inertia about its own centre is left out, as JSBSim leaves it out for tanks not given a size.
+
+**Effect.** The centre of mass moves as the fuel's mass falls, along the line from the full aircraft's centre to the empty aircraft's, rather than as the tanks' order of use moves it. The fuel's own inertia is that of a body of the fuel's mass and the tanks' size: for the template's starting jet trainer, 900 kg spread over about 3 m of fuselage would add about 700 kg m^2 to the pitch and yaw inertias of 24000 and 30000 kg m^2, some 3 %.
+
+**Why acceptable.** Aircraft data rarely give more than the fuel's mass and centre for a flight; the order in which tanks are used belongs to a fuel system, which the template does not model.
+
+**What would remove it.** More parts of fuel, each with its own flow, or Flukt's shaped parts (`tank`), which a user may add beside the template's.
+
+### No terms of the changing mass
+
+**What.** The template flies with `"variable_mass": false`: the mass, the centre of mass and the inertia change with the fuel, but the forces and moments of the changing mass (the fuel flowing inside, its momentum leaving with the exhaust, the inertia's rate) are left out, as JSBSim leaves them out.
+
+**Effect.** For a jet aircraft, the fuel's flow is about 1 % of the air's through the engine, and the thrust tables already hold the air's momentum. The largest term, the jet damping of the fuel leaving 5 m behind the centre of mass, is about 1e-4 of the aerodynamic pitch damping of the starting jet trainer in its scenario (0.14 kg/s times 5.1 m squared, against q S c Cmq c / (2 V)).
+
+**Why acceptable.** They are far below the accuracy of an aircraft's tables, and JSBSim, the reference the template follows, has none.
+
+**What would remove it.** `"variable_mass": true` and a nozzle with the engine's whole mass flow; a template for rockets with wings.
+
+### The thrust acts along the body x axis
+
+**What.** The engines' thrust is one force along the body x axis, through `thrust_station` and `thrust_waterline`, in the plane of symmetry. Engines tilted up or out, and asymmetric thrust, such as with an engine out, are left out.
+
+**Effect.** A thrust line tilted 2 degrees up gives a lift of 3.5 % of the thrust, about 0.4 % of the weight at the starting jet trainer's thrust and weight.
+
+**Why acceptable.** Most aircraft data give the thrust line along the body axis, and most designs keep it near there.
+
+**What would remove it.** A `direction` and an engine for each side, which a later version of the template could take as slots.
+
+### The engine is a table and a lag
+
+**What.** The thrust and the fuel flow are tables of the Mach number, the altitude and the throttle the engine has reached, which follows the throttle with a first-order lag. JSBSim's turbine engine models the spools' speeds, idle and afterburner tables blended by the throttle, starting, and the thrust's dependence on the air's density rather than on the altitude. The altitude here is `geo.altitude`, above the ellipsoid.
+
+**Effect.** On a standard day, the density altitude JSBSim uses and the geometric altitude differ by the square of the altitude over the Earth's radius, 16 m at 10 km, which moves the thrust by about 0.1 %. On a hotter or colder day the thrust is that of a standard day at the same altitude.
+
+**Why acceptable.** Engine data are usually given as tables of these inputs, and the lag captures the spool-up time that matters for handling.
+
+**What would remove it.** Tables over the density altitude, or a model of the spools, which Flukt does not have.
+
+### The surfaces move without limit or lag
+
+**What.** The controls are the trimmed positions plus the pilot's inputs, with no limits on their travel or their rates, and no actuators. A control system belongs to the user, as Flukt models added beside the template's.
+
+**Effect.** A scenario that asks for more than a surface can give gets it; the tables' ranges, and the envelope, still warn.
+
+**Why acceptable.** Control systems differ from aircraft to aircraft, and the template is for the aircraft's aerodynamics and engine; Flukt has actuators and controllers to add them.
+
+**What would remove it.** A later template, `aircraft.tables_fcs`, with actuators in its layout.
+
+### No landing gear
+
+**What.** The layout has no landing gear, so the aircraft starts and stays in the air; the starting scenario is in flight.
+
+**Effect.** Take-off and landing cannot be flown without adding Flukt's `landing_gear` models.
+
+**Why acceptable.** Landing gear comes with `aircraft.propeller`, or a later version of this template; Flukt's `landing_gear` model can be added by hand meanwhile.
+
+**What would remove it.** Slots for the gear's points, springs and dampers.

@@ -1,0 +1,59 @@
+// The starting scenario of the template aircraft.tables: level flight at 3000 m and 150 m/s,
+// trimmed, for two minutes. Give the pilot's inputs to fly something else: a doublet of the
+// elevator is "elevator_input": "if(time > 5 && time < 6, -0.02, if(time > 6 && time < 7, 0.02, 0))".
+//
+// Run it with:  flukt run scenarios/level_flight.jsonc
+{
+  "format_version": 1,
+  "description": "Trimmed level flight at 3000 m",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "inputs": { "elevator_input": 0.0, "throttle_input": 0.0 }
+  },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_inertial" },
+
+  "setup": {
+    "variables": {
+      // The pitch attitude at the start, which the trim adjusts.
+      "pitch0": { "initial": 0.03 }
+    },
+
+    // The world: gravity and the air.
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" }
+    },
+
+    // Heading north at 150 m/s over the sea off Bergen.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 60.4, "unit": "deg" },
+                                  "longitude": { "value": 4.9, "unit": "deg" },
+                                  "altitude": 3000.0 } },
+      "velocity": { "ned": [150.0, 0.0, 0.0] },
+      "attitude": { "euler": { "yaw": 0.0, "pitch": "pitch0", "roll": 0.0 } },
+      // Turning with the local horizon as the aircraft moves over the curved Earth.
+      "angular_velocity": { "ned": [0, 0, 0] }
+    },
+
+    // Level, unaccelerated flight: the elevator, the throttle and the pitch attitude, with the
+    // engine settled at the throttle.
+    "trim": {
+      "adjust": ["elevator_trim", "throttle_trim", "pitch0", "engine_lag"],
+      "zero": ["aero.airspeed_rate", "aero.alpha_rate", "motion.angular_acceleration.y", "engine_settling"]
+    },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.altitude", "aero.airspeed", "aero.mach", "aero.alpha", "body.pitch",
+                      "body.roll", "body.yaw", "elevator", "throttle", "engine.magnitude", "engine.mass_flow",
+                      "vehicle.fuel.mass", "vehicle.center_of_mass.x"],
+        "every": 1.0,
+        "file": "level_flight.csv"
+      }
+    },
+
+    "stop": "time >= 120"
+  }
+}

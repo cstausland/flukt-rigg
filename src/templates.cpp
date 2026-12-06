@@ -79,7 +79,9 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
     if (!s.is_object()) {
         throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(s));
     }
-    flukt::check_keys(s, {"title", "description", "unit", "inputs", "at", "required", "kind", "default"}, where);
+    flukt::check_keys(s, {"title", "description", "unit", "inputs", "inputs_from", "terms", "length", "at", "required",
+                          "kind", "default"},
+                      where);
     Slot slot;
     slot.name = name;
     slot.title = text(s, "title", where, true);
@@ -87,12 +89,39 @@ Slot read_slot(const std::string& name, const json& s, const std::string& where)
     if (s.contains("unit")) {
         slot.unit = text(s, "unit", where, true);
     }
-    if (s.contains("inputs")) {
-        const json& inputs = s.at("inputs");
+    if (s.contains("inputs") && s.contains("inputs_from")) {
+        throw flukt::ConfigError(where, "give \"inputs\" (all of them, in order) or \"inputs_from\" (any of them), not both");
+    }
+    for (const char* key : {"inputs", "inputs_from"}) {
+        if (!s.contains(key)) {
+            continue;
+        }
+        const json& inputs = s.at(key);
         if (!inputs.is_array() || !std::all_of(inputs.begin(), inputs.end(), [](const json& v) { return v.is_string(); })) {
-            throw flukt::ConfigError(flukt::join_path(where, "inputs"), "expected a list of variable names, such as [\"aero.mach\"]");
+            throw flukt::ConfigError(flukt::join_path(where, key), "expected a list of variable names, such as [\"aero.mach\"]");
         }
         slot.inputs = inputs.get<std::vector<std::string>>();
+        slot.any_inputs = std::string(key) == "inputs_from";
+        if (slot.any_inputs && slot.inputs.empty()) {
+            throw flukt::ConfigError(flukt::join_path(where, key), "expected the variables its tables may be over");
+        }
+    }
+    if (s.contains("terms")) {
+        slot.terms = text(s, "terms", where, true);
+        if (slot.terms != "force" && slot.terms != "moment") {
+            throw flukt::ConfigError(flukt::join_path(where, "terms"),
+                                     "a sum of terms adds up \"force\" or \"moment\" coefficients, not \"" + slot.terms + "\"");
+        }
+        if (!slot.any_inputs) {
+            throw flukt::ConfigError(where, "a sum of terms needs \"inputs_from\": the variables its terms' tables may be over");
+        }
+        if (s.contains("kind") || s.contains("default") || slot.unit != "1") {
+            throw flukt::ConfigError(where, "a sum of terms is a coefficient, of unit 1, without \"kind\" or \"default\"");
+        }
+    }
+    slot.length = text(s, "length", where, false);
+    if (!slot.length.empty() && slot.terms != "moment") {
+        throw flukt::ConfigError(flukt::join_path(where, "length"), "only a sum of moment terms has a reference length");
     }
     slot.at = s.contains("at") ? text(s, "at", where, true) : "/setup/variables/" + name;
     check_pointer(slot.at, flukt::join_path(where, "at"));
@@ -256,6 +285,15 @@ const Slot* Template::find_slot(std::string_view slot) const {
     return nullptr;
 }
 
+const Factor* Template::find_factor(std::string_view factor) const {
+    for (const Factor& f : factors) {
+        if (f.name == factor) {
+            return &f;
+        }
+    }
+    return nullptr;
+}
+
 const TemplateMethod* Template::find_method(std::string_view method) const {
     for (const TemplateMethod& m : methods) {
         if (m.name == method) {
@@ -274,10 +312,29 @@ json Template::describe() const {
     }
     out["slots"] = json::array();
     for (const Slot& s : slots) {
-        out["slots"].push_back({{"name", s.name}, {"title", s.title}, {"description", s.description},
-                                {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required},
-                                {"kind", slot_kind_name(s.kind)}, {"default", s.default_fill}});
+        json slot = {{"name", s.name}, {"title", s.title}, {"description", s.description},
+                     {"unit", s.unit}, {"inputs", s.inputs}, {"at", s.at}, {"required", s.required},
+                     {"kind", slot_kind_name(s.kind)}, {"default", s.default_fill}};
+        if (s.any_inputs) {
+            slot["any_inputs"] = true;
+        }
+        if (!s.terms.empty()) {
+            slot["terms"] = s.terms;
+            if (!s.length.empty()) {
+                slot["length"] = s.length;
+            }
+        }
+        out["slots"].push_back(slot);
     }
+    out["factors"] = json::array();
+    for (const Factor& f : factors) {
+        json factor = {{"name", f.name}, {"title", f.title}, {"unit", f.unit}};
+        if (!f.rate_length.empty()) {
+            factor["rate_length"] = f.rate_length;
+        }
+        out["factors"].push_back(factor);
+    }
+    out["unbounded_inputs"] = unbounded_inputs;
     out["methods"] = json::array();
     for (const TemplateMethod& m : methods) {
         json method = {{"name", m.name}, {"title", m.title}, {"description", m.description}, {"fills", json::array()},
@@ -434,7 +491,9 @@ Template read_template(const std::map<std::string, std::string>& files, const st
             throw flukt::ConfigError("", "expected an object, found " + flukt::describe_type(doc));
         }
         flukt::check_keys(doc, {"format_version", "kind", "name", "version", "title", "description", "vehicle",
-                                "scenarios", "slots", "rules", "updates", "methods", "example_inputs", "warnings"}, "");
+                                "scenarios", "slots", "factors", "unbounded_inputs", "rules", "updates", "methods",
+                                "example_inputs", "warnings"},
+                          "");
         if (doc.value("format_version", json()) != 1) {
             throw flukt::ConfigError("format_version", "a template needs \"format_version\": 1");
         }
@@ -483,6 +542,63 @@ Template read_template(const std::map<std::string, std::string>& files, const st
         // In the template's own order, which front ends show.
         for (const std::string& name : source.keys("/slots")) {
             t.slots.push_back(read_slot(name, doc.at("slots").at(name), flukt::join_path("slots", name)));
+        }
+        // A length a sum or a factor refers to is a slot of a single value.
+        const auto check_length = [&](const std::string& length, const std::string& where) {
+            const Slot* slot = t.find_slot(length);
+            if (slot == nullptr || !slot->inputs.empty() || !slot->terms.empty()) {
+                throw flukt::ConfigError(where, "expected the name of a slot that holds a single value, such as "
+                                                "\"reference_span\"; not \"" + length + "\"");
+            }
+        };
+        for (const Slot& slot : t.slots) {
+            if (!slot.length.empty()) {
+                check_length(slot.length, flukt::join_path(flukt::join_path("slots", slot.name), "length"));
+            }
+        }
+        if (doc.contains("factors")) {
+            const json& factors = doc.at("factors");
+            if (!factors.is_object()) {
+                throw flukt::ConfigError("factors", "expected an object of the factors the terms of sums may have, by name");
+            }
+            for (const std::string& name : source.keys("/factors")) {
+                const std::string where = flukt::join_path("factors", name);
+                const json& f = factors.at(name);
+                if (!detail::is_name(name)) {
+                    throw flukt::ConfigError(where, "a factor is a variable: letters, digits, '_' and '.'");
+                }
+                if (!f.is_object()) {
+                    throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(f));
+                }
+                flukt::check_keys(f, {"title", "unit", "rate_length"}, where);
+                Factor factor;
+                factor.name = name;
+                factor.title = text(f, "title", where, true);
+                if (f.contains("unit")) {
+                    factor.unit = text(f, "unit", where, true);
+                }
+                factor.rate_length = text(f, "rate_length", where, false);
+                if (!factor.rate_length.empty()) {
+                    check_length(factor.rate_length, flukt::join_path(where, "rate_length"));
+                    if (factor.unit != "1") {
+                        throw flukt::ConfigError(flukt::join_path(where, "unit"), "a normalised rate is a pure number, of unit 1");
+                    }
+                }
+                t.factors.push_back(std::move(factor));
+            }
+        }
+        if (doc.contains("unbounded_inputs")) {
+            const json& inputs = doc.at("unbounded_inputs");
+            if (!inputs.is_array()) {
+                throw flukt::ConfigError("unbounded_inputs", "expected a list of the inputs whose tables hold their last value "
+                                                             "beyond their range by design");
+            }
+            for (std::size_t i = 0; i < inputs.size(); ++i) {
+                if (!inputs[i].is_string() || !detail::is_name(inputs[i].get<std::string>())) {
+                    throw flukt::ConfigError(flukt::index_path("unbounded_inputs", i), "expected the name of a variable");
+                }
+                t.unbounded_inputs.push_back(inputs[i].get<std::string>());
+            }
         }
         if (doc.contains("rules")) {
             const json& rules = doc.at("rules");

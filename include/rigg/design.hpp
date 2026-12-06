@@ -57,7 +57,20 @@ struct SlotFill {
         expression,    ///< An expression, which Rigg does not check.
         other,         ///< Another kind of variable, such as a Lua function.
         missing,       ///< Not there.
-        removed        ///< Removed by a mode or a phase (null).
+        removed,       ///< Removed by a mode or a phase (null).
+        sum            ///< A sum of terms, for a slot that is one: see `terms`.
+    };
+
+    /// One term of a sum of terms.
+    struct TermFill {
+        /// As written: "q_hat * lift_q".
+        std::string term;
+        /// The template's factor it has, if any.
+        std::string factor;
+        /// "table", "inline_table", "number", "expression", or "unread" for a term Rigg cannot read.
+        std::string kind;
+        std::string table;
+        std::string file;
     };
 
     std::string slot;
@@ -70,6 +83,8 @@ struct SlotFill {
     std::string table;
     /// The table's file, if it has one.
     std::string file;
+    /// For a sum of terms: its terms.
+    std::vector<TermFill> terms;
 
     [[nodiscard]] json to_json() const;
 };

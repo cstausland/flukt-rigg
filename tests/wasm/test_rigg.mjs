@@ -92,6 +92,29 @@ test("tables in files of their own, and bytes", () => {
     assert.ok(files["motor.csv"] instanceof Uint8Array);   // unchanged files stay as they were given
 });
 
+test("an aircraft: terms of sums, and tables of several inputs", () => {
+    const files = {};
+    rigg.create("aircraft.tables", "jet", files);
+    const t = rigg.template("aircraft.tables");
+    assert.equal(t.slots.find((s) => s.name === "c_pitch").length, "reference_chord");
+    assert.ok(t.factors.some((f) => f.name === "elevator" && f.unit === "rad"));
+    files["cl_tunnel.csv"] = "mach\\alpha,-10,0,10,20\n0,-0.8,0.1,1.0,1.3\n0.6,-0.9,0.1,1.1,1.4\n";
+    const r = rigg.importTable("jet/vehicle.jsonc", "cl_tunnel.csv", files,
+        { slot: "c_lift", inputs: "mach,alpha", input_unit: { alpha: "deg" }, place: "file", fill: true });
+    assert.equal(r.term, "cl_tunnel");
+    assert.equal(r.file, "data/cl_tunnel.csv");
+    assert.deepEqual(r.inputs.map((i) => i.input), ["aero.mach", "aero.alpha"]);
+    assert.match(files["jet/data/cl_tunnel.csv"], /\nmach\\alpha,-0\.174532925199,/);
+    files["cmq.csv"] = "mach,cmq\n0,-20\n0.8,-24\n";
+    const q = rigg.importTable("jet/vehicle.jsonc", "cmq.csv", files,
+        { slot: "c_pitch", factor: "q_hat", per: "L/V", reference_chord: "200 cm", fill: true });
+    assert.equal(q.term, "q_hat * cmq");
+    const report = rigg.check("jet/vehicle.jsonc", files);
+    assert.equal(report.passed, true);
+    const pitch = report.slots.find((s) => s.slot === "c_pitch");
+    assert.equal(pitch.terms.at(-1).term, "q_hat * cmq");
+});
+
 test("adopting a file written by hand", () => {
     const files = design();
     const doc = new rigg.Document(files["rocket/vehicle.jsonc"]);

@@ -52,17 +52,34 @@ Changed the envelope aero.mach: max 2 to 0.8, where the table cna_tunnel ends.
 
 | Option | Meaning |
 |---|---|
-| `--slot <slot>` | The slot the table is for (required) |
-| `--id <id>` | The table's ID; from the file's name if not given, such as `cna_tunnel` for `tunnel.csv` |
+| `--slot <slot>` | The slot the table is for (required): a slot of tables, or a sum of terms, for one of its terms |
+| `--inputs <name>,...` | For a slot whose tables may be over any of its inputs, and a sum's terms: the inputs the table is over, in the order of its axes, by name in full or by the last part (`mach,alpha`). Without it, Rigg takes the columns named like the slot's inputs |
+| `--factor <name>` | For a term of a sum: the template's factor that multiplies the table, such as `q_hat` or `elevator` |
+| `--id <id>` | The table's ID; from the file's name if not given, such as `cna_tunnel` for `tunnel.csv` (for a term, the file's name alone) |
 | `--column <name>`, `--input-column <name>` | The columns to read: the values (the column named like the slot, or the second of two) and the input (the first) |
-| `--unit <unit>`, `--input-unit <unit>` | The values' unit and the input's, as Flukt writes units: `1/deg`, `mm`, `lbf`, `kg mm^2`, `ms` |
+| `--unit <unit>`, `--input-unit <unit>` | The values' unit and the input's, as Flukt writes units: `1/deg`, `mm`, `lbf`, `kg mm^2`, `ms`. For a table of several inputs, each input's by name: `--input-unit alpha=deg,altitude=ft` |
+| `--negate <name>,...` | The inputs, and the factor, whose sign the table has the other way round from the template's convention, such as an aileron positive to the left |
 | `--reference-area <area>`, `--reference-length <length>` | The reference the coefficients were given for, such as `"200 cm^2"` (m^2 and m if no unit is given) |
+| `--reference-span <length>`, `--reference-chord <length>` | For a template with a span and a chord, as `aircraft.tables`: the lengths the coefficients were given for |
 | `--per L/V` | The damping is per omega L / V, not per omega L / (2 V) |
 | `--origin <length>`, `--forward` | Positions are measured from a point this far aft of the vehicle's reference point (in the values' unit if no unit is given), and forward from it |
 | `--out-of-range clamp\|linear\|error` | Flukt's setting for outside the table; `clamp` by default |
-| `--inline`, `--file` | Put the table in the vehicle file, or in `data/<id>.csv`; by default, tables of up to ten points go in the vehicle file |
+| `--inline`, `--file` | Put the table in the vehicle file, or in `data/<id>.csv` (`data/<id>.json` beyond two inputs); by default, tables of up to ten points go in the vehicle file |
 | `--overwrite` | Replace a table of the same ID, and its file |
-| `--fill` | Fill the slot with the table; with `--phase` (and `--profile`) or `--mode`, there only |
+| `--fill` | Fill the slot with the table, or add its term to the sum; with `--phase` (and `--profile`) or `--mode`, there only |
+
+A table of two inputs is a grid, as Flukt reads one (a corner cell, the second input's points along the first row), or columns, one for each input and one of values; a table of more inputs is columns. For an aircraft, a pitching moment derivative per degree of elevator, over the Mach number, on another wing's chord, goes in as a term of the sum `c_pitch`:
+
+```
+rigg import jet/vehicle.jsonc cm_de.csv --slot c_pitch --factor elevator --unit 1/deg --reference-chord 2.1 --fill
+```
+
+```
+Imported the table cm_de for the term elevator * cm_de of c_pitch: 4 points, aero.mach from 0 to 0.85, in the vehicle file.
+  converted: values from 1/deg to 1/rad
+  converted: reference chord 2.1 m to 1.9 m
+Added the term elevator * cm_de to the sum c_pitch at setup.variables.c_pitch.
+```
 
 `docs/templates.md`, "Importing tables", says which conventions each kind of slot converts. When a table fills a slot, Rigg narrows the vehicle's envelope to the table's range, so that Flukt warns when a flight leaves the tables.
 
@@ -224,7 +241,7 @@ New text follows the file: its indentation, and one line for a value that fits i
 
 ## Limits
 
-- `rigg import` reads tables of one input from CSV files. Tables over two inputs (Mach number and angle of attack) and JSON tables come with the templates that need them (`docs/design.md`, section 12). Motor files (.eng) are read by the method `motor` (`docs/methods.md`).
+- `rigg import` reads tables from CSV files, of any number of inputs; it writes tables of three or more inputs as JSON files, but does not read them. Motor files (.eng) are read by the method `motor` (`docs/methods.md`).
 - The methods hold below Mach 0.8, for slender rockets at small angles of attack (`docs/simplifications.md`).
 - Rigg checks the setup, modes and phases of a vehicle file. Changes a scenario makes to the vehicle's settings in its own setup or phases are left to Flukt.
 - The template's starting scenarios are set up from the vehicle file's folder when Rigg checks a vehicle file; a starting scenario that reads files of its own beside it would not find them there. The built-in ones read none.
