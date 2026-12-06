@@ -185,7 +185,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 4:** the optional methods for the first template: Barrowman's method, the drag build-up and parts from components, with the records of what was generated. *Done on 5 December 2026, with warnings of designs that may fly badly, and checked against OpenRocket and, in flight, against RocketPy.*
 
-**Part 5:** the template `aircraft.tables` (section 17). *Started on 6 December 2026.*
+**Part 5:** the template `aircraft.tables` (section 17). *Done on 6 December 2026, checked against NASA's F-16 and against JSBSim.*
 
 **Later:** more templates, and the GUI.
 
