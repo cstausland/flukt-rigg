@@ -31,7 +31,8 @@ from ._flukt_rigg import Document, Error, __version__, flukt_version  # noqa: F4
 from . import _flukt_rigg as _core
 
 __all__ = ["Document", "Error", "__version__", "flukt_version", "templates", "template", "new", "check",
-           "adopt", "update", "import_table", "fill", "unfill", "inputs", "example_inputs", "generate"]
+           "adopt", "update", "import_table", "fill", "unfill", "add", "remove", "inputs", "example_inputs",
+           "generate"]
 
 
 def _folders(templates):
@@ -144,6 +145,25 @@ def unfill(vehicle, slot, *, phase=None, profile=None, mode=None, templates=None
     Returns {"places", "changes"}."""
     return _core.unfill(_os.fspath(vehicle), slot, {"phase": phase, "profile": profile, "mode": mode},
                         _folders(templates))
+
+
+def add(vehicle, member, name, *, kind=None, choices=None, templates=None):
+    """Adds a member called `name` to one of the template's lists, such as a contact point of an
+    aircraft (add("vehicle.jsonc", "contact", "tail_skid", kind="skid")), with its slots, named
+    <name>_<slot>, at their starting values. `kind` is one of the list's kinds, its default if
+    not given; `choices` makes the choices its kind offers ({"brake": "left", "retracts":
+    "yes"}). Raises Error, saying why, if it cannot; nothing is written then. Returns {"list",
+    "name", "kind", "places", "slots"}."""
+    options = {"choices": dict(choices or {})}
+    if kind is not None:
+        options["kind"] = kind
+    return _core.add(_os.fspath(vehicle), member, name, options, _folders(templates))
+
+
+def remove(vehicle, member, name, templates=None):
+    """Takes the member called `name` out of one of the template's lists, with its slots.
+    Returns {"list", "name", "kind", "places", "slots"}."""
+    return _core.remove(_os.fspath(vehicle), member, name, _folders(templates))
 
 
 def inputs(path, templates=None):

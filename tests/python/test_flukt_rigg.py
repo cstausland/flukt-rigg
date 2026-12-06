@@ -115,6 +115,34 @@ def test_aircraft_terms(tmp_path):
         rigg.import_table(vehicle, table, slot="c_roll", factor="q", id="clda2")
 
 
+def test_members_of_lists(tmp_path):
+    rigg.new(tmp_path / "prop", template="aircraft.propeller")
+    vehicle = tmp_path / "prop" / "vehicle.jsonc"
+    before = vehicle.read_text(encoding="utf-8")
+    t = rigg.template("aircraft.propeller")
+    contacts = next(l for l in t["lists"] if l["member"] == "contact")
+    assert contacts["default_kind"] == "wheel"
+    assert [s["name"] for s in contacts["slots"]][:3] == ["station", "buttline", "waterline"]
+
+    result = rigg.add(vehicle, "contact", "left_tip", kind="skid")
+    assert result["kind"] == "skid" and result["slots"][0] == "left_tip_station"
+    result = rigg.add(vehicle, "contact", "tail_wheel", choices={"brake": "right"})
+    assert result["kind"] == "wheel"
+    doc = rigg.Document(vehicle.read_text(encoding="utf-8"))
+    assert doc.get("/setup/models/tail_wheel/brake") == "brake_right"
+    assert doc.get("/setup/models/left_tip/kind") == "skid"
+    report = rigg.check(vehicle, flukt=False)
+    assert report["fits"] and {"list": "contacts", "name": "left_tip", "kind": "skid"} in report["members"]
+    with pytest.raises(rigg.Error, match="has no choice \"both\""):
+        rigg.add(vehicle, "contact", "x", choices={"brake": "both"})
+
+    rigg.remove(vehicle, "contact", "left_tip")
+    rigg.remove(vehicle, "contact", "tail_wheel")
+    assert vehicle.read_text(encoding="utf-8") == before
+    with pytest.raises(rigg.Error, match="has no contact called left_tip"):
+        rigg.remove(vehicle, "contact", "left_tip")
+
+
 def test_adopt(design):
     path = design / "vehicle.jsonc"
     doc = rigg.Document(path.read_text(encoding="utf-8"), str(path))

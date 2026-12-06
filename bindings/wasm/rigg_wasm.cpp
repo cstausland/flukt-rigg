@@ -48,6 +48,8 @@ EMSCRIPTEN_DECLARE_VAL_TYPE(Paths)
 EMSCRIPTEN_DECLARE_VAL_TYPE(CheckReport)
 EMSCRIPTEN_DECLARE_VAL_TYPE(ImportResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(FillResult)
+EMSCRIPTEN_DECLARE_VAL_TYPE(AddOptions)
+EMSCRIPTEN_DECLARE_VAL_TYPE(MemberResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(UpdateResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(ExampleOptions)
 EMSCRIPTEN_DECLARE_VAL_TYPE(GenerateOptions)
@@ -299,6 +301,39 @@ FillResult unfill(const std::string& vehicle, const std::string& slot, Files fil
     });
 }
 
+MemberResult add_member(const std::string& vehicle, const std::string& member, const std::string& name, Files files,
+                 AddOptions options) {
+    return guarded([&] {
+        json o = to_json(options);
+        JsFiles js(files);
+        const rigg::Catalogue c = catalogue(o, js.files());
+        if (o.is_object()) {
+            o.erase("templates");
+        }
+        const rigg::MemberResult r = rigg::add_member(vehicle, member, name, c, js.files(), rigg::AddOptions::from_json(o));
+        js.write_back();
+        return MemberResult(to_val(r.to_json()));
+    });
+}
+MemberResult add_member_only(const std::string& vehicle, const std::string& member, const std::string& name, Files files) {
+    return add_member(vehicle, member, name, files, AddOptions(val::undefined()));
+}
+
+MemberResult remove_member(const std::string& vehicle, const std::string& member, const std::string& name, Files files,
+                    AdoptOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        check_keys(o, {"templates"}, "remove");
+        JsFiles js(files);
+        const rigg::MemberResult r = rigg::remove_member(vehicle, member, name, catalogue(o, js.files()), js.files());
+        js.write_back();
+        return MemberResult(to_val(r.to_json()));
+    });
+}
+MemberResult remove_member_only(const std::string& vehicle, const std::string& member, const std::string& name, Files files) {
+    return remove_member(vehicle, member, name, files, AdoptOptions(val::undefined()));
+}
+
 InputsReport inputs(const std::string& path, Files files, AdoptOptions options) {
     return guarded([&] {
         const json o = to_json(options);
@@ -418,17 +453,26 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "profile?: string; mode?: string; templates?: string[] }");
     register_type<FillOptions>("{ phase?: string; profile?: string; mode?: string; templates?: string[] } | undefined");
     register_type<TemplateList>("{ name: string; version: number; title: string; origin: string }[]");
-    register_type<TemplateInfo>(
+    // A slot of a template, of a list or of a list's kind.
+    const std::string slot =
+        "{ name: string; title: string; description: string; unit: string; inputs: string[]; at: string; "
+        "required: boolean; kind: string; default: unknown; any_inputs?: boolean; terms?: \"force\" | \"moment\"; "
+        "length?: string }";
+    static const std::string template_type =
         "{ name: string; version: number; title: string; description: string; origin: string; vehicle: string; "
         "scenarios: { name: string; file: string; description: string }[]; "
-        "slots: { name: string; title: string; description: string; unit: string; inputs: string[]; at: string; "
-        "required: boolean; kind: string; default: unknown; any_inputs?: boolean; terms?: \"force\" | \"moment\"; "
-        "length?: string }[]; "
+        "slots: " + slot + "[]; term_inputs: string[]; includes: string[]; "
+        "lists: { name: string; member: string; title: string; description: string; at: string; "
+        "where: Record<string, unknown>; kind_key: string; default_kind: string; slots: " + slot + "[]; "
+        "kinds: { name: string; title: string; slots: " + slot + "[]; "
+        "options: { name: string; title: string; default: string; choices: string[] }[] }[] }[]; "
+        "members?: { list: string; name: string; kind: string }[]; "
         "factors: { name: string; title: string; unit: string; rate_length?: string }[]; unbounded_inputs: string[]; "
         "methods: { name: string; title: string; description: string; "
         "fills: { slot: string; output: string; phase?: string }[]; parameters: Record<string, string> }[]; "
         "example_inputs: boolean; warnings: { name: string; title: string; limits: Record<string, number | string> }[]; "
-        "rules: { at: string; kind: string; value?: unknown; why?: string }[] }");
+        "rules: { at: string; kind: string; value?: unknown; why?: string }[] }";
+    register_type<TemplateInfo>(template_type.c_str());
     register_type<Paths>("string[]");
     register_type<CheckReport>("Record<string, any>");
     register_type<ImportResult>(
@@ -436,6 +480,8 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "inputs: { input: string; min: number; max: number }[]; term?: string; "
         "conversions: string[]; filled: { places: string[]; changes: string[] } }");
     register_type<FillResult>("{ places: string[]; changes: string[] }");
+    register_type<AddOptions>("{ kind?: string; choices?: Record<string, string>; templates?: string[] } | undefined");
+    register_type<MemberResult>("{ list: string; name: string; kind: string; places: string[]; slots: string[] }");
     register_type<UpdateResult>("{ from: number; to: number; changes: string[] }");
     register_type<ExampleOptions>("{ overwrite?: boolean; templates?: string[] } | undefined");
     register_type<GenerateOptions>("{ methods?: string[]; slots?: string[]; force?: boolean; templates?: string[] } | undefined");
@@ -466,6 +512,10 @@ EMSCRIPTEN_BINDINGS(rigg) {
     function("fill", &fill);
     function("fill", &fill_only);
     function("unfill", &unfill);
+    function("add", &add_member);
+    function("add", &add_member_only);
+    function("remove", &remove_member);
+    function("remove", &remove_member_only);
     function("inputs", &inputs);
     function("inputs", &inputs_only);
     function("exampleInputs", &example_inputs);

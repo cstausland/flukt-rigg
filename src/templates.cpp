@@ -584,8 +584,10 @@ std::vector<ListMember> Template::find_members(const json& vehicle_value,
                     kinds.push_back("\"" + k.name + "\"");
                 }
                 found_problems.emplace_back(at + (list.kind_key.empty() ? "" : "/" + jsonc::escape_token(list.kind_key)),
-                                      "the template's " + list.member + " " + member + " is of a kind it does not know; its kinds are " +
-                                          detail::join(kinds, " and "));
+                                            "the " + list.member + " " + member + " is " +
+                                                (kind.empty() ? std::string("of no kind") : "a \"" + kind + "\"") +
+                                                ", which the template does not know; the kinds of " + list.member +
+                                                " it knows are " + detail::join(kinds, " and "));
                 continue;
             }
             if (!lower_name(member)) {

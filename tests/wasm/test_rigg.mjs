@@ -115,6 +115,29 @@ test("an aircraft: terms of sums, and tables of several inputs", () => {
     assert.equal(pitch.terms.at(-1).term, "q_hat * cmq");
 });
 
+test("a propeller aircraft: members of lists, added and removed", () => {
+    const files = {};
+    rigg.create("aircraft.propeller", "prop", files);
+    const before = files["prop/vehicle.jsonc"];
+    const t = rigg.template("aircraft.propeller");
+    const contacts = t.lists.find((l) => l.member === "contact");
+    assert.deepEqual(contacts.kinds.map((k) => k.name), ["wheel", "skid"]);
+    assert.deepEqual(contacts.kinds[0].options.find((o) => o.name === "brake").choices, ["none", "left", "right"]);
+    assert.ok(t.includes.includes("../shared/aircraft_airframe.jsonc"));
+    const r = rigg.add("prop/vehicle.jsonc", "contact", "tail_wheel", files, { choices: { brake: "left", retracts: "yes" } });
+    assert.equal(r.kind, "wheel");
+    assert.equal(r.slots.length, 10);
+    assert.match(files["prop/vehicle.jsonc"], /"brake": "brake_left"/);
+    assert.match(files["prop/vehicle.jsonc"], /"tail_wheel_stiffness \* gear_down"/);
+    const report = rigg.check("prop/vehicle.jsonc", files, { flukt: false });
+    assert.equal(report.fits, true);
+    assert.ok(report.members.some((m) => m.name === "tail_wheel"));
+    rigg.remove("prop/vehicle.jsonc", "contact", "tail_wheel", files);
+    assert.equal(files["prop/vehicle.jsonc"], before);
+    assert.throws(() => rigg.add("prop/vehicle.jsonc", "contact", "nose", files), /has a contact called nose already/);
+    assert.throws(() => rigg.add("prop/vehicle.jsonc", "contact", "x", files, { kind: "float" }), /float/);
+});
+
 test("adopting a file written by hand", () => {
     const files = design();
     const doc = new rigg.Document(files["rocket/vehicle.jsonc"]);

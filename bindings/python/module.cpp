@@ -185,6 +185,19 @@ PYBIND11_MODULE(_flukt_rigg, m) {
                 .to_json());
     });
 
+    m.def("add", [](const std::string& vehicle, const std::string& member, const std::string& name, py::handle options,
+                    const std::vector<std::string>& folders) {
+        rigg::DiskFiles files;
+        const rigg::AddOptions o = rigg::AddOptions::from_json(from_python<json>(options));
+        return to_python(rigg::add_member(vehicle, member, name, catalogue(folders), files, o).to_json());
+    });
+
+    m.def("remove", [](const std::string& vehicle, const std::string& member, const std::string& name,
+                       const std::vector<std::string>& folders) {
+        rigg::DiskFiles files;
+        return to_python(rigg::remove_member(vehicle, member, name, catalogue(folders), files).to_json());
+    });
+
     m.def("inputs", [](const std::string& path, const std::vector<std::string>& folders) {
         rigg::DiskFiles files;
         return to_python(rigg::describe_inputs(path, catalogue(folders), files));

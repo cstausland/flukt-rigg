@@ -137,3 +137,28 @@ rigg_run(0 "Imported the table roll_beta_table for the term roll_beta_table of c
 rigg_run(0 "Filled the slot reference_span with 32\\.8 ft at setup\\.models\\.aerodynamics\\.reference_span\\." fill jet/vehicle.jsonc reference_span "32.8 ft")
 rigg_run(1 "the slot reference_span: " fill jet/vehicle.jsonc reference_span "32.8 kg")
 rigg_run(0 "a scenario flying jet/vehicle\\.jsonc\nFlukt: accepts it; it ran to 120 s" check jet/scenarios/level_flight.jsonc --run)
+
+# The propeller aircraft: members of a list, added and taken out.
+rigg_run(0 "aircraft\\.propeller +version 1 +Propeller aircraft from tables" templates)
+rigg_run(0 "Contact points [(]rigg add <vehicle file> contact <name>, and rigg remove[)].*  --kind wheel [(]the default[)].*  --choose brake=<choice>: The brake it has, none, left or right [(]none by default[)]"
+         template aircraft.propeller)
+rigg_run(0 "Wrote 9 files from the template aircraft\\.propeller" new prop --template aircraft.propeller)
+rigg_run(0 "Members of the template's lists: left_main [(]wheel[)], nose [(]wheel[)], right_main [(]wheel[)], tail_skid [(]skid[)]" check prop/vehicle.jsonc --no-flukt)
+rigg_run(0 "Added the contact left_tip, a skid, to prop/vehicle\\.jsonc\\.\nIts slots, which rigg fill fills: left_tip_station, .* and left_tip_friction\\."
+         add prop/vehicle.jsonc contact left_tip --kind skid)
+rigg_run(0 "Added the contact tail_wheel, a wheel" add prop/vehicle.jsonc contact tail_wheel --choose brake=right,retracts=yes)
+rigg_run(0 "\"kind\": \"wheel\"" add prop/vehicle.jsonc contact spare --json)
+rigg_run(1 "has a contact called nose already" add prop/vehicle.jsonc contact nose)
+rigg_run(1 "has no choice \"both\"; its choices are none, left and right" add prop/vehicle.jsonc contact x --choose brake=both)
+rigg_run(2 "--choose takes <option>=<choice>, such as brake=left; not \"brake\"" add prop/vehicle.jsonc contact x --choose brake)
+rigg_run(1 "has no list of wings; its lists are of contacts" add prop/vehicle.jsonc wing x)
+rigg_run(0 "Removed the contact left_tip, a skid, from prop/vehicle\\.jsonc: 8 places, with its slots\\." remove prop/vehicle.jsonc contact left_tip)
+rigg_run(0 "Removed the contact tail_wheel" remove prop/vehicle.jsonc contact tail_wheel)
+rigg_run(0 "\"places\"" remove prop/vehicle.jsonc contact spare --json)
+rigg_run(1 "has no contact called left_tip; its contacts are left_main, nose, right_main and tail_skid" remove prop/vehicle.jsonc contact left_tip)
+rigg_run(0 "a scenario flying prop/vehicle\\.jsonc\nFlukt: accepts it; it ran to 21\\.[0-9]+ s [(]phase 'climb' ended the run[)]" check prop/scenarios/takeoff.jsonc --run)
+# The file is as it was: the comments that adding wrote went with what was taken out.
+file(READ "${WORK_DIR}/prop/vehicle.jsonc" after)
+if(after MATCHES "[(]rigg add contact[)]|'s slots\n|left_tip|tail_wheel|spare")
+    message(FATAL_ERROR "rigg remove left something of what rigg add wrote:\n${after}")
+endif()

@@ -257,7 +257,7 @@ struct Template {
     [[nodiscard]] const TemplateList* find_list(std::string_view member) const;
 
     /// The members of its lists in a vehicle (the value of a vehicle file), in the order of
-    /// the lists and of the vehicle file. A member of a kind the list does not have adds to
+    /// the lists, and by name in each. A member of a kind the list does not have adds to
     /// `problems`, as a JSON pointer and a message, and is left out.
     [[nodiscard]] std::vector<ListMember> find_members(const json& vehicle,
                                                        std::vector<std::pair<std::string, std::string>>& problems) const;

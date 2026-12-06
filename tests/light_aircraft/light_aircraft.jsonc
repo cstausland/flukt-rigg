@@ -1,0 +1,106 @@
+// Flukt's example light_aircraft.jsonc, flying the same aircraft set up in the template
+// aircraft.propeller (tests/light_aircraft/README.md): the same takeoff, climb, cruise, approach
+// and landing, the same pilot, the same records. What differs is only how the pilot's controls
+// reach the aircraft: through the vehicle's inputs, with the rudder the template's way round
+// (positive trailing edge left, the example's positive yawing right) and the throttle less the
+// vehicle's trimmed 0.7; and the air's density, which the example's engine follows and which a
+// vehicle file cannot read itself.
+{
+  "format_version": 1,
+  "description": "Light aircraft: takeoff, climb, cruise, approach and landing, in the template aircraft.propeller",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "inputs": { "elevator_input": "pilot_elevator", "aileron_input": "pilot_aileron", "rudder_input": "-pilot_rudder",
+                "throttle_input": "pilot_throttle - 0.7", "brake_left": "brakes", "brake_right": "brakes",
+                "air_density": "atmosphere.density" }
+  },
+
+  "run": {
+    "central_body": "earth",
+    "integration_frame": "earth_fixed",
+    "terrain": 50
+  },
+
+  "setup": {
+    "variables": {
+      // The pilot's controls, the example's own, which it records as its elevator and throttle.
+      "pilot_elevator": { "initial": 0.0, "unit": "rad" },
+      "pilot_aileron": { "initial": 0.0, "unit": "rad" },
+      "pilot_rudder": { "initial": 0.0, "unit": "rad" },
+      "pilot_throttle": { "initial": 1.0 },
+      "brakes": { "initial": 0.0 },
+      "pitch_target": "0"
+    },
+
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 58.0, "unit": "deg" },
+                                  "longitude": { "value": 12.0, "unit": "deg" },
+                                  "altitude": 50.94 } },
+      "velocity": { "ned": [0, 0, 0] },
+      "attitude": { "euler": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "earth": [0, 0, 0] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" }
+    },
+
+    "controllers": {
+      "wings_level": { "type": "pid", "rate": 50, "measurement": "body.roll", "setpoint": 0,
+                       "kp": 1.0, "kd": 0.3, "min": -0.3, "max": 0.3, "output": "pilot_aileron" },
+      "heading": { "type": "pid", "rate": 50, "measurement": "body.yaw", "setpoint": 0,
+                   "kp": 2.0, "ki": 0.2, "kd": 0.5, "min": -0.4, "max": 0.4, "output": "pilot_rudder" },
+      "pitch": { "type": "pid", "rate": 50, "measurement": "body.pitch", "setpoint": "pitch_target",
+                 "kp": -2.0, "ki": -0.8, "kd": -0.6, "min": -0.4, "max": 0.4, "output": "pilot_elevator",
+                 "active": false }
+    },
+
+    "integrator": { "rtol": 1e-8, "atol": 1e-8 },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.height_above_terrain", "launch.slant_range", "aero.airspeed",
+                      "aero.alpha", "body.pitch", "body.roll", "body.yaw", "pilot_elevator",
+                      "pilot_throttle", "vehicle.propeller.speed", "propeller.thrust",
+                      "nose_gear.normal_force", "left_gear.normal_force", "right_gear.normal_force"],
+        "every": 0.5,
+        "units": { "launch.slant_range": "km", "aero.alpha": "deg", "body.pitch": "deg", "body.roll": "deg",
+                   "body.yaw": "deg", "pilot_elevator": "deg", "vehicle.propeller.speed": "rpm" },
+        "file": "light_aircraft.json"
+      }
+    }
+  },
+
+  "phases": [
+    { "name": "takeoff_roll", "until": "aero.airspeed >= 30" },
+    { "name": "rotate",
+      "variables": { "pitch_target": "0.105" },
+      "controllers": { "pitch": { "active": true } },
+      "until": "geo.height_above_terrain >= 15" },
+    { "name": "climb",
+      "variables": { "pitch_target": "clamp(0.10 + 0.02 * (aero.airspeed - 40), 0.0, 0.2)" },
+      "until": "geo.height_above_terrain >= 300" },
+    { "name": "cruise",
+      "at_start": { "pilot_throttle": 0.65 },
+      "variables": { "pitch_target": "clamp(0.03 + 0.004 * (300 - geo.height_above_terrain) + 0.03 * geo.velocity_ned.z, -0.1, 0.15)" },
+      "until": "phase.time >= 60" },
+    { "name": "approach",
+      "variables": { "pitch_target": "clamp(0.03 + 0.03 * (geo.velocity_ned.z - 3), -0.12, 0.12)" },
+      "controllers": {
+        "speed": { "type": "pid", "rate": 50, "measurement": "aero.airspeed", "setpoint": 35,
+                   "kp": 0.15, "ki": 0.05, "min": 0, "max": 1, "output": "pilot_throttle" } },
+      "until": "geo.height_above_terrain <= 8" },
+    { "name": "flare",
+      "at_start": { "pilot_throttle": 0 },
+      "variables": { "pitch_target": "clamp(0.03 + 0.02 * (8 - geo.height_above_terrain), 0.03, 0.12)" },
+      "controllers": { "speed": { "active": false } },
+      "until": "left_gear.normal_force + right_gear.normal_force > 0" },
+    { "name": "rollout",
+      "at_start": { "pilot_elevator": 0 },
+      "controllers": { "pitch": { "active": false } },
+      "events": { "brake": { "when": "nose_gear.normal_force > 0", "set": { "brakes": 0.6 } } },
+      "until": { "when": "geo.speed < 0.2", "next": "end" } }
+  ]
+}
