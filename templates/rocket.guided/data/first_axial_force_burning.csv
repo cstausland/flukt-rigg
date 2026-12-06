@@ -1,0 +1,10 @@
+# Made up for the template's starting launcher: the axial force coefficient of the whole launcher
+# with its engine burning, on the reference area 1.13 m^2. The exhaust fills the base, so the
+# base drag is less than with the engine off. Beyond Mach 6 the last value holds.
+mach,ca
+0.0,0.22
+0.8,0.24
+1.1,0.41
+1.5,0.37
+3.0,0.25
+6.0,0.22

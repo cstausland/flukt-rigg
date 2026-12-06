@@ -1,0 +1,10 @@
+# Made up for the template's starting launcher: the axial force coefficient of the second stage
+# with the payload and the fairing, its engine burning, on the reference area 1.13 m^2. Beyond
+# Mach 6 the last value holds.
+mach,ca
+0.0,0.21
+0.8,0.23
+1.1,0.38
+1.5,0.35
+3.0,0.24
+6.0,0.21

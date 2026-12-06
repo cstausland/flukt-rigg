@@ -1,0 +1,11 @@
+# Made up for the template's starting launcher.
+# Centre of pressure of the second stage with the payload and the fairing, m aft of the nose tip.
+# Rows: aero.mach; columns: aero.alpha_total, rad. Beyond the last angle the last column holds.
+mach\alpha_total,0,0.05,0.1,0.2,0.4,0.8,1.2,1.5708
+0,1.6,1.897,2.114,2.414,2.759,3.105,3.319,3.5
+0.8,1.6,1.885,2.096,2.392,2.737,3.089,3.311,3.5
+1.1,1.8,2.019,2.189,2.438,2.745,3.08,3.303,3.5
+1.5,1.9,2.122,2.29,2.532,2.822,3.129,3.328,3.5
+3,2,2.225,2.392,2.625,2.898,3.176,3.351,3.5
+6,2,2.234,2.406,2.643,2.915,3.188,3.357,3.5
+10,2,2.234,2.406,2.643,2.915,3.188,3.357,3.5

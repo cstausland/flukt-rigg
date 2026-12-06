@@ -159,6 +159,17 @@ struct ListOption {
     std::vector<std::pair<std::string, std::vector<std::pair<std::string, nlohmann::ordered_json>>>> choices;
 };
 
+/// The phases a member of a list brings to the vehicle's profiles, such as a stage's burn and
+/// separation (docs/templates.md, "Lists").
+struct ListPhases {
+    /// The profiles that get them; a profile the vehicle file does not have is left out.
+    std::vector<std::string> profiles;
+    /// The phase they go before, by name; at the end of a profile without it.
+    std::string before;
+    /// The phases, in order, "{name}" standing for the member's name. Each has a "name".
+    std::vector<nlohmann::ordered_json> add;
+};
+
 /// One kind of member of a list, such as a wheel or a skid among contact points.
 struct ListKind {
     std::string name;
@@ -169,12 +180,17 @@ struct ListKind {
     /// What `rigg add` writes for a member of this kind: values by JSON pointer, in order.
     std::vector<std::pair<std::string, nlohmann::ordered_json>> add;
     std::vector<ListOption> options;
+    /// The phases `rigg add` writes into the profiles for a member, if any.
+    ListPhases phases;
+
+    /// The names of its phases for the member `name`.
+    [[nodiscard]] std::vector<std::string> phase_names(const std::string& name) const;
 };
 
 /// A list: slots and rules repeated for each member a user adds, such as an aircraft's
 /// contact points (docs/templates.md, "Lists"). A member is an entry of the object at `at`
-/// that has the values of `where`; its kind is its value at `kind_key`, `default_kind` if
-/// it has none.
+/// whose key fits `key` and that has the values of `where`; its kind is its value at
+/// `kind_key`, `default_kind` if it has none.
 struct TemplateList {
     /// The list's name, "contacts", and a member's, "contact", as `rigg add` takes it.
     std::string name;
@@ -182,6 +198,9 @@ struct TemplateList {
     std::string title;
     std::string description;
     std::string at;
+    /// A member's key at `at`, "{name}" standing for its name: "{name}" itself, or
+    /// "{name}_engine" for members called after a part of theirs.
+    std::string key = "{name}";
     json where;
     std::string kind_key;
     std::string default_kind;
@@ -193,6 +212,10 @@ struct TemplateList {
     std::vector<ListKind> kinds;
 
     [[nodiscard]] const ListKind* find_kind(std::string_view kind) const;
+    /// The key of the member `name` at `at`.
+    [[nodiscard]] std::string key_of(const std::string& name) const;
+    /// The name of the member whose key is `key`, or nothing if the key does not fit.
+    [[nodiscard]] std::optional<std::string> name_of(const std::string& key) const;
 };
 
 /// A member of one of a template's lists, as found in a vehicle file.

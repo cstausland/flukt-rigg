@@ -170,3 +170,22 @@ file(READ "${WORK_DIR}/prop/vehicle.jsonc" after)
 if(after MATCHES "[(]rigg add contact[)]|'s slots\n|left_tip|tail_wheel|spare|left_float")
     message(FATAL_ERROR "rigg remove left something of what rigg add wrote:\n${after}")
 endif()
+
+# The guided launcher: stages, a list whose members have places in several objects and phases in
+# the profiles.
+rigg_run(0 "rocket\.guided +version 1 +Guided launcher" templates)
+rigg_run(0 "Stages [(]rigg add <vehicle file> stage <name>, and rigg remove[)].*  Its phases: <name>_ignition, <name>_burn, <name>_coast and <name>_separation, in the profiles ascent and ascent_3dof, before orbit"
+         template rocket.guided)
+rigg_run(0 "Wrote 13 files from the template rocket\.guided" new launcher --template rocket.guided)
+file(READ "${WORK_DIR}/launcher/vehicle.jsonc" launcher_before)
+rigg_run(0 "Members of the template's lists: first [(]stage[)], second [(]stage[)]" check launcher/vehicle.jsonc --no-flukt)
+rigg_run(0 "Added the stage third, a stage, to launcher/vehicle\.jsonc\.\nIts slots, which rigg fill fills: third_dry_mass, .* and third_fall_drag\."
+         add launcher/vehicle.jsonc stage third)
+rigg_run(0 "Flukt: accepts it; the template's scenario orbit sets it up.*It fits the template\.\nMembers of the template's lists: first [(]stage[)], second [(]stage[)], third [(]stage[)]"
+         check launcher/vehicle.jsonc)
+rigg_run(0 "Removed the stage third, a stage, from launcher/vehicle\.jsonc: 39 places, with its slots\." remove launcher/vehicle.jsonc stage third)
+file(READ "${WORK_DIR}/launcher/vehicle.jsonc" launcher_after)
+if(NOT launcher_after STREQUAL launcher_before)
+    message(FATAL_ERROR "rigg remove stage did not give back the vehicle file as it was before rigg add stage")
+endif()
+rigg_run(0 "a scenario flying launcher/vehicle\.jsonc\nFlukt: accepts it; it ran to 600 s [(]stop condition" check launcher/scenarios/orbit_3dof.jsonc --run)

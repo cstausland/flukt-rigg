@@ -1,0 +1,400 @@
+// A launcher of stages in series, set up by Rigg from the template rocket.guided. Each stage is a
+// member of the template's list of stages, with an engine on a gimbal, its dry part and its
+// propellant, the aerodynamic tables of the stack it is the bottom of, and its phases in the
+// profiles: rigg add stage and rigg remove stage add and take out one. A guidance program points
+// the launcher, and an autopilot of PID controllers steers the engines and holds the roll. The
+// launcher that comes with the template is made up: Flukt's example launcher's masses, engines
+// and drag, with made-up inertias, aerodynamics over the angle of attack, gimbals and an
+// autopilot.
+//
+// Units are SI and angles radians. Positions are stations: distances aft of the nose tip, the
+// vehicle's reference point.
+//
+// Check it with:  rigg check vehicle.jsonc   or   flukt check vehicle.jsonc
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "New launcher",
+  "description": "A launcher of stages in series, with guidance and an autopilot",
+  "fidelity": "Rigid body with six degrees of freedom and the terms of the changing mass, or a point mass whose attitude follows the guidance; aerodynamics of an axisymmetric body from tables of the Mach number and the total angle of attack, for the stack above the stage that burns; engines whose vacuum thrust is corrected for the ambient pressure, on gimbals moved by second-order actuators; a roll-control system; propellant whose centre of mass and inertia are tables of the mass left; guidance by a vertical rise, a pitch-over, a gravity turn and a pitch program, and an autopilot of PID controllers in the body axes",
+
+  "parameters": {
+    "payload_mass": { "value": 200, "unit": "kg", "range": [0, 1000], "description": "Mass of the payload on top of the last stage" },
+    "thrust_factor": { "value": 1.0, "unit": "1", "range": [0.9, 1.1], "description": "Factor on the thrust of every engine; the propellant flow follows",
+                       "uncertainty": { "normal": { "sd": 0.01 } } },
+    "isp_factor": { "value": 1.0, "unit": "1", "range": [0.95, 1.05], "description": "Factor on the specific impulse of every engine",
+                    "uncertainty": { "normal": { "sd": 0.005 } } },
+    "ca_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the axial force coefficient",
+                   "uncertainty": { "normal": { "sd": 0.05 } } },
+    "cn_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the normal force coefficient",
+                   "uncertainty": { "normal": { "sd": 0.05 } } },
+    "misalignment_pitch": { "value": 0.0, "unit": "rad", "range": [-0.01, 0.01], "description": "Misalignment of every engine's thrust, as its gimbal's pitch",
+                            "uncertainty": { "normal": { "sd": 0.0005 } } },
+    "misalignment_yaw": { "value": 0.0, "unit": "rad", "range": [-0.01, 0.01], "description": "Misalignment of every engine's thrust, as its gimbal's yaw",
+                          "uncertainty": { "normal": { "sd": 0.0005 } } }
+  },
+  // The mission, which a scenario gives.
+  "inputs": {
+    "launch_azimuth": { "unit": "rad", "description": "Azimuth of the plane the launcher flies in, clockwise from north" },
+    "kick_angle": { "unit": "rad", "description": "The angle from the vertical the pitch-over turns the launcher to" },
+    "pitch_program": { "unit": "rad", "description": "The pitch program: the elevation of the launcher's axis above the local horizon, usually a table of the time" },
+    "target_apoapsis": { "unit": "m", "description": "Height of the apoapsis to reach above the equator's radius: the engines are cut off once it and the periapsis are reached" },
+    "target_periapsis": { "unit": "m", "description": "Height of the periapsis to reach above the equator's radius; far below the ground for a path that does not go into orbit" }
+  },
+  "outputs": {
+    "command_elevation": "Elevation of the direction the guidance commands",
+    "command_azimuth": "Azimuth of the direction the guidance commands",
+    "pitch_error": "How far the nose is above the commanded direction, in the body's pitch plane",
+    "yaw_error": "How far the nose is left of the commanded direction, in the body's yaw plane",
+    "roll_error": "Roll to the right, from the plane of the launch azimuth",
+    "aero.alpha_total": "Total angle of attack",
+    "aero.dynamic_pressure": "Dynamic pressure",
+    "orbit.apoapsis_altitude": "Height of the apoapsis",
+    "orbit.periapsis_altitude": "Height of the periapsis",
+    "fairing_on": "1 while the fairing is on, 0 after it goes"
+  },
+
+  "setup": {
+    "variables": {
+      // The template's slots for the payload and the fairing: the payload's mass is the
+      // parameter payload_mass. The fairing goes when the launcher is above fairing_altitude
+      // with the dynamic pressure below fairing_pressure.
+      "payload_station": 1.5,
+      "payload_ixx": 30.0,
+      "payload_iyy": 40.0,
+      "fairing_mass": 60.0,
+      "fairing_station": 1.4,
+      "fairing_ixx": 25.0,
+      "fairing_iyy": 50.0,
+      "fairing_altitude": 100000.0,
+      "fairing_pressure": 100.0,
+
+      // The guidance's slots: the launcher rises vertically up the tower, then on until
+      // pitchover_start; it then turns at pitchover_rate to kick_angle from the vertical, and
+      // from gravity_turn_start flies along its velocity. load_relief, from 0 to 1, is how much
+      // of that velocity is the velocity through the air rather than over the ground: at 1 the
+      // launcher flies at no angle of attack and sideslip, which takes the wind's load off it,
+      // but at low speed a wind turns it off its course; here a table of the dynamic pressure.
+      // The pitch program takes over once the dynamic pressure has risen above
+      // program_pressure and fallen below it again (never with 0), or at the ignition of a
+      // stage whose slot <stage>_program is 1.
+      "tower_height": 30.0,
+      "pitchover_start": 8.0,
+      "pitchover_rate": 0.02,
+      "gravity_turn_start": 25.0,
+      "load_relief": { "table": { "axes": [[0, 10000, 20000]], "values": [0, 0, 1] }, "inputs": ["aero.dynamic_pressure"], "out_of_range": "clamp" },
+      "program_pressure": 0.0,
+
+      // The autopilot's slots. Its gains: the gimbal's angle per radian of the nose's error and
+      // per radian a second of the body's rate (steering), and the roll-control system's moment
+      // per radian of roll and per radian a second of roll rate (roll), with integral gains;
+      // tables of the time or of the dynamic pressure to schedule them. The roll-control system
+      // gives at most roll_moment_max, through a lag of roll_lag.
+      "steering_kp": { "table": { "axes": [[0, 135, 145]], "values": [2.5, 2.5, 0.5] }, "inputs": ["time"], "out_of_range": "clamp" },
+      "steering_ki": { "table": { "axes": [[0, 135, 145]], "values": [0.4, 0.4, 0.1] }, "inputs": ["time"], "out_of_range": "clamp" },
+      "steering_kr": { "table": { "axes": [[0, 135, 145]], "values": [1.0, 1.0, 0.15] }, "inputs": ["time"], "out_of_range": "clamp" },
+      "roll_kp": 2000.0,
+      "roll_ki": 100.0,
+      "roll_kr": 1500.0,
+      "roll_moment_max": 500.0,
+      "roll_lag": 0.05,
+
+      // The guidance. The direction it commands has an elevation above the local horizon and an
+      // azimuth: vertical, then turning to the kick in the plane of the launch, then along the
+      // velocity in the gravity turn, then the pitch program's. The velocity the gravity turn
+      // follows, north, east and down: over the ground, and through the air by load_relief.
+      "program_on": { "initial": 0 },
+      "pressure_rose": { "initial": 0 },
+      "turn_north": "geo.velocity_ned.x + load_relief * (frame.c_int_ned.xx * aero.velocity.x + frame.c_int_ned.yx * aero.velocity.y + frame.c_int_ned.zx * aero.velocity.z - geo.velocity_ned.x)",
+      "turn_east": "geo.velocity_ned.y + load_relief * (frame.c_int_ned.xy * aero.velocity.x + frame.c_int_ned.yy * aero.velocity.y + frame.c_int_ned.zy * aero.velocity.z - geo.velocity_ned.y)",
+      "turn_down": "geo.velocity_ned.z + load_relief * (frame.c_int_ned.xz * aero.velocity.x + frame.c_int_ned.yz * aero.velocity.y + frame.c_int_ned.zz * aero.velocity.z - geo.velocity_ned.z)",
+      "command_elevation": "if(program_on > 0, pitch_program, if(time >= gravity_turn_start, atan2(-turn_down, hypot(turn_north, turn_east)), pi / 2 - min(kick_angle, pitchover_rate * max(time - pitchover_start, 0))))",
+      "command_azimuth": "if(program_on < 1 && time >= gravity_turn_start, atan2(turn_east, turn_north), launch_azimuth)",
+      // The commanded direction in north-east-down, in the integration frame and in the body.
+      "command_north": "cos(command_elevation) * cos(command_azimuth)",
+      "command_east": "cos(command_elevation) * sin(command_azimuth)",
+      "command_down": "-sin(command_elevation)",
+      "command_x": "frame.c_int_ned.xx * command_north + frame.c_int_ned.xy * command_east + frame.c_int_ned.xz * command_down",
+      "command_y": "frame.c_int_ned.yx * command_north + frame.c_int_ned.yy * command_east + frame.c_int_ned.yz * command_down",
+      "command_z": "frame.c_int_ned.zx * command_north + frame.c_int_ned.zy * command_east + frame.c_int_ned.zz * command_down",
+      "command_body_x": "body.c_int_body.xx * command_x + body.c_int_body.yx * command_y + body.c_int_body.zx * command_z",
+      "command_body_y": "body.c_int_body.xy * command_x + body.c_int_body.yy * command_y + body.c_int_body.zy * command_z",
+      "command_body_z": "body.c_int_body.xz * command_x + body.c_int_body.yz * command_y + body.c_int_body.zz * command_z",
+      // The autopilot's errors, in the body axes, so that they hold through the vertical: the
+      // nose above and left of the command (in the gravity turn, the angle of attack and minus
+      // the sideslip), and the roll to the right from the plane of the launch, whose horizontal
+      // normal is plane_x, plane_y, plane_z.
+      "pitch_error": "atan2(command_body_z, command_body_x)",
+      "yaw_error": "-atan2(command_body_y, command_body_x)",
+      "plane_x": "frame.c_int_ned.xy * cos(launch_azimuth) - frame.c_int_ned.xx * sin(launch_azimuth)",
+      "plane_y": "frame.c_int_ned.yy * cos(launch_azimuth) - frame.c_int_ned.yx * sin(launch_azimuth)",
+      "plane_z": "frame.c_int_ned.zy * cos(launch_azimuth) - frame.c_int_ned.zx * sin(launch_azimuth)",
+      "roll_error": "atan2(-(body.c_int_body.xz * plane_x + body.c_int_body.yz * plane_y + body.c_int_body.zz * plane_z), body.c_int_body.xy * plane_x + body.c_int_body.yy * plane_y + body.c_int_body.zy * plane_z)",
+      // The autopilot's commands, held between its runs: the gimbals' angles, positive turning
+      // the nose up and right, and the roll-control system's moment, positive rolling right.
+      "gimbal_pitch_command": { "initial": 0 },
+      "gimbal_yaw_command": { "initial": 0 },
+      "roll_command": { "initial": 0 },
+
+      // The aerodynamics of the stack above the stage that burns: each stage's phases point
+      // these at its own tables. On the pad, the first stage's.
+      "stack_ca": "first_ca_burning",
+      "stack_cn": "first_cn",
+      "stack_xcp": "first_xcp",
+      "stack_cmq": "first_cmq",
+      "stack_clp": "first_clp",
+      "fairing_on": { "initial": 1 },
+
+      // The stage first's slots
+      "first_dry_mass": 900.0,
+      "first_dry_station": 14.0,
+      "first_dry_ixx": 300.0,
+      "first_dry_iyy": 9000.0,
+      "first_propellant_station": { "table": { "axes": [[0, 2500, 5000, 7500, 10000]], "values": [16.25, 15.3125, 14.375, 13.4375, 12.5] },
+                                    "inputs": ["vehicle.first_propellant.mass"], "out_of_range": "clamp" },
+      "first_propellant_ixx": { "table": { "axes": [[0, 2500, 5000, 7500, 10000]], "values": [0, 420.5, 841, 1261.5, 1682] },
+                                "inputs": ["vehicle.first_propellant.mass"], "out_of_range": "clamp" },
+      "first_propellant_iyy": { "table": { "axes": [[0, 2500, 5000, 7500, 10000]], "values": [0, 942.67, 6279.88, 20406.14, 47716] },
+                                "inputs": ["vehicle.first_propellant.mass"], "out_of_range": "clamp" },
+      "first_thrust": 220000.0,
+      "first_isp": 310.0,
+      "first_exit_area": 0.4,
+      "first_gimbal_station": 16.6,
+      "first_gimbal_max": 0.1,
+      "first_gimbal_rate": 0.35,
+      "first_gimbal_frequency": 50.0,
+      "first_gimbal_damping": 0.7,
+      "first_ca_burning": { "table": "data/first_axial_force_burning.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "first_ca": { "table": "data/first_axial_force.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "first_cn": { "table": "data/first_normal_force.csv", "inputs": ["aero.mach", "aero.alpha_total"], "out_of_range": "clamp" },
+      "first_xcp": { "table": "data/first_center_of_pressure.csv", "inputs": ["aero.mach", "aero.alpha_total"], "out_of_range": "clamp" },
+      "first_cmq": -200.0,
+      "first_clp": -0.1,
+      "first_ignition_delay": 0.0,
+      "first_coast_time": 2.0,
+      "first_program": 0,
+      "first_fall_drag": 6.0,
+      "first_burn_time": { "initial": 0, "rate": "if(first_engine.mass_flow > 0, 1, 0)" },
+
+      // The stage second's slots
+      "second_dry_mass": 200.0,
+      "second_dry_station": 5.0,
+      "second_dry_ixx": 70.0,
+      "second_dry_iyy": 400.0,
+      "second_propellant_station": { "table": { "axes": [[0, 600, 1200, 1800, 2400]], "values": [6, 5.625, 5.25, 4.875, 4.5] },
+                                     "inputs": ["vehicle.second_propellant.mass"], "out_of_range": "clamp" },
+      "second_propellant_ixx": { "table": { "axes": [[0, 600, 1200, 1800, 2400]], "values": [0, 100.92, 201.84, 302.76, 403.68] },
+                                 "inputs": ["vehicle.second_propellant.mass"], "out_of_range": "clamp" },
+      "second_propellant_iyy": { "table": { "axes": [[0, 600, 1200, 1800, 2400]], "values": [0, 78.59, 325.92, 910.75, 2001.84] },
+                                 "inputs": ["vehicle.second_propellant.mass"], "out_of_range": "clamp" },
+      "second_thrust": 30000.0,
+      "second_isp": 345.0,
+      "second_exit_area": 0.1,
+      "second_gimbal_station": 6.8,
+      "second_gimbal_max": 0.12,
+      "second_gimbal_rate": 0.35,
+      "second_gimbal_frequency": 50.0,
+      "second_gimbal_damping": 0.7,
+      "second_ca_burning": { "table": "data/second_axial_force_burning.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "second_ca": { "table": "data/second_axial_force.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" },
+      "second_cn": { "table": "data/second_normal_force.csv", "inputs": ["aero.mach", "aero.alpha_total"], "out_of_range": "clamp" },
+      "second_xcp": { "table": "data/second_center_of_pressure.csv", "inputs": ["aero.mach", "aero.alpha_total"], "out_of_range": "clamp" },
+      "second_cmq": -60.0,
+      "second_clp": -0.05,
+      "second_ignition_delay": 2.0,
+      "second_coast_time": 2.0,
+      "second_program": 1,
+      "second_fall_drag": 3.0,
+      "second_burn_time": { "initial": 0, "rate": "if(second_engine.mass_flow > 0, 1, 0)" }
+    },
+
+    "vehicle": {
+      "reference_area": 1.13,
+      "reference_length": 1.2,
+      // The parts: each stage's dry part and its propellant, the payload and the fairing.
+      "parts": {
+        "payload": { "mass": "payload_mass", "center_of_mass": ["-payload_station", 0, 0],
+                     "inertia": ["payload_ixx", "payload_iyy", "payload_iyy"] },
+        "fairing": { "mass": "fairing_mass * fairing_on", "center_of_mass": ["-fairing_station", 0, 0],
+                     "inertia": ["fairing_ixx * fairing_on", "fairing_iyy * fairing_on", "fairing_iyy * fairing_on"] },
+        "first_dry": { "mass": "first_dry_mass", "center_of_mass": ["-first_dry_station", 0, 0],
+                       "inertia": ["first_dry_ixx", "first_dry_iyy", "first_dry_iyy"] },
+        "first_propellant": { "mass": { "initial": 10000.0, "rate": "-first_engine.mass_flow" },
+                              "center_of_mass": ["-first_propellant_station", 0, 0],
+                              "inertia": ["first_propellant_ixx", "first_propellant_iyy", "first_propellant_iyy"] },
+        "second_dry": { "mass": "second_dry_mass", "center_of_mass": ["-second_dry_station", 0, 0],
+                        "inertia": ["second_dry_ixx", "second_dry_iyy", "second_dry_iyy"] },
+        "second_propellant": { "mass": { "initial": 2400.0, "rate": "-second_engine.mass_flow" },
+                               "center_of_mass": ["-second_propellant_station", 0, 0],
+                               "inertia": ["second_propellant_ixx", "second_propellant_iyy", "second_propellant_iyy"] }
+      }
+    },
+
+    "models": {
+      // The aerodynamics of the stack, at its centre of pressure.
+      "aerodynamics": {
+        "type": "axisymmetric",
+        "ca": "ca_factor * stack_ca",
+        "cn": "cn_factor * stack_cn",
+        "reference_point": ["-stack_xcp", 0, 0],
+        "cmq": "stack_cmq",
+        "clp": "stack_clp"
+      },
+      // The roll-control system: the moment the autopilot commands, up to roll_moment_max,
+      // through a lag of roll_lag.
+      "roll_control": { "type": "actuator", "command": "roll_command", "time_constant": "roll_lag",
+                        "min": "-roll_moment_max", "max": "roll_moment_max" },
+      "roll_moment": { "type": "moment", "frame": "body", "components": ["roll_control.position", 0, 0] },
+
+      // The stages' engines, each on a gimbal that two actuators move. The first stage's burns
+      // from the pad; the others light in their burn phases.
+      "first_engine": { "type": "thrust", "reference_force": "thrust_factor * first_thrust", "specific_impulse": "isp_factor * first_isp",
+                        "exit_area": "first_exit_area", "reference_pressure": 0,
+                        "direction": ["cos(first_gimbal_pitch.position + misalignment_pitch) * cos(first_gimbal_yaw.position + misalignment_yaw)",
+                                      "-cos(first_gimbal_pitch.position + misalignment_pitch) * sin(first_gimbal_yaw.position + misalignment_yaw)",
+                                      "sin(first_gimbal_pitch.position + misalignment_pitch)"],
+                        "position": ["-first_gimbal_station", 0, 0] },
+      "first_gimbal_pitch": { "type": "actuator", "order": 2, "command": "gimbal_pitch_command", "natural_frequency": "first_gimbal_frequency",
+                              "damping": "first_gimbal_damping", "rate_limit": "first_gimbal_rate", "min": "-first_gimbal_max", "max": "first_gimbal_max" },
+      "first_gimbal_yaw": { "type": "actuator", "order": 2, "command": "gimbal_yaw_command", "natural_frequency": "first_gimbal_frequency",
+                            "damping": "first_gimbal_damping", "rate_limit": "first_gimbal_rate", "min": "-first_gimbal_max", "max": "first_gimbal_max" },
+      "second_engine": { "type": "thrust", "active": false, "reference_force": "thrust_factor * second_thrust", "specific_impulse": "isp_factor * second_isp",
+                         "exit_area": "second_exit_area", "reference_pressure": 0,
+                         "direction": ["cos(second_gimbal_pitch.position + misalignment_pitch) * cos(second_gimbal_yaw.position + misalignment_yaw)",
+                                       "-cos(second_gimbal_pitch.position + misalignment_pitch) * sin(second_gimbal_yaw.position + misalignment_yaw)",
+                                       "sin(second_gimbal_pitch.position + misalignment_pitch)"],
+                         "position": ["-second_gimbal_station", 0, 0] },
+      "second_gimbal_pitch": { "type": "actuator", "order": 2, "command": "gimbal_pitch_command", "natural_frequency": "second_gimbal_frequency",
+                               "damping": "second_gimbal_damping", "rate_limit": "second_gimbal_rate", "min": "-second_gimbal_max", "max": "second_gimbal_max" },
+      "second_gimbal_yaw": { "type": "actuator", "order": 2, "command": "gimbal_yaw_command", "natural_frequency": "second_gimbal_frequency",
+                             "damping": "second_gimbal_damping", "rate_limit": "second_gimbal_rate", "min": "-second_gimbal_max", "max": "second_gimbal_max" }
+    },
+
+    // The autopilot: a PID controller for each axis, on the errors in the body axes, with the
+    // body's rates as the damping.
+    "controllers": {
+      "steer_pitch": { "type": "pid", "rate": 50, "measurement": "pitch_error", "kp": "steering_kp", "ki": "steering_ki",
+                       "feedforward": "-steering_kr * state.angular_velocity.y", "output": "gimbal_pitch_command" },
+      "steer_yaw": { "type": "pid", "rate": 50, "measurement": "yaw_error", "kp": "steering_kp", "ki": "steering_ki",
+                     "feedforward": "-steering_kr * state.angular_velocity.z", "output": "gimbal_yaw_command" },
+      "steer_roll": { "type": "pid", "rate": 50, "measurement": "roll_error", "kp": "roll_kp", "ki": "roll_ki",
+                      "feedforward": "-roll_kr * state.angular_velocity.x", "output": "roll_command" }
+    },
+
+    // The guidance's moments, for the event log; and the latches of the pitch program and the
+    // fairing.
+    "events": {
+      "pitch_over": { "when": "time >= pitchover_start" },
+      "kick": { "when": "time >= pitchover_start + kick_angle / max(pitchover_rate, 1e-9)" },
+      "gravity_turn": { "when": "time >= gravity_turn_start" },
+      "program_pressure_rose": { "when": "program_pressure > 0 && aero.dynamic_pressure >= program_pressure", "set": { "pressure_rose": 1 } },
+      "pitch_program": { "when": "pressure_rose > 0 && aero.dynamic_pressure < program_pressure", "set": { "program_on": 1 } },
+      "fairing_jettison": { "when": "fairing_on > 0 && geo.altitude >= fairing_altitude && aero.dynamic_pressure <= fairing_pressure",
+                            "set": { "fairing_on": 0 } }
+    },
+
+    "motion": "6dof"
+  },
+
+  "default_profile": "ascent",
+  "profiles": {
+    "ascent": {
+      "description": "Up the tower and on, then each stage's ignition, burn, coast and separation, into orbit, with six degrees of freedom",
+      "phases": [
+        { "name": "liftoff", "motion": "rail", "until": "launch.slant_range >= tower_height" },
+        { "name": "rise", "motion": "6dof", "until": "time >= pitchover_start" },
+        // The stage first's phases
+        { "name": "first_ignition",
+          "variables": { "stack_ca": "first_ca", "stack_cn": "first_cn", "stack_xcp": "first_xcp", "stack_cmq": "first_cmq", "stack_clp": "first_clp" },
+          "until": "phase.time >= first_ignition_delay" },
+        { "name": "first_burn", "models": { "first_engine": { "active": true } }, "variables": { "stack_ca": "first_ca_burning" },
+          "at_start": { "program_on": "max(program_on, first_program)" },
+          "until": ["orbit.apoapsis_altitude >= target_apoapsis && orbit.periapsis_altitude >= target_periapsis",
+                    "vehicle.first_propellant.mass <= 0"] },
+        { "name": "first_coast", "models": { "first_engine": { "active": false } }, "variables": { "stack_ca": "first_ca" },
+          "until": "phase.time >= first_coast_time" },
+        { "name": "first_separation",
+          "vehicle": { "parts": { "first_dry": null, "first_propellant": null } },
+          "models": { "first_engine": null, "first_gimbal_pitch": null, "first_gimbal_yaw": null },
+          "releases": [ { "name": "first", "vehicle": "spent_stage.jsonc", "profile": "falling", "position": ["-first_dry_station", 0, 0],
+                          "parameters": { "dry_mass": "first_dry_mass", "propellant_mass": "max(0, vehicle.first_propellant.mass)",
+                                          "reference_area": "vehicle.reference_area", "drag_coefficient": "first_fall_drag" } } ],
+          "until": "phase.time >= 0" },
+        // The stage second's phases
+        { "name": "second_ignition",
+          "variables": { "stack_ca": "second_ca", "stack_cn": "second_cn", "stack_xcp": "second_xcp", "stack_cmq": "second_cmq", "stack_clp": "second_clp" },
+          "until": "phase.time >= second_ignition_delay" },
+        { "name": "second_burn", "models": { "second_engine": { "active": true } }, "variables": { "stack_ca": "second_ca_burning" },
+          "at_start": { "program_on": "max(program_on, second_program)" },
+          "until": ["orbit.apoapsis_altitude >= target_apoapsis && orbit.periapsis_altitude >= target_periapsis",
+                    "vehicle.second_propellant.mass <= 0"] },
+        { "name": "second_coast", "models": { "second_engine": { "active": false } }, "variables": { "stack_ca": "second_ca" },
+          "until": "phase.time >= second_coast_time" },
+        { "name": "second_separation",
+          "vehicle": { "parts": { "second_dry": null, "second_propellant": null } },
+          "models": { "second_engine": null, "second_gimbal_pitch": null, "second_gimbal_yaw": null },
+          "releases": [ { "name": "second", "vehicle": "spent_stage.jsonc", "profile": "falling", "position": ["-second_dry_station", 0, 0],
+                          "parameters": { "dry_mass": "second_dry_mass", "propellant_mass": "max(0, vehicle.second_propellant.mass)",
+                                          "reference_area": "vehicle.reference_area", "drag_coefficient": "second_fall_drag" } } ],
+          "until": "phase.time >= 0" },
+        // The payload alone, with the autopilot off.
+        { "name": "orbit", "variables": { "stack_ca": 0, "stack_cn": 0, "stack_xcp": 0, "stack_cmq": 0, "stack_clp": 0 },
+          "controllers": { "steer_pitch": { "active": false }, "steer_yaw": { "active": false }, "steer_roll": { "active": false } },
+          "at_start": { "gimbal_pitch_command": 0, "gimbal_yaw_command": 0, "roll_command": 0 } }
+      ]
+    },
+    "ascent_3dof": {
+      "description": "The same as a point mass whose attitude follows the guidance, without the autopilot and the actuators, for performance studies",
+      "phases": [
+        { "name": "liftoff", "motion": "rail",
+          "controllers": { "steer_pitch": { "active": false }, "steer_yaw": { "active": false }, "steer_roll": { "active": false } },
+          "until": "launch.slant_range >= tower_height" },
+        { "name": "rise", "motion": { "type": "3dof", "attitude": "command", "pitch": "command_elevation", "yaw": "command_azimuth" },
+          "until": "time >= pitchover_start" },
+        // The stage first's phases
+        { "name": "first_ignition",
+          "variables": { "stack_ca": "first_ca", "stack_cn": "first_cn", "stack_xcp": "first_xcp", "stack_cmq": "first_cmq", "stack_clp": "first_clp" },
+          "until": "phase.time >= first_ignition_delay" },
+        { "name": "first_burn", "models": { "first_engine": { "active": true } }, "variables": { "stack_ca": "first_ca_burning" },
+          "at_start": { "program_on": "max(program_on, first_program)" },
+          "until": ["orbit.apoapsis_altitude >= target_apoapsis && orbit.periapsis_altitude >= target_periapsis",
+                    "vehicle.first_propellant.mass <= 0"] },
+        { "name": "first_coast", "models": { "first_engine": { "active": false } }, "variables": { "stack_ca": "first_ca" },
+          "until": "phase.time >= first_coast_time" },
+        { "name": "first_separation",
+          "vehicle": { "parts": { "first_dry": null, "first_propellant": null } },
+          "models": { "first_engine": null, "first_gimbal_pitch": null, "first_gimbal_yaw": null },
+          "releases": [ { "name": "first", "vehicle": "spent_stage.jsonc", "profile": "falling", "position": ["-first_dry_station", 0, 0],
+                          "parameters": { "dry_mass": "first_dry_mass", "propellant_mass": "max(0, vehicle.first_propellant.mass)",
+                                          "reference_area": "vehicle.reference_area", "drag_coefficient": "first_fall_drag" } } ],
+          "until": "phase.time >= 0" },
+        // The stage second's phases
+        { "name": "second_ignition",
+          "variables": { "stack_ca": "second_ca", "stack_cn": "second_cn", "stack_xcp": "second_xcp", "stack_cmq": "second_cmq", "stack_clp": "second_clp" },
+          "until": "phase.time >= second_ignition_delay" },
+        { "name": "second_burn", "models": { "second_engine": { "active": true } }, "variables": { "stack_ca": "second_ca_burning" },
+          "at_start": { "program_on": "max(program_on, second_program)" },
+          "until": ["orbit.apoapsis_altitude >= target_apoapsis && orbit.periapsis_altitude >= target_periapsis",
+                    "vehicle.second_propellant.mass <= 0"] },
+        { "name": "second_coast", "models": { "second_engine": { "active": false } }, "variables": { "stack_ca": "second_ca" },
+          "until": "phase.time >= second_coast_time" },
+        { "name": "second_separation",
+          "vehicle": { "parts": { "second_dry": null, "second_propellant": null } },
+          "models": { "second_engine": null, "second_gimbal_pitch": null, "second_gimbal_yaw": null },
+          "releases": [ { "name": "second", "vehicle": "spent_stage.jsonc", "profile": "falling", "position": ["-second_dry_station", 0, 0],
+                          "parameters": { "dry_mass": "second_dry_mass", "propellant_mass": "max(0, vehicle.second_propellant.mass)",
+                                          "reference_area": "vehicle.reference_area", "drag_coefficient": "second_fall_drag" } } ],
+          "until": "phase.time >= 0" },
+        // The payload alone, with the autopilot off.
+        { "name": "orbit", "variables": { "stack_ca": 0, "stack_cn": 0, "stack_xcp": 0, "stack_cmq": 0, "stack_clp": 0 },
+          "controllers": { "steer_pitch": { "active": false }, "steer_yaw": { "active": false }, "steer_roll": { "active": false } },
+          "at_start": { "gimbal_pitch_command": 0, "gimbal_yaw_command": 0, "roll_command": 0 } }
+      ]
+    }
+  },
+
+  "extensions": {
+    "flukt.rigg": { "template": "rocket.guided", "version": 1 }
+  }
+}

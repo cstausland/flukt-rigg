@@ -1,0 +1,59 @@
+// The launcher into a 200 km orbit with six degrees of freedom, through a wind: the profile
+// ascent, with the autopilot steering the engines. Due east from 28.6 degrees north, through a
+// wind from the west-north-west that peaks at 40 m/s at 11 km, as a jet stream does. The kick and
+// the pitch program are tuned for this wind, as a launcher's are for the day's winds.
+//
+// Run it with:  flukt run scenarios/orbit.jsonc
+{
+  "format_version": 1,
+  "description": "The launcher into a 200 km orbit, with six degrees of freedom, through a wind",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "profile": "ascent",
+    // The mission: due east; a kick of 3.2 degrees; the pitch program, which the second stage
+    // flies, in degrees above the local horizon; a 200 km orbit.
+    "inputs": {
+      "launch_azimuth": 1.5707963267948966,
+      "kick_angle": 0.05585053606381855,
+      "pitch_program": {
+        "table": { "axes": [[0, 142, 200, 260, 320, 400]], "values": [16, 16, 11, 3, 0, -3] },
+        "inputs": ["time"], "value_scale": 0.017453292519943295, "out_of_range": "clamp"
+      },
+      "target_apoapsis": 200000,
+      "target_periapsis": 200000
+    }
+  },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_inertial", "epoch": "2027-06-01T12:00:00Z" },
+
+  "setup": {
+    // On the pad, pointing up and facing the launch azimuth. A ten-thousandth of a degree off
+    // the vertical: on the tower Flukt keeps the body's y axis level, and with the body exactly
+    // vertical it puts that axis east whatever the azimuth, so the launcher would leave the tower
+    // rolled.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": 0.5, "longitude": -1.4, "altitude": 0.0 } },
+      "attitude": { "euler": { "roll": 0, "pitch": { "value": 89.9999, "unit": "deg" }, "yaw": { "value": 90, "unit": "deg" } } }
+    },
+    // The wind's speed against the altitude.
+    "variables": {
+      "wind_speed": { "table": { "axes": [[0, 1000, 5000, 11000, 15000, 20000, 30000]], "values": [5, 8, 20, 40, 25, 10, 0] },
+                      "inputs": ["geo.altitude"], "out_of_range": "clamp" }
+    },
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" },
+      "wind": { "type": "horizontal", "speed": "wind_speed", "from_direction": { "value": 300, "unit": "deg" } }
+    },
+    "record": {
+      "trajectory": {
+        "variables": ["time", "geo.altitude", "geo.speed", "geo.flight_path_angle", "aero.mach", "aero.dynamic_pressure",
+                      "aero.alpha", "aero.beta", "command_elevation", "command_azimuth", "pitch_error", "yaw_error", "roll_error",
+                      "gimbal_pitch_command", "gimbal_yaw_command", "vehicle.mass", "orbit.apoapsis_altitude", "orbit.periapsis_altitude"],
+        "every": 1.0
+      }
+    },
+    "stop": ["geo.altitude < 0", "time >= 600"]
+  }
+}

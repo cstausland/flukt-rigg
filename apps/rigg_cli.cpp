@@ -360,6 +360,19 @@ int command_template(const Args& a, const rigg::Files& files) {
                 std::printf("  --choose %s=<choice>: %s, %s (%s by default)\n", o.name.c_str(), o.title.c_str(), choices.c_str(),
                             o.default_choice.c_str());
             }
+            if (!k.phases.add.empty()) {
+                std::string names;
+                const std::vector<std::string> phases = k.phase_names("<name>");
+                for (std::size_t i = 0; i < phases.size(); ++i) {
+                    names += (i == 0 ? "" : i + 1 == phases.size() ? " and " : ", ") + phases[i];
+                }
+                std::string profiles;
+                for (std::size_t i = 0; i < k.phases.profiles.size(); ++i) {
+                    profiles += (i == 0 ? "" : i + 1 == k.phases.profiles.size() ? " and " : ", ") + k.phases.profiles[i];
+                }
+                std::printf("  Its phases: %s, in the profile%s %s%s\n", names.c_str(), k.phases.profiles.size() == 1 ? "" : "s",
+                            profiles.c_str(), k.phases.before.empty() ? "" : (", before " + k.phases.before).c_str());
+            }
         }
     }
     std::printf("\nStarting files: %zu, with the vehicle file %s\n", t.files.size() - t.example_files.size(),

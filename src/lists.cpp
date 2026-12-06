@@ -82,10 +82,55 @@ std::string member_comment(const TemplateList& list, const ListKind& kind, const
     return name + ", " + lower_first(kind.title) + " (rigg add " + list.member + ")";
 }
 
-/// The comment adding a member writes above its first place in another object, such as its
-/// slots among the variables.
-std::string slots_comment(const TemplateList& list, const std::string& name) {
-    return "The " + list.member + " " + name + "'s slots";
+/// The last token of a JSON pointer, unescaped: "parts" for "/setup/vehicle/parts".
+std::string last_token(const std::string& pointer) {
+    std::string out;
+    const std::string token = pointer.substr(pointer.rfind('/') + 1);
+    for (std::size_t i = 0; i < token.size(); ++i) {
+        if (token[i] == '~' && i + 1 < token.size()) {
+            out += token[i + 1] == '1' ? '/' : '~';
+            ++i;
+        } else {
+            out += token[i];
+        }
+    }
+    return out;
+}
+
+/// The comment adding a member writes above its first place in another object: "The stage
+/// third's slots" among the variables, "The stage third's parts" among the vehicle's parts, and
+/// so on, after the object's name.
+std::string place_comment(const TemplateList& list, const std::string& name, const std::string& parent) {
+    const std::string what = parent == "/setup/variables" ? std::string("slots") : last_token(parent);
+    return "The " + list.member + " " + name + "'s " + what;
+}
+
+/// The comments adding a member writes, which removing it takes with it.
+std::vector<std::string> member_comments(const TemplateList& list, const ListKind& kind, const std::string& name) {
+    std::vector<std::string> out = {member_comment(list, kind, name), place_comment(list, name, "/setup/variables")};
+    for (const auto& [pointer, value] : kind.add) {
+        const std::string comment = place_comment(list, name, parent_of(detail::with_name(pointer, name)));
+        if (std::find(out.begin(), out.end(), comment) == out.end()) {
+            out.push_back(comment);
+        }
+    }
+    return out;
+}
+
+/// The comment adding a member writes above the first of its phases in each profile.
+std::string phases_comment(const TemplateList& list, const std::string& name) {
+    return "The " + list.member + " " + name + "'s phases";
+}
+
+/// The phases of a profile, "/profiles/<profile>/phases", or null if it has none.
+const json* profile_phases(const json& vehicle, const std::string& profile) {
+    const json* phases = jsonc::lookup(vehicle, "/profiles/" + jsonc::escape_token(profile) + "/phases");
+    return phases != nullptr && phases->is_array() ? phases : nullptr;
+}
+
+std::string phase_name(const json& phase) {
+    return phase.is_object() && phase.contains("name") && phase.at("name").is_string() ? phase.at("name").get<std::string>()
+                                                                                         : std::string();
 }
 
 } // namespace
@@ -153,9 +198,29 @@ MemberResult add_member(const std::string& path, const std::string& member, cons
             throw Error(path + " has a " + t.find_list(m.list)->member + " called " + name + " already");
         }
     }
-    const std::string place = list.at + "/" + jsonc::escape_token(name);
+    const std::string place = list.at + "/" + jsonc::escape_token(list.key_of(name));
     if (d.doc.contains(place)) {
         throw Error(path + " has " + jsonc::describe_pointer(place) + " already: choose another name");
+    }
+    // Where its phases go in each profile: before the phase the kind names, or at the end.
+    const std::vector<std::string> phases = kind->phase_names(name);
+    std::vector<std::pair<std::string, std::size_t>> phases_at;
+    for (const std::string& profile : kind->phases.profiles) {
+        const json* existing = profile_phases(v, profile);
+        if (existing == nullptr) {
+            continue;
+        }
+        std::size_t index = existing->size();
+        for (std::size_t i = 0; i < existing->size(); ++i) {
+            const std::string n = phase_name((*existing)[i]);
+            if (std::find(phases.begin(), phases.end(), n) != phases.end()) {
+                throw Error(path + " has a phase " + n + " in the profile " + profile + " already: choose another name");
+            }
+            if (!kind->phases.before.empty() && n == kind->phases.before && index == existing->size()) {
+                index = i;
+            }
+        }
+        phases_at.emplace_back("/profiles/" + jsonc::escape_token(profile) + "/phases", index);
     }
     const std::vector<std::string> slots = slot_names(list, *kind, name);
     for (const std::string& slot : slots) {
@@ -215,7 +280,7 @@ MemberResult add_member(const std::string& path, const std::string& member, cons
         if (first) {
             comment = member_comment(list, *kind, name);
         } else if (parent_of(at) != last_parent && parent_of(at) != place) {
-            comment = slots_comment(list, name);
+            comment = place_comment(list, name, parent_of(at));
         }
         d.doc.set_ordered(at, value, comment);
         r.places.push_back(at);
@@ -226,6 +291,14 @@ MemberResult add_member(const std::string& path, const std::string& member, cons
         d.doc.set_ordered(at, value);
         if (std::find(r.places.begin(), r.places.end(), at) == r.places.end()) {
             r.places.push_back(at);
+        }
+    }
+    for (const auto& [at, index] : phases_at) {
+        for (std::size_t k = 0; k < kind->phases.add.size(); ++k) {
+            const std::string element = at + "/" + std::to_string(index + k);
+            d.doc.insert_ordered(element, detail::with_name(kind->phases.add[k], name),
+                                 k == 0 ? phases_comment(list, name) : std::string());
+            r.places.push_back(element);
         }
     }
     const std::vector<Problem> added = new_problems(before, check_fit(t, d.doc.value()));
@@ -276,12 +349,28 @@ MemberResult remove_member(const std::string& path, const std::string& member, c
     r.kind = kind->name;
     r.slots = slot_names(list, *kind, name);
     // The comments adding it wrote go with it.
-    const std::vector<std::string> comments = {member_comment(list, *kind, name), slots_comment(list, name)};
+    const std::vector<std::string> comments = member_comments(list, *kind, name);
     for (const std::string& at : places) {
         // A place inside one removed before is gone with it.
         if (d.doc.contains(at)) {
             d.doc.remove(at, comments);
             r.places.push_back(at);
+        }
+    }
+    // Its phases, from the last, so that the others keep their places.
+    const std::vector<std::string> phases = kind->phase_names(name);
+    for (const std::string& profile : kind->phases.profiles) {
+        const json* existing = profile_phases(d.doc.value(), profile);
+        if (existing == nullptr) {
+            continue;
+        }
+        for (std::size_t i = existing->size(); i-- > 0;) {
+            if (std::find(phases.begin(), phases.end(), phase_name((*existing)[i])) != phases.end()) {
+                const std::string element = "/profiles/" + jsonc::escape_token(profile) + "/phases/" + std::to_string(i);
+                d.doc.remove(element, {phases_comment(list, name)});
+                r.places.push_back(element);
+                existing = profile_phases(d.doc.value(), profile);
+            }
         }
     }
     const std::vector<Problem> added = new_problems(before, check_fit(t, d.doc.value()));

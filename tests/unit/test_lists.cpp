@@ -267,3 +267,90 @@ TEST_CASE("lists: adding and removing members") {
     CHECK(bare.find("left_grip") == std::string::npos);
     CHECK(design(files)["setup"]["models"].size() == 1);
 }
+
+TEST_CASE("lists: members found by a key, with places in several objects and phases in the profiles") {
+    // rocket.guided's stages: each is found by its engine, "<name>_engine", and has parts, models,
+    // slots and four phases in each of two profiles, before the phase orbit.
+    rigg::MemoryFiles files;
+    const rigg::Catalogue c = rigg::Catalogue::built_in();
+    (void)rigg::create(c.get("rocket.guided"), "d", files, {.name = "A launcher", .overwrite = false});
+    const std::string before = *files.read("d/vehicle.jsonc");
+    const rigg::TemplateList& stages = *c.get("rocket.guided").find_list("stage");
+    CHECK(stages.key_of("first") == "first_engine");
+    CHECK(stages.name_of("first_engine") == "first");
+    CHECK_FALSE(stages.name_of("first_gimbal_pitch").has_value());
+    CHECK(stages.kinds.front().phase_names("third") ==
+          std::vector<std::string>{"third_ignition", "third_burn", "third_coast", "third_separation"});
+
+    const rigg::MemberResult r = rigg::add_member("d/vehicle.jsonc", "stage", "third", c, files);
+    CHECK(r.places.front() == "/setup/models/third_engine");
+    CHECK(r.places.size() == 5 + 26 + 8);
+    json v = design(files);
+    CHECK(v["setup"]["models"]["third_engine"]["active"] == false);
+    CHECK(v["setup"]["vehicle"]["parts"]["third_propellant"]["mass"]["rate"] == "-third_engine.mass_flow");
+    for (const char* profile : {"ascent", "ascent_3dof"}) {
+        std::vector<std::string> phases;
+        for (const json& p : v["profiles"][profile]["phases"]) {
+            phases.push_back(p["name"]);
+        }
+        INFO(profile);
+        REQUIRE(phases.size() == 15);
+        CHECK(std::vector<std::string>(phases.end() - 5, phases.end()) ==
+              std::vector<std::string>{"third_ignition", "third_burn", "third_coast", "third_separation", "orbit"});
+    }
+    const std::string text = *files.read("d/vehicle.jsonc");
+    CHECK(text.find("// third, a stage with an engine on a gimbal (rigg add stage)") != std::string::npos);
+    CHECK(text.find("// The stage third's parts") != std::string::npos);
+    CHECK(text.find("// The stage third's slots") != std::string::npos);
+    CHECK(text.find("// The stage third's phases") != text.rfind("// The stage third's phases"));
+    const json fit = rigg::check("d/vehicle.jsonc", c, files, {.flukt = false});
+    INFO(fit.dump(2));
+    CHECK(fit["fits"] == true);
+    CHECK(fit["members"].size() == 3);
+
+    // A phase of the name it would add is in the way.
+    const std::string with_third = *files.read("d/vehicle.jsonc");
+    CHECK(error_of([&] { (void)rigg::add_member("d/vehicle.jsonc", "stage", "third", c, files); })
+              .find("has a stage called third already") != std::string::npos);
+    rigg::jsonc::Document doc(with_third);
+    doc.set("/profiles/ascent/phases/0/name", "fourth_burn");
+    files.write("d/vehicle.jsonc", doc.text());
+    CHECK(error_of([&] { (void)rigg::add_member("d/vehicle.jsonc", "stage", "fourth", c, files); })
+              .find("has a phase fourth_burn in the profile ascent already") != std::string::npos);
+    files.write("d/vehicle.jsonc", with_third);
+
+    // Taking it out gives back the file as it was, byte for byte.
+    const rigg::MemberResult out = rigg::remove_member("d/vehicle.jsonc", "stage", "third", c, files);
+    CHECK(out.places.size() == r.places.size());
+    CHECK(*files.read("d/vehicle.jsonc") == before);
+
+    // The starting launcher's upper stage comes out with its comments, and the file still fits.
+    (void)rigg::remove_member("d/vehicle.jsonc", "stage", "second", c, files);
+    const std::string one = *files.read("d/vehicle.jsonc");
+    CHECK(one.find("second_") == std::string::npos);
+    CHECK(one.find("The stage second's") == std::string::npos);
+    CHECK(rigg::check("d/vehicle.jsonc", c, files, {.flukt = false})["fits"] == true);
+}
+
+TEST_CASE("lists: a list's key and phases are read with their mistakes named") {
+    const auto mistake = [](const std::string& from, const std::string& to) {
+        rigg::MemoryFiles files = files_with(legs_with(from, to));
+        return error_of([&] { (void)catalogue_of(files); });
+    };
+    const std::string at = R"("at": "/setup/models", "where")";
+    CHECK(mistake(at, R"("at": "/setup/models", "key": "leg", "where")").find("\"{name}\" once") != std::string::npos);
+    CHECK(mistake(at, R"("at": "/setup/models", "key": "{name}_{name}", "where")").find("\"{name}\" once") != std::string::npos);
+    CHECK(mistake(at, R"("at": "/setup/models", "key": "{name}-leg", "where")").find("\"{name}\" once") != std::string::npos);
+    const std::string peg = R"("title": "A peg",)";
+    CHECK(mistake(peg, R"("title": "A peg", "phases": { "profiles": [], "add": [] },)").find("profiles") != std::string::npos);
+    CHECK(mistake(peg, R"("title": "A peg", "phases": { "profiles": ["walk"], "add": [{ "name": "step" }] },)")
+              .find("\"{name}\" in it") != std::string::npos);
+    CHECK(mistake(peg, R"("title": "A peg", "phases": { "profiles": ["walk"], "add": [{ "name": "{name}_a" }, { "name": "{name}_a" }] },)")
+              .find("another of the phases has this name") != std::string::npos);
+    CHECK(mistake(peg, R"("title": "A peg", "phases": { "profiles": ["walk"], "add": [], "after": "x" },)").find("after") !=
+          std::string::npos);
+
+    // With a key, the members are the entries whose keys have it.
+    rigg::MemoryFiles keyed = files_with(legs_with(at, R"("at": "/setup/models", "key": "{name}", "where")"));
+    CHECK(catalogue_of(keyed).get("x.legs").find_list("leg")->key_of("left") == "left");
+}

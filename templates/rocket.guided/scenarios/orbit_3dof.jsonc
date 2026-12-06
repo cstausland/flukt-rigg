@@ -1,0 +1,49 @@
+// The launcher into a 200 km orbit, as a point mass whose attitude follows the guidance: the
+// profile ascent_3dof, for performance studies and for choosing the pitch program. Due east from
+// 28.6 degrees north, in still air. scenarios/orbit.jsonc flies the same with six degrees of
+// freedom, through a wind, with a kick and a pitch program of its own.
+//
+// Run it with:  flukt run scenarios/orbit_3dof.jsonc
+{
+  "format_version": 1,
+  "description": "The launcher into a 200 km orbit, with three degrees of freedom",
+
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "profile": "ascent_3dof",
+    // The mission: due east; a kick of 3.2 degrees; the pitch program, which the second stage
+    // flies, in degrees above the local horizon; a 200 km orbit.
+    "inputs": {
+      "launch_azimuth": 1.5707963267948966,
+      "kick_angle": 0.05585053606381855,
+      "pitch_program": {
+        "table": { "axes": [[0, 142, 200, 260, 320, 400]], "values": [18, 18, 13, 5, 0, -5] },
+        "inputs": ["time"], "value_scale": 0.017453292519943295, "out_of_range": "clamp"
+      },
+      "target_apoapsis": 200000,
+      "target_periapsis": 200000
+    }
+  },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_inertial", "epoch": "2027-06-01T12:00:00Z" },
+
+  "setup": {
+    // On the pad, pointing up and facing the launch azimuth, as in scenarios/orbit.jsonc.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": 0.5, "longitude": -1.4, "altitude": 0.0 } },
+      "attitude": { "euler": { "roll": 0, "pitch": { "value": 89.9999, "unit": "deg" }, "yaw": { "value": 90, "unit": "deg" } } }
+    },
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" }
+    },
+    "record": {
+      "trajectory": {
+        "variables": ["time", "geo.altitude", "geo.speed", "geo.flight_path_angle", "aero.mach", "aero.dynamic_pressure",
+                      "aero.alpha_total", "command_elevation", "vehicle.mass", "orbit.apoapsis_altitude", "orbit.periapsis_altitude"],
+        "every": 2.0
+      }
+    },
+    "stop": ["geo.altitude < 0", "time >= 600"]
+  }
+}

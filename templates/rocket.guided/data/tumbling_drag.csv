@@ -1,0 +1,9 @@
+# Made up for the template's spent stages: how the drag of a tumbling stage changes with the Mach
+# number, as a factor on its drag coefficient at low speed. Beyond Mach 6 the last value holds.
+mach,factor
+0.0,1.00
+0.8,1.10
+1.2,1.45
+2.0,1.30
+4.0,1.20
+6.0,1.15

@@ -1,0 +1,42 @@
+// A spent stage of a launcher set up from the template rocket.guided, as a vehicle file of its
+// own. The launcher records each stage it drops as a release, with the stage's state and its
+// numbers as this file's parameters, so that a run of its own can fly it to the ground (Flukt's
+// docs/vehicles.md, "Releases"). It tumbles, so its drag is one coefficient on the launcher's
+// reference area, changing with the Mach number as data/tumbling_drag.csv says (made up).
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "Spent stage",
+  "description": "A spent stage, falling after its separation",
+  "fidelity": "Point mass; a tumbling stage's drag as one coefficient over the Mach number, without lift",
+
+  "parameters": {
+    "dry_mass": { "value": 900, "unit": "kg", "range": [0, 1000000], "description": "Mass of the stage without its propellant" },
+    "propellant_mass": { "value": 0, "unit": "kg", "range": [0, 10000000], "description": "Propellant left in the stage at its separation" },
+    "reference_area": { "value": 1.13, "unit": "m^2", "range": [0, 1000], "description": "Reference area of the drag coefficient" },
+    "drag_coefficient": { "value": 6.0, "unit": "1", "range": [0, 100], "description": "Drag coefficient of the tumbling stage at low speed, on the reference area",
+                          "uncertainty": { "truncated_normal": { "sd": 0.15, "min": -0.4, "max": 0.4 } } }
+  },
+
+  "setup": {
+    "variables": {
+      "tumbling_drag": { "table": "data/tumbling_drag.csv", "inputs": ["aero.mach"], "out_of_range": "clamp" }
+    },
+    "vehicle": {
+      "reference_area": "reference_area",
+      "parts": {
+        "structure": { "mass": "dry_mass", "center_of_mass": [0, 0, 0] },
+        "propellant": { "mass": "propellant_mass", "center_of_mass": [0, 0, 0] }
+      }
+    },
+    "models": {
+      "drag": { "type": "drag_only", "cd": "drag_coefficient * tumbling_drag" }
+    },
+    "motion": { "type": "3dof", "attitude": "air_velocity" }
+  },
+
+  "profiles": {
+    "falling": { "description": "Falling to the ground", "phases": [ { "name": "falling" } ] }
+  }
+}

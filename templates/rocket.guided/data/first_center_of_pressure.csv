@@ -1,0 +1,12 @@
+# Made up for the template's starting launcher.
+# Centre of pressure of the whole launcher, m aft of the nose tip: on the nose at small angles,
+# moving aft as the body's crossflow grows.
+# Rows: aero.mach; columns: aero.alpha_total, rad. Beyond the last angle the last column holds.
+mach\alpha_total,0,0.05,0.1,0.2,0.4,0.8,1.2,1.5708
+0,1.6,3.743,4.874,6.057,7.064,7.828,8.214,8.5
+0.8,1.6,3.671,4.79,5.979,7.008,7.798,8.201,8.5
+1.1,1.8,3.575,4.61,5.776,6.843,7.704,8.157,8.5
+1.5,1.9,3.757,4.803,5.948,6.968,7.771,8.188,8.5
+3,2,3.951,5.005,6.126,7.094,7.838,8.218,8.5
+6,2,4.018,5.084,6.199,7.147,7.867,8.231,8.5
+10,2,4.018,5.084,6.199,7.147,7.867,8.231,8.5

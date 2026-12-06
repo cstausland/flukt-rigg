@@ -88,6 +88,10 @@ public:
     /// "-". Comments on the lines just above that element stay with it.
     void insert(std::string_view pointer, const json& value);
 
+    /// The same with a value whose objects keep the order of their keys, and `comment` on the
+    /// lines above it, as set writes one, where the array has one element to a line.
+    void insert_ordered(std::string_view pointer, const ordered_json& value, const std::string& comment = {});
+
     /// Removes the member or array element at `pointer`. A comment after it on its last line
     /// goes with it; comments on the lines above it stay. Throws rigg::Error if there is none.
     void remove(std::string_view pointer);

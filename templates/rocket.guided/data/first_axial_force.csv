@@ -1,0 +1,10 @@
+# Made up for the template's starting launcher: Flukt's example launcher's drag coefficient,
+# as the axial force coefficient of the whole launcher with its engine off, on the reference
+# area 1.13 m^2. Beyond Mach 6 the last value holds.
+mach,ca
+0.0,0.30
+0.8,0.32
+1.1,0.50
+1.5,0.45
+3.0,0.30
+6.0,0.25

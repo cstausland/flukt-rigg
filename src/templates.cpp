@@ -228,6 +228,39 @@ std::vector<Slot> read_list_slots(const json& slots, const std::string& where, c
     return out;
 }
 
+/// The phases a member of a list brings to the profiles.
+ListPhases read_list_phases(const json& p, const nlohmann::ordered_json& ordered, const std::string& where) {
+    if (!p.is_object()) {
+        throw flukt::ConfigError(where, "expected an object: {\"profiles\": [...], \"before\": ..., \"add\": [phases]}");
+    }
+    flukt::check_keys(p, {"profiles", "before", "add"}, where);
+    ListPhases out;
+    if (!p.contains("profiles") || !p.at("profiles").is_array() || p.at("profiles").empty() ||
+        !std::all_of(p.at("profiles").begin(), p.at("profiles").end(), [](const json& v) { return v.is_string(); })) {
+        throw flukt::ConfigError(flukt::join_path(where, "profiles"), "expected the names of the profiles that get the phases");
+    }
+    out.profiles = p.at("profiles").get<std::vector<std::string>>();
+    out.before = text(p, "before", where, false);
+    if (!p.contains("add") || !p.at("add").is_array() || p.at("add").empty()) {
+        throw flukt::ConfigError(flukt::join_path(where, "add"), "expected the phases, in order, each with its \"name\"");
+    }
+    std::vector<std::string> names;
+    for (std::size_t i = 0; i < p.at("add").size(); ++i) {
+        const json& phase = p.at("add")[i];
+        const std::string at = flukt::index_path(flukt::join_path(where, "add"), i);
+        if (!phase.is_object() || !phase.contains("name") || !phase.at("name").is_string() ||
+            phase.at("name").get<std::string>().find("{name}") == std::string::npos) {
+            throw flukt::ConfigError(at, "expected a phase whose \"name\" has \"{name}\" in it, such as \"{name}_burn\"");
+        }
+        if (std::find(names.begin(), names.end(), phase.at("name").get<std::string>()) != names.end()) {
+            throw flukt::ConfigError(flukt::join_path(at, "name"), "another of the phases has this name");
+        }
+        names.push_back(phase.at("name").get<std::string>());
+        out.add.push_back(ordered.at("add")[i]);
+    }
+    return out;
+}
+
 std::vector<Rule> read_rules(const json& rules, const std::string& where) {
     if (!rules.is_array()) {
         throw flukt::ConfigError(where, "expected a list of rules");
@@ -247,7 +280,8 @@ TemplateList read_list(const std::string& name, const json& l, const nlohmann::o
     if (!l.is_object()) {
         throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(l));
     }
-    flukt::check_keys(l, {"member", "title", "description", "at", "where", "kind_key", "default_kind", "slots", "rules", "kinds"},
+    flukt::check_keys(l, {"member", "title", "description", "at", "key", "where", "kind_key", "default_kind", "slots", "rules",
+                          "kinds"},
                       where);
     TemplateList list;
     list.name = name;
@@ -259,6 +293,17 @@ TemplateList read_list(const std::string& name, const json& l, const nlohmann::o
     list.description = text(l, "description", where, false);
     list.at = text(l, "at", where, true);
     check_pointer(list.at, flukt::join_path(where, "at"));
+    if (l.contains("key")) {
+        list.key = text(l, "key", where, true);
+        const std::size_t mark = list.key.find("{name}");
+        if (mark == std::string::npos || list.key.find("{name}", mark + 1) != std::string::npos ||
+            !std::all_of(list.key.begin(), list.key.end(), [](char c) {
+                return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '{' || c == '}';
+            })) {
+            throw flukt::ConfigError(flukt::join_path(where, "key"), "a member's key, with \"{name}\" once for its name, such as "
+                                                                    "\"{name}_engine\"");
+        }
+    }
     list.where = l.value("where", json::object());
     if (!list.where.is_object()) {
         throw flukt::ConfigError(flukt::join_path(where, "where"), "expected an object of the values each member has, such as "
@@ -286,7 +331,7 @@ TemplateList read_list(const std::string& name, const json& l, const nlohmann::o
         if (!k.is_object()) {
             throw flukt::ConfigError(at, "expected an object, found " + flukt::describe_type(k));
         }
-        flukt::check_keys(k, {"title", "slots", "rules", "add", "options"}, at);
+        flukt::check_keys(k, {"title", "slots", "rules", "add", "options", "phases"}, at);
         ListKind kind;
         kind.name = kind_name;
         kind.title = text(k, "title", at, true);
@@ -343,6 +388,9 @@ TemplateList read_list(const std::string& name, const json& l, const nlohmann::o
                 }
                 kind.options.push_back(std::move(option));
             }
+        }
+        if (k.contains("phases")) {
+            kind.phases = read_list_phases(k.at("phases"), ordered_kind.at("phases"), flukt::join_path(at, "phases"));
         }
         list.kinds.push_back(std::move(kind));
     }
@@ -547,6 +595,29 @@ const ListKind* TemplateList::find_kind(std::string_view kind) const {
     return nullptr;
 }
 
+std::string TemplateList::key_of(const std::string& member_name) const {
+    return detail::with_name(key, member_name);
+}
+
+std::optional<std::string> TemplateList::name_of(const std::string& member_key) const {
+    const std::size_t mark = key.find("{name}");
+    const std::string prefix = key.substr(0, mark);
+    const std::string suffix = key.substr(mark + 6);
+    if (member_key.size() <= prefix.size() + suffix.size() || member_key.compare(0, prefix.size(), prefix) != 0 ||
+        member_key.compare(member_key.size() - suffix.size(), suffix.size(), suffix) != 0) {
+        return std::nullopt;
+    }
+    return member_key.substr(prefix.size(), member_key.size() - prefix.size() - suffix.size());
+}
+
+std::vector<std::string> ListKind::phase_names(const std::string& member_name) const {
+    std::vector<std::string> out;
+    for (const nlohmann::ordered_json& phase : phases.add) {
+        out.push_back(detail::with_name(phase.at("name").get<std::string>(), member_name));
+    }
+    return out;
+}
+
 const TemplateList* Template::find_list(std::string_view member) const {
     for (const TemplateList& l : lists) {
         if (l.member == member || l.name == member) {
@@ -564,15 +635,17 @@ std::vector<ListMember> Template::find_members(const json& vehicle_value,
         if (place == nullptr || !place->is_object()) {
             continue;
         }
-        for (const auto& [member, value] : place->items()) {
-            bool matches = value.is_object();
+        for (const auto& [member_key, value] : place->items()) {
+            const std::optional<std::string> found = list.name_of(member_key);
+            bool matches = found.has_value() && value.is_object();
             for (auto w = list.where.begin(); matches && w != list.where.end(); ++w) {
                 matches = value.contains(w.key()) && value.at(w.key()) == w.value();
             }
             if (!matches) {
                 continue;
             }
-            const std::string at = list.at + "/" + jsonc::escape_token(member);
+            const std::string& member = *found;
+            const std::string at = list.at + "/" + jsonc::escape_token(member_key);
             std::string kind = list.default_kind;
             if (!list.kind_key.empty() && value.contains(list.kind_key)) {
                 const json& k = value.at(list.kind_key);
@@ -615,12 +688,15 @@ Template Template::with_members(const json& vehicle_value, std::vector<std::pair
                 slot.description = detail::with_name(s.description, m.name);
                 slot.at = detail::with_name(s.at, m.name);
                 slot.default_fill = detail::with_name(s.default_fill, m.name);
+                for (std::string& input : slot.inputs) {
+                    input = detail::with_name(input, m.name);
+                }
                 added.push_back(std::move(slot));
             }
         }
         const auto taken = std::find_if(added.begin(), added.end(), [&](const Slot& s) { return out.find_slot(s.name) != nullptr; });
         if (taken != added.end()) {
-            found_problems.emplace_back(list.at + "/" + jsonc::escape_token(m.name),
+            found_problems.emplace_back(list.at + "/" + jsonc::escape_token(list.key_of(m.name)),
                                   "the " + list.member + " " + m.name + " would have the slot " + taken->name +
                                       ", which the template has already: rename the " + list.member);
             continue;
@@ -671,13 +747,14 @@ json Template::describe() const {
     out["lists"] = json::array();
     for (const TemplateList& l : lists) {
         json list = {{"name", l.name}, {"member", l.member}, {"title", l.title}, {"description", l.description},
-                     {"at", l.at}, {"where", l.where}, {"kind_key", l.kind_key}, {"default_kind", l.default_kind},
+                     {"at", l.at}, {"key", l.key}, {"where", l.where}, {"kind_key", l.kind_key}, {"default_kind", l.default_kind},
                      {"slots", json::array()}, {"kinds", json::array()}};
         for (const Slot& s : l.slots) {
             list["slots"].push_back(describe_slot(s));
         }
         for (const ListKind& k : l.kinds) {
-            json kind = {{"name", k.name}, {"title", k.title}, {"slots", json::array()}, {"options", json::array()}};
+            json kind = {{"name", k.name}, {"title", k.title}, {"slots", json::array()}, {"options", json::array()},
+                         {"phases", k.phase_names("{name}")}, {"profiles", k.phases.profiles}, {"before", k.phases.before}};
             for (const Slot& s : k.slots) {
                 kind["slots"].push_back(describe_slot(s));
             }

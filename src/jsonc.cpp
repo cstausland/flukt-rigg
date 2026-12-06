@@ -976,6 +976,10 @@ void Document::set_ordered(std::string_view pointer, const ordered_json& value, 
 }
 
 void Document::insert(std::string_view pointer, const json& value) {
+    insert_ordered(pointer, ordered_json(value));
+}
+
+void Document::insert_ordered(std::string_view pointer, const ordered_json& value, const std::string& comment) {
     std::vector<std::string> tokens = split_pointer(pointer);
     if (tokens.empty()) {
         throw Error(source_ + ": cannot insert the whole document");
@@ -997,8 +1001,8 @@ void Document::insert(std::string_view pointer, const json& value) {
     for (const std::string& token : tokens) {
         array = array->is_array() ? &(*array)[*parse_index(token)] : &(*array)[token];
     }
-    array->insert(array->begin() + static_cast<std::ptrdiff_t>(*index), value);
-    insert_child(*parent, *index, {}, ordered_json(value), expected);
+    array->insert(array->begin() + static_cast<std::ptrdiff_t>(*index), json(value));
+    insert_child(*parent, *index, {}, value, expected, comment);
 }
 
 void Document::remove(std::string_view pointer) {

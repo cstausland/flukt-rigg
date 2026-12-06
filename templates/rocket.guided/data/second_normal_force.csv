@@ -1,0 +1,12 @@
+# Made up for the template's starting launcher.
+# Normal force coefficient of the second stage with the payload and the fairing, positive against
+# the crossflow, on the reference area 1.13 m^2.
+# Rows: aero.mach; columns: aero.alpha_total, rad. Beyond the last angle the last column holds.
+mach\alpha_total,0,0.05,0.1,0.2,0.4,0.8,1.2,1.5708
+0,0,0.1183,0.2724,0.6815,1.84,4.808,7.104,7.4
+0.8,0,0.1233,0.2824,0.701,1.875,4.858,7.138,7.4
+1.1,0,0.1433,0.3221,0.7788,2.019,5.058,7.273,7.4
+1.5,0,0.1333,0.3022,0.7399,1.947,4.958,7.205,7.4
+3,0,0.1233,0.2824,0.701,1.875,4.858,7.138,7.4
+6,0,0.1183,0.2724,0.6815,1.84,4.808,7.104,7.4
+10,0,0.1183,0.2724,0.6815,1.84,4.808,7.104,7.4
