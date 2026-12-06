@@ -10,8 +10,9 @@ What Rigg's templates fly, Flukt computes, and Flukt's `docs/validation.md` comp
 | [RocketPy, the example rocket](#rocketpy-the-example-rocket) | The template's example rocket, with every table made by the methods, against RocketPy 1.14.0's flight of the same rocket built from its parts, to 2499 m | 1.1 m: 0.39 m north, 0.29 m east, 1.04 m in height; the axis 0.023 degrees |
 | [NASA's F-16](#nasas-f-16) | `aircraft.tables`, filled with NASA's F-16 by `rigg import` and `rigg fill`, against Flukt's own F-16 for 60 s with every control moving | 1.6e-7 of each quantity's largest size, the integrator's error |
 | [NASA's F-16, case 11](#nasas-f-16) | The same design in NASA's check case 11, three minutes of trimmed level flight, against the three tools that flew it | Within their range throughout |
+| [JSBSim](#jsbsim) | `aircraft.tables`' starting jet trainer against JSBSim 1.3.3's flight of the same aircraft, for 120 s through a doublet of each surface, the throttle, the speed brake and the flaps | 6 cm after 18 km, 1.4 cm in height; 0.0033 deg/s of a roll rate of 9.8 deg/s |
 
-The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"` and `-tc="F-16*"`), and print their largest differences.
+The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"`, `-tc="F-16*"` and `-tc="JSBSim*"`), and print their largest differences.
 
 ## OpenRocket
 
@@ -65,3 +66,10 @@ NASA's check cases for flight simulators (NASA/TM-2015-218675) include an F-16 w
 - the forces, which NASA gives along the body axes and the template along the wind axes: their tables go in as they are, and three expressions turn them.
 
 It flies the design twice. Against Flukt's own F-16, for 60 s with a doublet of each surface and the throttle past military power, every quantity agrees to 1.6e-7 of its largest size, the position to 15 µm after 10 km: what is left is the integrator's error, which falls a hundredfold with the integrator's tolerance. In NASA's case 11, three minutes of trimmed level flight at Mach 0.53, it stays within the range of the three tools throughout, without the margins Flukt's validation allows. `tests/f16/README.md` has the details, the files and the steps with the command-line program.
+
+## JSBSim
+
+JSBSim (https://github.com/JSBSim-Team/jsbsim, GNU LGPL 2.1) is the open-source flight dynamics model of FlightGear and of many research simulators, and `aircraft.tables` describes an aircraft as JSBSim does: each coefficient a sum of terms over tables, lift, drag and side force along the wind axes and the moments about the body axes. The check writes the template's starting aircraft, a made-up jet trainer, as a JSBSim aircraft from its vehicle file, term by term, and flies it in JSBSim 1.3.3 from the state Flukt's trim finds, through a doublet of the elevator, the ailerons and the rudder, a step of the throttle, the speed brake out and in and the flaps down. The design, as the template makes it, flies that manoeuvre as a check case of the vehicle file.
+
+At the trimmed state JSBSim's accelerations are below 8e-5 m/s²: the two agree on the equilibrium. Over 120 s and 18 km the flights agree to 6 cm north, 5 mm east and 1.4 cm in height, the attitude to 0.0009 degrees, the airspeed to 0.0009 m/s and the body rates to 0.0033 deg/s, where the roll rate reaches 9.8 deg/s. The height and the airspeed part because JSBSim's air at 3000 m is 7.6e-6 denser than Flukt's US Standard Atmosphere 1976; the rest of the lateral difference, 3e-4 of the largest roll rate, has not been traced further. JSBSim integrates the rotation with Euler's method by default, which undamps the Dutch roll: with it the roll rates part by 0.085 deg/s, so the check sets JSBSim's integrators to Adams-Bashforth of the fourth order. `tests/jsbsim/README.md` has the details, and how the aircraft translates into JSBSim.
+

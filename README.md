@@ -15,7 +15,7 @@ flukt run my_rocket/scenarios/launch.jsonc
 - **Checks**: whether Flukt accepts the files, whether they still fit their template after hand edits and why not, how each slot is filled, in each phase, and warnings of a design that may fly badly, such as a small static margin.
 - **Ordinary files**: nothing of Rigg's is needed to run them, and Rigg edits them without losing your comments.
 
-The rocket template is checked against RocketPy: filled with RocketPy's numbers, it flies RocketPy's rocket to within 1.9 m at a 1535 m apogee, and every part of that difference is explained. Its methods give OpenRocket's normal force, drag and mass for the same rocket ([docs/validation.md](docs/validation.md)).
+The rocket template is checked against RocketPy: filled with RocketPy's numbers, it flies RocketPy's rocket to within 1.9 m at a 1535 m apogee, and every part of that difference is explained. Its methods give OpenRocket's normal force, drag and mass for the same rocket. The aircraft template, filled with NASA's F-16, flies as Flukt's own F-16 to 2e-7 of each quantity and within the range of the tools that flew NASA's check case; its starting jet trainer flies a manoeuvre with every control as JSBSim flies it, to 6 cm after 18 km ([docs/validation.md](docs/validation.md)).
 
 ## Installing
 
