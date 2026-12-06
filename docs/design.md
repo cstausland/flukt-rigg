@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 5 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 5 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 propose parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, for review.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -187,6 +187,10 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 5:** the template `aircraft.tables` (section 17). *Done on 6 December 2026, checked against NASA's F-16 and against JSBSim.*
 
+**Part 6:** the template `aircraft.propeller` (section 18). *Proposed on 6 December 2026.*
+
+**Part 7:** the template `rocket.guided` (section 19), right after part 6. *Proposed on 6 December 2026.*
+
 **Later:** more templates, and the GUI.
 
 ## 13. Decided while building part 1
@@ -283,3 +287,227 @@ A term's table may be over any of the inputs the template lists (the angle of at
 - **A grid's corner cell names its inputs**, the rows' and the columns', as `beta\alpha`, so that `--inputs` is needed only where the names are not the template's (NASA's `el\alpha`). `rigg fill` takes a number with its unit (`"300 ft^2"`), as NASA's numbers are in feet and slugs.
 - **The F-16 checks** (`tests/f16/README.md`) agree to 1.6e-7 with Flukt's own F-16 at an integrator tolerance of 1e-12; at the case's 1e-10 the integrator's error at the doublets' corners was 2e-5. In case 11 the design stays within the tools' range without the margins.
 - **The JSBSim check** (`tests/jsbsim/README.md`) writes the starting trainer as a JSBSim aircraft and flies it from Flukt's trim: 6 cm after 18 km, 3e-4 of the largest roll rate. JSBSim's own integrators (Euler's method for the rotation) undamp the Dutch roll 26 times as much as the two differ; the check sets Adams-Bashforth of the fourth order.
+
+## 18. Part 6: the template `aircraft.propeller`
+
+Proposed on 6 December 2026, with the decisions below for review. They follow JSBSim where it has a way, as part 5's do: its propeller, engines and landing gear in its source, and the 24 aircraft with propellers among those it ships (read on 6 December 2026). They also follow Flukt's `propeller`, rotors and `landing_gear` (Flukt's `docs/vehicle_physics.md`) and its example `light_aircraft.jsonc`, which flies a made-up light aircraft from takeoff to a stop.
+
+**What it covers.** A light aircraft with one engine turning a propeller, and with landing gear. The airframe is `aircraft.tables`': aerodynamics built up from tables, the empty aircraft and its fuel. The propeller's thrust and power are tables of its advance ratio, and also of its blade pitch for a constant-speed propeller. The engine's power at the shaft is a table of its speed, the altitude and the throttle. The points that touch the ground are wheels that roll, brake and steer, and skids. It flies in the air and on the ground, from a takeoff to a landing, with Flukt's `coefficients`, `propeller` and `landing_gear` models and a rotor for the propeller and the engine.
+
+**1. The airframe: `aircraft.tables`'s.** The airframe slots are those of `aircraft.tables`, with its conventions:
+
+- the aerodynamics: the six sums of terms with their factors, the forces in the wind axes and the moments about the body axes;
+- the reference lengths and point;
+- the empty aircraft and the fuel;
+- the uncertainty factors.
+
+They move into a file that both templates include, so that the two stay the same. `aircraft.tables` itself does not change. The controls are the same too: a trim, which a scenario's trim adjusts, plus the pilot's input. To the elevator, ailerons, rudder, flaps and speed brake they add:
+
+- the throttle;
+- the propeller lever;
+- the left and right brakes;
+- the landing gear's position, `gear`, from 0 up to 1 down. It is also a new input of the terms, for the drag of a retractable gear.
+
+*Recommended.* The other way, a copy of `aircraft.tables`'s slots, would drift from it.
+
+**2. The propeller, as JSBSim's and Flukt's.** Its slots:
+
+- the thrust and power coefficients C_T and C_P, tables of the advance ratio J, and also of the blade pitch for a constant-speed propeller, as makers, wind tunnels (NACA's reports) and JSBSim's propeller files give them;
+- its diameter, and its hub as a station, a buttline and a waterline;
+- the way it turns. Right-hand is clockwise seen from the cockpit, JSBSim's `sense` of 1.
+- the moment of inertia of the propeller and the engine together about the shaft, JSBSim's `ixx`;
+- the gear ratio from the engine's speed to the propeller's.
+
+The shaft is along the body x axis, or tilted down and to the right by small angles. JSBSim's thruster orientation tilts it in the same way, for the down-thrust and side-thrust of many light aircraft. From these, Flukt computes:
+
+- the thrust along the shaft;
+- the air's torque on the propeller;
+- the propeller's angular momentum, which gives the gyroscopic coupling;
+- the engine's torque on the airframe.
+
+The **P-factor** is JSBSim's: the line of the thrust moves sideways and up or down in proportion to the angle of the flow at the disc. Its size is the slot `p_factor`, with zero for none; 12 of JSBSim's 24 aircraft with propellers give one. The propeller's normal force is left out, as it is in both Flukt and JSBSim. *Recommended.*
+
+**3. The slipstream, as JSBSim's aircraft write it.** The air in the propeller's wake moves at the airspeed along the shaft plus twice the induced velocity, from momentum theory. JSBSim's propeller gives that induced velocity as `prop-induced-velocity_fps`. A new factor, `slipstream`, is the wake's dynamic pressure over the free stream's, less one. A term can use it for what the wake does to the wing and tail behind the propeller, as 5 of JSBSim's 24 aircraft with propellers do, among them the Cessna 172P and the Piper Cub. Terms are multiplied by the free stream's dynamic pressure, as all terms are, and the factor takes the airspeed as at least 1 m/s, as the template's rates do. So the factor gives what JSBSim's terms give above that speed, and nothing at rest (`docs/simplifications.md`). It is zero unless a term uses it. *Recommended*: without it, the tail's power at full throttle and low speed cannot be written. That matters on a takeoff roll and in a go-around.
+
+**4. Fixed pitch and constant speed, as JSBSim's.**
+
+- A **fixed-pitch** propeller's speed follows from the engine's torque less the air's, over the inertia.
+- A **constant-speed** propeller's blade pitch is moved by a governor. The governor holds the speed that the propeller lever sets, between a lowest and a highest speed, as JSBSim's does. The pitch changes by one degree a second for each rpm of error, within the blades' limits. That gain is the slot `governor_gain`, with JSBSim's value by default.
+
+Feathering and reverse pitch, which JSBSim keeps for its turboprops, are left out. Of JSBSim's 24 aircraft with propellers, 12 have fixed-pitch propellers and 11 constant-speed ones. *Recommended.*
+
+**5. The engine: its power as a table.** The power at the shaft is a table of the engine's speed, the altitude and the throttle. The fuel flow is a table of the same inputs. Engine makers give power this way in their charts, and `aircraft.tables` gives its jet engine's thrust this way. It covers the performance of a piston engine, a turboprop or an electric motor; an electric motor has no fuel flow and no fuel.
+
+JSBSim's own piston engine, which 18 of its 24 aircraft with propellers use, is a different kind of model: it models the engine's workings.
+
+- It needs:
+  - the displacement;
+  - the manifold pressures;
+  - the fuel consumption;
+  - JSBSim's own tables, such as the one for the mixture's efficiency.
+- It computes:
+  - the air and fuel through the cylinders;
+  - the friction and pumping losses;
+  - the temperatures of the exhaust, the cylinders and the oil.
+
+Most users don't have that data. The template therefore leaves out the mixture, the magnetos, carburettor heat, the starter and the temperatures (`docs/simplifications.md`). *Recommended.* The other way, JSBSim's piston engine in Rigg, would be a model of its own to write and check. It could come later as a method that fills the power table.
+
+**6. The landing gear: contact points, as many as needed.** Each point is a Flukt `landing_gear` model:
+
+- a **wheel** that rolls, brakes and steers (JSBSim's BOGEY);
+- or a **skid** that slides (JSBSim's STRUCTURE), such as a tail bumper or a wing tip.
+
+Each point's slots are:
+
+- its position: a station, a buttline and a waterline;
+- its strut's stiffness;
+- its damping in compression and in rebound;
+- its friction and rolling friction;
+- for a wheel:
+  - its brake: the left brake, the right brake, or none;
+  - its steering: with the rudder pedals up to an angle, or castering. Flukt has no castering wheel, so the template gives one as a wheel without side force.
+  - whether it retracts with the gear.
+
+JSBSim's aircraft with propellers have up to 16 wheels and up to 13 other points. The points are therefore a **list**, a new kind of Rigg slot: `rigg add contact tail_skid --kind skid` adds a point with its slots, and `rigg remove` takes one out. The starting aircraft has a nose wheel, two main wheels and a tail skid. A retractable gear moves with the control `gear` at a rate. As in JSBSim, its points touch the ground only while it is down, at a position above 0.99. The ground is the scenario's `run.terrain`. *Recommended.* The other way, a fixed set of three wheels and a skid, is simpler. But it leaves out wing tips, a belly, and the twin main wheels of larger aircraft.
+
+**7. One engine,** as the template's name says; 15 of JSBSim's 24 aircraft with propellers have one. Twins are left for later; engine failures are the cases their pilots train for. They can come when the engine and propeller become a list, as the contact points do here. *Recommended.*
+
+**8. Starting files and checks.** The starting aircraft is a made-up four-seat aircraft. It has a constant-speed propeller and a fixed tricycle gear with a tail skid, and its sums use every kind of term, as `aircraft.tables`'s trainer does. The template has two starting scenarios:
+
+- `level_flight`: trimmed and level, with the propeller's speed and blade pitch settled.
+- `takeoff`: from rest on a runway at full throttle, rotating at a set speed, and climbing to 15 m (50 ft, where a takeoff distance ends). The pilot is a set of PID controllers in the scenario, as in Flukt's example.
+
+The checks:
+
+- **Flukt's example `light_aircraft.jsonc`** in the template's layout, against Flukt's own flight of it from takeoff to the stop after landing, to 1e-6, as part 5 checked the F-16. Its forces are in the stability axes, so they go in as expressions that turn them, as the F-16's body axes did.
+- **JSBSim** flies the starting aircraft, written as a JSBSim aircraft:
+  - its aerodynamics as part 5's check writes them;
+  - JSBSim's own propeller, with the template's tables;
+  - the engine as JSBSim's electric motor, whose throttle a JSBSim system sets at each step so that it gives the table's power;
+  - the contact points as JSBSim's.
+
+  **In flight**, through a manoeuvre with every control, including the throttle and the propeller lever, it should agree as part 5's did, with the propeller fixed and with it governed.
+
+  **On the ground**, the two differ by design:
+  - JSBSim solves friction as constraints (Lagrange multipliers), where Flukt uses bristles;
+  - JSBSim compresses a wheel's strut along its leg, where Flukt pushes along the ground's normal;
+  - JSBSim's tyres have no relaxation length.
+
+  A takeoff run from rest shows how much these differ; the check allows that and documents it.
+
+  **The gyroscopic moment.** JSBSim's source gives it one sign in propeller files of version 1.0 and earlier, which most of its aircraft use, and the opposite sign in later versions. The check writes a later version, whose sign is that of Flukt's rotor.
+
+*Recommended.*
+
+**What Rigg gains for it:**
+
+- templates that include slots and rules from a shared file;
+- **lists**, slots repeated for each member a user adds, with `rigg add` and `rigg remove`, and a fit check that finds the members. Here the members are contact points; in `rocket.guided` they are stages.
+- the rotor's speed and the blade pitch in the starting scenario's trim;
+- the inputs `gear` and the propeller's blade pitch, and the factor `slipstream`.
+
+`aircraft.tables` could take the contact points in a version 2 later (section 17, decision 5).
+
+## 19. Part 7: the template `rocket.guided`
+
+Proposed on 6 December 2026, to follow part 6, with the decisions below for review. They draw on:
+
+- Flukt's `thrust`, `actuator` and controller models;
+- its example launcher, `examples/vehicles/example_launcher`, flown by `launch_to_orbit.jsonc`;
+- its controlled rocket, `controlled_rocket.jsonc`;
+- how JSBSim flies a launcher: its rocket engines and nozzles in its source, and its J246, a rough model of the DIRECT project's Jupiter-246 whose guidance and control are written as JSBSim systems.
+
+**What it covers.** A launcher of one or more stages stacked in series, flying from a pad into orbit or on a suborbital path:
+
+- each stage's dry mass and propellant;
+- each stage's engine, liquid or solid, steered by a gimbal;
+- the aerodynamics of the stack above the stage that burns;
+- a guidance program and an autopilot that steer the engines;
+- the separations, with the spent stages released to fly on by themselves;
+- the jettison of the fairing.
+
+It flies with six degrees of freedom, using Flukt's `axisymmetric`, `thrust` and `actuator` models and its `pid` controllers, and with three for performance studies. Guidance takes it towards an orbit or along a trajectory. There are no seekers and no targets, since weapon templates are out of scope (section 10). Strap-on boosters, aerodynamic control surfaces, closed-loop guidance into orbit, and the vehicle's flexing and sloshing are left for later.
+
+**1. Stages: a list.** Each stage is a member of a list, part 6's new kind of slot, in the order the stages burn: `rigg add stage third` adds one, with its slots and its phases in the profile. The starting launcher has two. Strap-on boosters, which burn beside a core stage as J246's two solid boosters do, are left for later. *Recommended.*
+
+**2. Mass.** Each stage has two parts:
+
+- a dry part: its mass, centre of mass and inertia. It includes the stage's interstage, which drops with it.
+- its propellant, whose mass falls by its engine's flow. The propellant's centre of mass and inertia are tables of the propellant left. When no tables are given, it is a point mass at a station, as JSBSim's tanks without a size are.
+
+The payload and the fairing are parts of their own. Positions are stations aft of the nose tip, as in `rocket.passive_axisymmetric`. That template's mass properties are tables of the time. Tables of the propellant left stay right when an engine is throttled or cut off early. *Recommended.*
+
+**3. Engines.** A stage's engine is one of two kinds:
+
+- **liquid**: its vacuum thrust times a throttle, its specific impulse, and its nozzle's exit area;
+- **solid**: its vacuum thrust a table of the time since ignition, its specific impulse, and its exit area.
+
+For both, the thrust is the vacuum thrust less the ambient pressure times the exit area, and the mass flow is the vacuum thrust over the specific impulse. JSBSim's rocket engine and nozzle compute them this way, and so does Flukt's `thrust` model. The thrust acts at the gimbal point. A six-degree-of-freedom flight therefore has the jet damping and the other terms of the changing mass, as the passive rocket does. An engine stops when its propellant runs out or when the guidance cuts it off. For Monte Carlo studies there are uncertainty factors on the thrust and the specific impulse, and a misalignment of the thrust. *Recommended.*
+
+**4. Aerodynamics.** The `axisymmetric` model, with tables of the Mach number and the total angle of attack:
+
+- the axial force, with the power on and off for the base drag;
+- the normal force;
+- the centre of pressure;
+- the pitch damping;
+- the roll damping.
+
+Missile DATCOM and wind tunnels give them this way for a body of revolution. Each stage carries the tables of the stack it is the bottom of, so that they change at each separation. An upper stage that flies above the air may have none. Winged and finned shapes whose aerodynamics depend on the roll angle need `coefficients`, and are left out. *Recommended.*
+
+**5. Steering.** Each stage's engine swivels in pitch and yaw on a gimbal, through two second-order actuators with limits on their angle and rate. The thrust turns with the engine about the gimbal point. A roll-control system, thrusters or a vernier, holds the roll: the autopilot commands its moment, up to a limit and through a lag. Some things are left out:
+
+- fins with control surfaces, as on some sounding rockets. A later version could add them as terms in `coefficients`.
+- the gimbal's inertia ("tail wags dog");
+- flexing;
+- sloshing.
+
+The last three are noted in `docs/simplifications.md`. *Recommended.*
+
+**6. The autopilot.** A flight computer runs at a set rate, 50 times a second in the starting launcher. It has a PID controller for each axis, Flukt's `pid`. The errors are in the body axes: the commanded nose direction seen from the body, and the roll about the nose. They therefore work through the vertical, where Euler angles cannot. The body's rates damp the motion. The gains are tables of the time of flight or of the dynamic pressure (gain scheduling), since a parameter of a Flukt controller may be any definition. Navigation is perfect: the autopilot reads the flight's true state. Flukt's IMU and GNSS receiver can be added later. *Recommended.*
+
+**7. Guidance.** The modes are those that JSBSim's J246 and most launcher studies fly:
+
+1. **A vertical rise** up the tower, in Flukt's rail motion, with the rail as long as the tower.
+2. **A pitch-over**: the launcher turns at a set rate to a kick angle, in the plane of the launch azimuth.
+3. **A gravity turn** through the dense air, at zero angle of attack and sideslip. In this mode the autopilot's errors are the angle of attack and the sideslip.
+4. **A pitch program**, a table of the time, from a set dynamic pressure or from a given stage on.
+
+The engine is cut off when the orbit's apoapsis reaches its target, or when the propellant runs out. The mission's numbers are vehicle inputs that a scenario gives, as in Flukt's example launcher: the azimuth, the kick, the pitch program and the target. Closed-loop guidance into orbit, such as linear tangent steering or PEG, is left for later. A user can add it as a Lua controller or as one in a host program, which Rigg leaves alone. *Recommended.*
+
+**8. The sequence.** The template writes the profile from the stages:
+
+1. lift-off and the tower;
+2. each stage's burn;
+3. a coast of a set time after burnout;
+4. the separation, which:
+   - drops the stage's parts;
+   - records the stage as a release, with a vehicle file of its own that Rigg writes from the stage's slots, with a drag table for its fall, so that a scenario can fly it to its impact;
+5. the next stage's ignition, after a set delay.
+
+The fairing goes when the dynamic pressure falls below a set level, or at a set altitude. *Recommended.*
+
+**9. Three degrees of freedom as well.** A second profile flies the same vehicle with its attitude following the guidance's commands, without the autopilot and the actuators, as Flukt's example launcher flies. It is for performance studies and for optimising the pitch program, which need fast runs. *Recommended.*
+
+**10. Starting files and checks.** The starting launcher is made up. It takes Flukt's example launcher's masses, engines and drag, which were made up for Flukt's examples, and adds made-up inertias, aerodynamics over the angle of attack, gimbals and an autopilot. The template has two starting scenarios:
+
+- `orbit`: the ascent into a 200 km orbit in six degrees of freedom, through a wind profile;
+- `orbit_3dof`: the same in three degrees of freedom.
+
+The checks:
+
+- **The 3-DOF profile against Flukt's `launch_to_orbit.jsonc`,** to 1e-6. The drag goes in as axial and normal coefficients that add up to it, written as expressions, so this is exact.
+- **JSBSim** flies the same launcher:
+  - with its own rocket engines, nozzles, tanks and gimbals;
+  - with the guidance and the autopilot as JSBSim systems that run at the flight computer's rate, as its J246 does;
+  - with staging done by JSBSim dropping point masses and tanks.
+
+  JSBSim leaves out the terms of the changing mass, so the check switches them off.
+
+*Recommended.*
+
+**What Rigg gains for it:**
+
+- lists of stages, with the profile written from them;
+- slots that are tables of a part's own mass, for the propellant's centre and inertia;
+- the guidance and autopilot settings as slots, with gains as tables;
+- vehicle files for the spent stages, which Rigg writes for their releases.
