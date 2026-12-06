@@ -86,7 +86,8 @@ void usage(std::FILE* out) {
                  "      Adds a member to one of the template's lists, such as a contact point of an\n"
                  "      aircraft (rigg add vehicle.jsonc contact tail_skid --kind skid), with its\n"
                  "      slots, named <name>_<slot>. --choose makes the choices its kind offers\n"
-                 "      (--choose brake=left,retracts=yes); rigg template shows them.\n"
+                 "      (--choose brake=left,retracts=yes, or --choose once for each); rigg\n"
+                 "      template shows them.\n"
                  "  rigg remove <vehicle file> <member> <name> [--json]\n"
                  "      Takes a member of a list out, with its slots.\n"
                  "  rigg inputs <vehicle file> [--example [--overwrite]] [--json]\n"
@@ -123,6 +124,9 @@ const std::vector<std::string_view> value_options{
     "--input-unit", "--reference-area", "--reference-length", "--reference-span", "--reference-chord", "--per",
     "--origin", "--out-of-range", "--inputs", "--factor", "--negate",
     "--phase", "--profile", "--mode", "--method", "--slots", "--kind", "--choose"};
+// Options that take a list, separated by commas, which may also be given more than once: each
+// time adds to the list. Any other option given twice is an error.
+const std::vector<std::string_view> list_options{"--inputs", "--input-unit", "--negate", "--method", "--slots", "--choose"};
 const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
                                                  "--inline", "--file", "--fill", "--reset", "--example", "--force"};
 
@@ -157,8 +161,12 @@ Args parse_args(int argc, char** argv) {
             a.options.push_back(arg);
             if (arg == "--templates") {
                 a.template_folders.push_back(argv[++i]);
-            } else {
+            } else if (!a.values.contains(arg)) {
                 a.values[arg] = argv[++i];
+            } else if (std::find(list_options.begin(), list_options.end(), arg) != list_options.end()) {
+                a.values[arg] += "," + std::string(argv[++i]);
+            } else {
+                throw UsageError(arg + " is given twice");
             }
         } else if (std::find(flag_options.begin(), flag_options.end(), arg) != flag_options.end()) {
             a.options.push_back(arg);

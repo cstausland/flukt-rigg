@@ -2,7 +2,7 @@
 
 A template describes one kind of vehicle at one level of detail: a fin-stabilised rocket, a propeller aircraft. It says what the user fills in, the **slots**, and how Flukt's models read them, and it comes with starting files: a vehicle file, scenarios and tables, all ordinary Flukt files. `rigg new` copies them into a folder of the user's; from then on the Flukt files are all there is.
 
-Templates are data. Rigg has its templates built in (`templates/` in this repository), and reads templates of your own from folders you name (`--templates <folder>`, or the environment variable `RIGG_TEMPLATES`). This page describes the format, the extension Rigg writes into vehicle files, and the built-in templates: `rocket.passive_axisymmetric` and `aircraft.tables`.
+Templates are data. Rigg has its templates built in (`templates/` in this repository), and reads templates of your own from folders you name (`--templates <folder>`, or the environment variable `RIGG_TEMPLATES`). This page describes the format, the extension Rigg writes into vehicle files, and the built-in templates: `rocket.passive_axisymmetric`, `aircraft.tables` and `aircraft.propeller`.
 
 ## A template's folder
 
@@ -17,6 +17,8 @@ rocket.passive_axisymmetric/
 ```
 
 Every file except `template.jsonc` is a starting file: `rigg new` writes each into the new folder at the same place. The starting files must work as they are: the starting vehicle file must fit the template, and every starting scenario must pass `flukt check` and run. Rigg's tests check this for each built-in template.
+
+A folder beside the templates that has no `template.jsonc` is not a template. It may hold files that templates share, as `templates/shared/` holds the airframe that `aircraft.tables` and `aircraft.propeller` both include (below, "Includes").
 
 ## template.jsonc
 
@@ -70,10 +72,13 @@ Every file except `template.jsonc` is a starting file: `rigg new` writes each in
 | `name` | Required: the kind of vehicle and the level of detail, in lower case and joined by dots: `rocket.passive_axisymmetric`. The folder has the same name |
 | `version` | Required: the template's version, a whole number from 1. Raise it when a change means older vehicle files no longer fit, and add an update (below) |
 | `title`, `description` | The template's name for people, required; and what it covers |
+| `include` | The files it shares with other templates, from its folder: `["../shared/aircraft_airframe.jsonc"]` (below, "Includes") |
 | `vehicle` | Required: the starting vehicle file, in the template's folder |
 | `scenarios` | The starting scenarios by name: each with its `file` and a `description` |
-| `slots` | Required: what the user fills in (below), in the order front ends show them |
+| `slots` | Required, here or in a file it includes: what the user fills in (below), in the order front ends show them |
 | `factors` | What the terms of sums may multiply their tables by, by name (below, "Sums of terms") |
+| `term_inputs` | What the terms of its sums may be over, for each sum that does not give its own `inputs_from` (below, "Sums of terms") |
+| `lists` | Parts of the vehicle that come in numbers the user chooses, such as contact points, by name (below, "Lists") |
 | `unbounded_inputs` | Inputs whose tables hold their last value beyond their range by design, such as the height in a table of ground effect: Rigg does not narrow the envelope to them (below, "Importing tables") |
 | `rules` | What a vehicle file must meet to fit the template (below) |
 | `updates` | How `rigg update` brings files made with older versions up to this one (below, "Versions") |
@@ -129,7 +134,7 @@ An aircraft's coefficients are built up from many tables, as JSBSim builds them:
 "c_lift": "lift_basic + lift_flaps + elevator * lift_elevator + q_hat * lift_q + alpha_dot_hat * lift_alpha_dot"
 ```
 
-Each term's table may be over any of the slot's `inputs_from`, in any order; a term may also be a number, or a variable that holds one. `"0"` is a sum of no terms. The factors are the template's:
+Each term's table may be over any of the slot's `inputs_from`, in any order; a term may also be a number, or a variable that holds one. `"0"` is a sum of no terms. A template whose sums are all over the same inputs gives them once, as `term_inputs`, and a sum without `inputs_from` takes those. So `aircraft.tables` and `aircraft.propeller` share their sums, and each has its own inputs for them. The factors are the template's:
 
 | Key | Meaning |
 |---|---|
@@ -160,6 +165,65 @@ A message reads like this:
 ```
 setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * aero.alpha_total" here, not "cna * sin(aero.alpha_total)" (the normal force reads the slot cna)
 ```
+
+### Lists
+
+Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels and skids, a rocket's stages. A **list** holds such parts. Each **member** is a Flukt model, or another place in the vehicle file, under a name of the user's, with slots of its own named after it. `rigg add` adds a member with its slots and their starting values, and `rigg remove` takes one out (`docs/user_guide.md`). `aircraft.propeller`'s contact points are a list:
+
+```jsonc
+"lists": {
+  "contacts": {
+    "member": "contact", "title": "Contact points",
+    "at": "/setup/models", "where": { "type": "landing_gear" },
+    "kind_key": "kind", "default_kind": "wheel",
+    "slots": { "stiffness": { "title": "Strut's stiffness", "unit": "N/m" }, ... },
+    "rules": [ { "at": "/setup/models/{name}/friction", "equals": "{name}_friction" }, ... ],
+    "kinds": {
+      "wheel": {
+        "title": "A wheel on a strut that rolls, brakes and steers",
+        "slots": { "cornering": { "title": "Cornering stiffness", "unit": "1/rad" }, ... },
+        "rules": [ ... ],
+        "add": { "/setup/models/{name}": { "type": "landing_gear", "stiffness": "{name}_stiffness", ... },
+                 "/setup/variables/{name}_stiffness": 50000.0, ... },
+        "options": {
+          "brake": { "title": "The brake it has", "default": "none",
+                     "choices": { "none": { "/setup/models/{name}/brake": 0 },
+                                  "left": { "/setup/models/{name}/brake": "brake_left" },
+                                  "right": { "/setup/models/{name}/brake": "brake_right" } } }
+        }
+      },
+      "skid": { ... }
+    }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `member` | Required: what one member is called, in lower case: `contact`. The commands take it: `rigg add contact nose` |
+| `title`, `description` | The list's name for people, required; and what its members are |
+| `at` | Required: where the members are, a JSON pointer to an object. Each of its entries that has the values of `where` is a member, named by its key |
+| `where` | The values a member has, which tell it from the other entries there: `{"type": "landing_gear"}` |
+| `kind_key` | For a list of several kinds: the key in a member that holds its kind, as Flukt's `"kind": "skid"` |
+| `default_kind` | The kind of a member without the `kind_key`, and the kind `rigg add` adds without `--kind` |
+| `slots`, `rules` | The slots and the rules of every member |
+| `kinds` | Required: the kinds of member, by name. Each has a `title`, required; its own `slots` and `rules`; `add`, required, the places adding one writes; and its `options` |
+
+In a list's slots, rules and places, `{name}` stands for the member's name. A member's slot is named after it: the slot `stiffness` of the member `nose` is `nose_stiffness`, at `/setup/variables/nose_stiffness` unless the slot's `at` says otherwise. A member's name is therefore lower case: letters, digits and `_`, starting with a letter.
+
+**Adding and removing.** `add` gives the places to write, in order, each a JSON pointer and its value: first the member itself, then usually its slots' starting values among the variables. Each option is a choice the user makes when adding one (`--choose brake=left`), with a `title`, its `default` choice, and the places each choice writes, after those of `add`. Adding writes a comment above the member, such as `nose, a wheel on a strut that rolls, brakes and steers (rigg add contact)`, and another above its slots. Removing takes out the places adding writes and the member's slots, and those comments with them. Neither writes anything if the vehicle file would then break a rule it kept before.
+
+`rigg check` finds the members, gives each its slots and rules, and lists them. A member of a kind the template does not know, or one whose slots would take a name the template has already, is a problem it names.
+
+### Includes
+
+Templates that share a part, as `aircraft.tables` and `aircraft.propeller` share their airframe, keep it in one file that both include, so that the two stay the same:
+
+```jsonc
+"include": ["../shared/aircraft_airframe.jsonc"]
+```
+
+The path is from the template's folder, to a file in another folder beside it. The file has `"format_version": 1`, `"kind": "rigg.include"` and a `description`, and any of `slots`, `factors`, `unbounded_inputs` and `rules`. These are added to the template's own, and the slots come first, in the order the files are included. A slot or a factor of the same name in two places is an error. A template's version covers the files it includes: a change to a shared file that older vehicle files no longer fit raises the version of each template that includes it.
 
 ### Versions
 
@@ -309,7 +373,7 @@ The starting tables are made up, from Flukt's example rocket: 25 kg at lift-off,
 
 ## aircraft.tables
 
-An aircraft described by tables, as JSBSim describes one and as NASA's F-16 is published: aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number, the height above the ground and the controls, with damping by the body's rates; a jet engine whose thrust and fuel flow are tables of the Mach number, the altitude and the throttle; the empty aircraft's mass properties, and the fuel the engine uses up. It starts in flight: the layout has no landing gear and no control system (`docs/design.md`, section 17). Propellers belong to `aircraft.propeller`, a template to come.
+An aircraft described by tables, as JSBSim describes one and as NASA's F-16 is published: aerodynamic coefficients built up from tables of the angle of attack, the sideslip, the Mach number, the height above the ground and the controls, with damping by the body's rates; a jet engine whose thrust and fuel flow are tables of the Mach number, the altitude and the throttle; the empty aircraft's mass properties, and the fuel the engine uses up. It starts in flight: the layout has no landing gear and no control system (`docs/design.md`, section 17). Propellers and landing gear belong to `aircraft.propeller`, which has the same airframe: the slots from `c_drag` to `fuel_waterline` below are in `templates/shared/aircraft_airframe.jsonc`, which both include.
 
 ### Conventions
 
@@ -331,16 +395,16 @@ As JSBSim's, in SI units:
 | `reference_span` | m | | Reference length of the rolling and yawing moments, and of the roll and yaw rates: usually the span |
 | `reference_chord` | m | | Reference length of the pitching moment and of the pitch rate: usually the mean aerodynamic chord |
 | `aero_station`, `aero_waterline` | m | | The aerodynamic reference point, often a quarter of the mean aerodynamic chord |
-| `thrust` | N | any of Mach number, altitude, engine throttle | Thrust of the engines together, along the body x axis |
-| `fuel_flow` | kg/s | the same | Fuel the engines use |
-| `engine_time_constant` | s | | Time constant of the engine's lag behind the throttle; zero for none |
-| `thrust_station`, `thrust_waterline` | m | | The point the thrust acts through |
 | `empty_mass` | kg | | Mass of the aircraft without its fuel |
 | `empty_cg_station`, `empty_cg_waterline` | m | | The empty aircraft's centre of mass |
 | `empty_ixx`, `empty_iyy`, `empty_izz` | kg m^2 | | The empty aircraft's moments of inertia about its centre of mass |
 | `empty_ixz` | kg m^2 | | The empty aircraft's product of inertia, the integral of x z dm in the body axes (x forward, z down), usually positive. The inertia tensor holds it negated |
 | `fuel_mass` | kg | | The fuel at the start |
 | `fuel_station`, `fuel_waterline` | m | | The fuel's centre of mass |
+| `thrust` | N | any of Mach number, altitude, engine throttle | Thrust of the engines together, along the body x axis |
+| `fuel_flow` | kg/s | the same | Fuel the engines use |
+| `engine_time_constant` | s | | Time constant of the engine's lag behind the throttle; zero for none |
+| `thrust_station`, `thrust_waterline` | m | | The point the thrust acts through |
 
 The sums' terms may be over the angle of attack `aero.alpha`, the sideslip `aero.beta`, the Mach number `aero.mach`, `height_over_span` (the height above the ground over the span, for ground effect), and the controls `elevator`, `aileron`, `rudder`, `flaps` and `speed_brake`. Their factors are the rates `p_hat`, `q_hat`, `r_hat`, `alpha_dot_hat` and `beta_dot_hat`, the angles `aero.alpha` and `aero.beta`, and the controls.
 
@@ -385,3 +449,101 @@ The factors are variables of fixed definitions, `"q_hat": "aero.angular_velocity
 **Parameters and outputs.** `drag_factor`, `side_factor`, `lift_factor`, `roll_factor`, `pitch_factor`, `yaw_factor` and `thrust_factor` multiply the coefficients and the thrust, with uncertainties for Monte Carlo studies.
 
 **The starting files** are a made-up jet trainer of 4.5 tonnes, with a wing of 18 m^2, 10 m span and 1.9 m chord, and a single engine of 16 kN, whose tables use every kind of term: tables of one input in place and of two in files, numbers, and tables and numbers times factors. Its scenario `level_flight` trims it to level flight at 3000 m and 150 m/s, with the engine settled at the throttle (the trim adjusts `engine_lag` and zeroes `engine_settling`), and flies it for two minutes. `docs/simplifications.md` lists what the template leaves out.
+
+## aircraft.propeller
+
+A light aircraft with one engine turning a propeller, and landing gear. The airframe is `aircraft.tables`': aerodynamic coefficients built up from tables, the empty aircraft and its fuel, with the landing gear's position and the propeller's slipstream among the terms' inputs and factors. The propeller's thrust and power coefficients are tables of its advance ratio and blade pitch, with a governor for a constant-speed propeller. The engine's power and fuel flow are tables of its speed, the altitude and the throttle. The points that touch the ground are a list: wheels that roll, brake and steer, and skids that slide. It flies in the air and on the ground (`docs/design.md`, section 18). `tests/jsbsim/README.md` checks it against JSBSim, and `tests/light_aircraft/README.md` against Flukt's example light aircraft, from takeoff to landing.
+
+### Conventions
+
+As `aircraft.tables`', with these:
+
+- **Speeds of turning** in rad/s; `rigg import --input-unit engine_speed=rpm` converts an input from rpm.
+- **Positions** off the plane of symmetry have a buttline, to the right: the propeller's hub, and the contact points.
+- **The propeller's sense:** 1 for a propeller that turns clockwise seen from the cockpit, as JSBSim's `sense`, -1 for one that turns the other way.
+- **The blade pitch** is at 0.75 of the radius, in radians, as the tables' input `blade_pitch`. The tables are JSBSim's `C_THRUST` and `C_POWER`, with the pitch in radians rather than degrees.
+
+### Slots
+
+The airframe's slots are `aircraft.tables`' from `c_drag` to `fuel_waterline` (above). Then:
+
+| Slot | Unit | Over | Convention |
+|---|---|---|---|
+| `engine_power` | W | any of engine speed, altitude, throttle | Power at the engine's shaft, as engine makers' charts give it |
+| `fuel_flow` | kg/s | the same | Fuel the engine uses; zero for one that uses none, such as an electric motor |
+| `gear_ratio` | 1 | | The engine's speed over the propeller's; 1 for a direct drive |
+| `thrust_coefficient` | 1 | any of advance ratio, blade pitch | C_T = T / (rho n^2 D^4), against the advance ratio J = V / (n D) and, for a constant-speed propeller, the blade pitch |
+| `power_coefficient` | 1 | the same | C_P = P / (rho n^3 D^5) |
+| `propeller_diameter` | m | | The propeller's diameter |
+| `propeller_ixx` | kg m^2 | | Moment of inertia of the propeller and the engine's turning parts about the shaft, as JSBSim's `ixx` |
+| `propeller_station`, `propeller_buttline`, `propeller_waterline` | m | | The propeller's hub |
+| `propeller_sense` | 1 | | 1 or -1, the way it turns |
+| `shaft_down`, `shaft_right` | rad | | The shaft's tilt below and to the right of the body x axis, for down-thrust and side-thrust |
+| `p_factor` | m/rad | | How far the line of the thrust moves for each radian of the flow's angle to the shaft at the disc, as JSBSim's `p_factor` (in inches there); zero for none |
+| `min_pitch`, `max_pitch` | rad | | The blades' lowest and highest pitch; the same for a fixed-pitch propeller |
+| `governor_min_speed`, `governor_max_speed` | rad/s | | The propeller's speed the governor holds with the propeller lever at 0 and at 1 |
+| `governor_gain` | 1/s | | The blade pitch's rate for each rad/s of the propeller's speed above the governor's: 1/6 for JSBSim's, a degree a second for each rpm |
+| `gear_time` | s | | The time the landing gear takes to go up or down |
+
+Each contact point has these slots, named after it (`nose_stiffness`):
+
+| Slot | Unit | Kinds | Convention |
+|---|---|---|---|
+| `station`, `buttline`, `waterline` | m | both | The point that touches the ground: the bottom of the tyre with the strut fully out |
+| `stiffness`, `damping` | N/m, N s/m | both | The strut's spring and its damping as it compresses, as JSBSim's `spring_coeff` and `damping_coeff` |
+| `rebound_damping` | N s/m | both | Its damping as it extends, as JSBSim's `damping_coeff_rebound`; the same as in compression by default |
+| `friction` | 1 | both | The friction coefficient of sliding: a skid's in every direction, a tyre's across its heading and with the brakes full on |
+| `rolling_friction` | 1 | wheel | The wheel's rolling friction coefficient |
+| `steering` | 1 | wheel | The wheel's turn for each radian of rudder; zero for a wheel that does not steer |
+| `cornering` | 1/rad | wheel | The tyre's side force for each radian of slip angle, over its load; zero for a castering wheel |
+
+The sums' terms may be over `aircraft.tables`' inputs and `gear`, the landing gear's position from 0 up to 1 down. Their factors are `aircraft.tables`', `gear`, and `slipstream`: the dynamic pressure in the propeller's wake over the free stream's, less one.
+
+### The contact points
+
+```
+rigg add vehicle.jsonc contact tail_bumper --kind skid
+rigg add vehicle.jsonc contact left_main --choose brake=left --choose retracts=yes
+rigg remove vehicle.jsonc contact nose
+```
+
+A **wheel**, the default kind, is Flukt's `landing_gear`; it rolls, brakes and steers. Its options are its brake, `none` (the default), `left` or `right`, and whether it retracts with the landing gear, `no` (the default) or `yes`. A **skid** is a `landing_gear` of kind `skid`, which slides. A new point's slots start at made-up values, at the datum: fill them. The starting aircraft has a nose wheel `nose`, which steers, main wheels `left_main` and `right_main` with the left and the right brake, and a tail skid `tail_skid`.
+
+### Layout
+
+```jsonc
+"vehicle": {
+  "parts": { "empty": { ... }, "fuel": { "mass": { "initial": 120.0, "rate": "-fuel_burn" }, ... } },
+  "rotors": {
+    "propeller": { "axis": ["cos(shaft_down) * cos(shaft_right)", "cos(shaft_down) * sin(shaft_right)", "sin(shaft_down)"],
+                   "inertia": 2.4, "diameter": 1.93,
+                   "position": ["-propeller_station", "propeller_buttline", "-propeller_waterline"],
+                   "speed": "propeller_sense * propeller_speed" }
+  }
+},
+"models": {
+  "aerodynamics": { ... as aircraft.tables' ... },
+  "propeller": { "type": "propeller", "rotor": "propeller",
+                 "thrust_coefficient": "thrust_factor * thrust_coefficient", "power_coefficient": "power_coefficient" },
+  "p_factor_moment": { "type": "moment", "frame": "body", "components": [ ... ] },
+  "nose": { "type": "landing_gear", "position": ["-nose_station", "nose_buttline", "-nose_waterline"],
+            "stiffness": "nose_stiffness", "damping": "nose_damping", "damping_rebound": "nose_rebound_damping",
+            "friction": "nose_friction", "rolling_friction": "nose_rolling_friction", "brake": 0,
+            "steering": "-nose_steering * rudder", "cornering": "max(nose_cornering, 0.001)" },
+  ...
+}
+```
+
+**The propeller and the engine.** The propeller is Flukt's `propeller` model on a rotor: the propeller and the engine's crank, turning together on the shaft. Its speed is a stored variable, `propeller_speed`, whose rate is the engine's power at the shaft less the propeller's, over the inertia and the speed (held above 1 rad/s). The engine turns at `engine_speed`, the propeller's speed times the gear ratio. It gives `shaft_power`, the slot `engine_power` times the parameter `power_factor`, until the fuel runs out. The model gives the propeller's thrust and the air's torque on it, and the rotor its angular momentum. Together they give the aircraft the engine's torque, the other way, and the propeller's gyroscopic moments.
+
+**The governor**, as JSBSim's: above 200 rpm, it moves the blades at `governor_gain` times the propeller's speed above `speed_demand`, which the propeller lever sets between `governor_min_speed` and `governor_max_speed`. The blades stay between `min_pitch` and `max_pitch`. `blade_pitch` is a stored variable that a trim can adjust. A fixed-pitch propeller has the same lowest and highest pitch, and its blades start there.
+
+**The slipstream and the P-factor**, as JSBSim's propeller has them: the air at the hub, in the shaft's axes, and the induced velocity from momentum theory, `induced_velocity`. The factor `slipstream` is `4 vi (u + vi) / V^2`, with u the speed along the shaft, vi the induced velocity and V the airspeed, held above 1 m/s. The P-factor moves the line of the thrust sideways and up or down by `p_factor` times the flow's angle at the disc. Its moment is the model `p_factor_moment`.
+
+**The landing gear.** Each contact point is a Flukt `landing_gear` model of the point's name. The gear moves to the lever `gear_command` in `gear_time`. A point that retracts has its strut's stiffness and damping times `gear_down`, which is 1 while the gear is down (above 0.99) and next to nothing otherwise: as in JSBSim, such a point touches the ground only while the gear is down. A wheel steers with the rudder, by `-steering * rudder`: the rudder is positive trailing edge left, so a positive rudder turns the wheel left as the rudder turns the aircraft. A castering wheel's cornering stiffness is 0.001, next to none, since Flukt's must be positive. The ground is the scenario's `run.terrain`.
+
+**The controls** are `aircraft.tables`', with the propeller lever `propeller_lever`, from the governor's lowest speed at 0 to its highest at 1, the landing gear's lever `gear_command`, and the brakes `brake_left` and `brake_right`, from 0 off to 1 full: all the vehicle's inputs.
+
+**Parameters and outputs.** The airframe's factors, as `aircraft.tables`', and `thrust_factor` on the propeller's thrust coefficient and `power_factor` on the engine's power, with uncertainties for Monte Carlo studies. The envelope has no limits on the angle of attack and the sideslip, which at rest on the ground take any value.
+
+**The starting files** are a made-up four-seater of 1000 kg empty with 120 kg of fuel, with a wing of 16.2 m^2, 11 m span and 1.49 m chord. A piston engine of 150 kW at 2700 rpm drives a constant-speed propeller of 1.93 m directly. It has a fixed tricycle gear and a tail skid. Its sums use every kind of term, as the trainer's do, with the slipstream's lift, pitching and yawing, and the gear's drag. Its scenario `level_flight` trims it to level flight at 1500 m and 60 m/s, the propeller governed at 2500 rpm, and flies it for two minutes. `takeoff` holds it against the brakes at full throttle for three seconds, lets them go, rotates at 30 m/s and climbs until its wheels are 15 m up, flown by PID controllers in the scenario. `docs/simplifications.md` lists what the template leaves out.

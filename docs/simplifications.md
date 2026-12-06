@@ -168,6 +168,76 @@ The template lays out Flukt's models as JSBSim lays out its own for an aircraft 
 
 **Effect.** Take-off and landing cannot be flown without adding Flukt's `landing_gear` models.
 
-**Why acceptable.** Landing gear comes with `aircraft.propeller`, or a later version of this template; Flukt's `landing_gear` model can be added by hand meanwhile.
+**Why acceptable.** `aircraft.propeller` has landing gear. For a jet, Flukt's `landing_gear` models can be added by hand meanwhile.
 
-**What would remove it.** Slots for the gear's points, springs and dampers.
+**What would remove it.** The contact points of `aircraft.propeller`, a list of wheels and skids, in a later version of this template.
+
+## aircraft.propeller
+
+The template has `aircraft.tables`' airframe, and its simplifications above hold for it too. It lays out the propeller and the landing gear as JSBSim does, so most of its simplifications are JSBSim's as well. The checks against JSBSim and against Flukt's example light aircraft are in `docs/validation.md`.
+
+### The engine is a table of its power
+
+**What.** The engine's power at the shaft is a table of its speed, the altitude and the throttle, and so is its fuel flow. JSBSim's piston engine, which 18 of its 24 aircraft with propellers use, models the engine's workings instead: the manifold pressure, the mixture, the magnetos, carburettor heat, the starter and the temperatures. These are left out.
+
+**Effect.** The power at a speed, an altitude and a throttle is the table's. Leaning the mixture, which changes the power by some per cent, and the engine warming up, are not modelled. The engine cannot be started or fail, but stops when the fuel runs out.
+
+**Why acceptable.** Engine makers publish power charts of the speed, the manifold pressure and the altitude, which give the table. Most users have no data for a model of the engine's workings.
+
+**What would remove it.** JSBSim's piston engine as a method that fills the power table from its data, or a Flukt model of an engine's workings.
+
+### The governor is JSBSim's
+
+**What.** A constant-speed propeller's governor moves the blades at a rate in proportion to the propeller's speed above the speed the lever sets, as JSBSim's does, between the blades' limits, above 200 rpm. The oil's pressure and flow, and the governor's own dynamics, are left out, and so are feathering and reverse pitch. The starting aircraft's gain, `governor_gain`, is 0.16667, JSBSim's 1/6 to 2e-5.
+
+**Effect.** The propeller's speed follows the lever as the gain and the propeller's inertia make it: for the starting aircraft, with the lever moved from 2500 to 2700 rpm over a second, it overshoots by 4 rpm and settles within half an rpm in 4 s. The response of a real governor depends on its oil system as well. A propeller cannot be feathered after an engine failure, nor reversed on landing.
+
+**Why acceptable.** JSBSim's light aircraft use this governor. Feathering matters for twins, and reverse pitch for turboprops, which the template does not cover.
+
+**What would remove it.** Feathering and reverse pitch as choices of the governor, with twins.
+
+### The propeller's normal force is left out
+
+**What.** At an angle of attack, a propeller's disc gives a force across its shaft as well as its thrust: the normal force, which acts at the disc. It is left out, as in JSBSim and in Flukt's `propeller` model. The P-factor, which moves the line of the thrust, is in.
+
+**Effect.** On a tractor propeller the normal force acts ahead of the centre of mass and lowers the static stability in pitch and yaw, more so at high power and low speed.
+
+**Why acceptable.** Wind-tunnel data taken with the propeller running include it, and terms over `slipstream` can carry it.
+
+**What would remove it.** The normal force in Flukt's `propeller` model, from the propeller's geometry.
+
+### The slipstream fades below 1 m/s
+
+**What.** The factor `slipstream` takes the airspeed as at least 1 m/s, as the template's rates do. A term multiplies it by the free stream's dynamic pressure, as every term is, so below 1 m/s the wake's effect on the wing and the tail fades to nothing at rest, where a real tail in the wake still feels the wake's dynamic pressure.
+
+**Effect.** Above 1 m/s the terms are JSBSim's. Below it, at rest with the engine running, the elevator and the rudder in the wake have no power. A run-up against the brakes has no downforce from the wake on the tail.
+
+**Why acceptable.** Below 1 m/s the aircraft is held by its brakes, or taxies at a walking pace and steers with its nose wheel.
+
+**What would remove it.** Terms multiplied by the wake's own dynamic pressure: the tail as a model of its own, in the wake.
+
+### The landing gear
+
+**What.** Each contact point is Flukt's `landing_gear`: a linear spring and damper, with friction through bristles and a tyre with a relaxation length (Flukt's `docs/simplifications.md` gives that model's own simplifications). The relaxation length is not a slot; Flukt's default of 0.5 m holds. A castering wheel has a cornering stiffness of 0.001 rather than zero, since Flukt's must be positive. A point that retracts keeps its place: while the gear is not down, its strut's stiffness and damping are 1e-9 of theirs, since Flukt's must be positive too. The gear's moving parts do not move the centre of mass.
+
+**Effect.** A castering wheel's side force is a thousandth of a tyre's with a cornering stiffness of 1. A retracted point pushes with a billionth of its strut's force: a belly landing needs a skid. Against JSBSim's ground reactions, on a run-up against the brakes and a takeoff run (`tests/jsbsim/README.md`), three differences show, all by design:
+
+- Flukt applies a point's force at the bottom of the tyre with its strut fully out, which is below the ground by the strut's compression; JSBSim applies it on the ground. The friction's moment about the centre of mass differs by the friction times the compression. At rest against the brakes at full throttle, the starting aircraft pitches 0.13 degrees further nose down in Flukt; in a run, where the friction is the rolling friction, 0.01 degrees. Flukt's own `simplifications.md` says that a strut pushes at the point of contact.
+- At rest, Flukt's friction gives 1.3 cm as it takes up the thrust and then holds still. JSBSim's, solved as constraints, creeps forward at 2.4 mm/s against the brakes.
+- Flukt's tyres build up their side force over half a metre of rolling, JSBSim's at once. As the aircraft starts to roll, the heading differs by 0.04 degrees.
+
+After 185 m of a takeoff run the two are 5 cm apart along the runway.
+
+**Why acceptable.** The springs and dampers are linear in JSBSim too, and a retracted wheel touches nothing there either. The differences from JSBSim are a fraction of a degree, and a few centimetres in a run, far below what a takeoff's distance is known to.
+
+**What would remove it.** The relaxation length as a slot of a wheel; the force at the point on the ground, in Flukt's `landing_gear`.
+
+### One engine
+
+**What.** The template has one engine and one propeller, as its name says, and as 15 of JSBSim's 24 aircraft with propellers have.
+
+**Effect.** Twins, and the engine failures their pilots train for, cannot be set up from the template.
+
+**Why acceptable.** Most light aircraft have one engine.
+
+**What would remove it.** The engine and the propeller as a list, as the contact points are, in a later version (`docs/design.md`, section 18).

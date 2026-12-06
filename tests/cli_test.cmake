@@ -148,6 +148,14 @@ rigg_run(0 "Added the contact left_tip, a skid, to prop/vehicle\\.jsonc\\.\nIts 
          add prop/vehicle.jsonc contact left_tip --kind skid)
 rigg_run(0 "Added the contact tail_wheel, a wheel" add prop/vehicle.jsonc contact tail_wheel --choose brake=right,retracts=yes)
 rigg_run(0 "\"kind\": \"wheel\"" add prop/vehicle.jsonc contact spare --json)
+# A list option given twice adds to the list; another option given twice is an error.
+rigg_run(0 "Added the contact left_float, a wheel" add prop/vehicle.jsonc contact left_float --choose brake=left --choose retracts=yes)
+file(READ "${WORK_DIR}/prop/vehicle.jsonc" added)
+if(NOT added MATCHES "\"left_float\": {[^}]*\"stiffness\": \"left_float_stiffness [*] gear_down\"[^}]*\"brake\": \"brake_left\"")
+    message(FATAL_ERROR "rigg add did not make both choices given with --choose:\n${added}")
+endif()
+rigg_run(0 "Removed the contact left_float" remove prop/vehicle.jsonc contact left_float)
+rigg_run(2 "--kind is given twice" add prop/vehicle.jsonc contact x --kind skid --kind wheel)
 rigg_run(1 "has a contact called nose already" add prop/vehicle.jsonc contact nose)
 rigg_run(1 "has no choice \"both\"; its choices are none, left and right" add prop/vehicle.jsonc contact x --choose brake=both)
 rigg_run(2 "--choose takes <option>=<choice>, such as brake=left; not \"brake\"" add prop/vehicle.jsonc contact x --choose brake)
@@ -159,6 +167,6 @@ rigg_run(1 "has no contact called left_tip; its contacts are left_main, nose, ri
 rigg_run(0 "a scenario flying prop/vehicle\\.jsonc\nFlukt: accepts it; it ran to 21\\.[0-9]+ s [(]phase 'climb' ended the run[)]" check prop/scenarios/takeoff.jsonc --run)
 # The file is as it was: the comments that adding wrote went with what was taken out.
 file(READ "${WORK_DIR}/prop/vehicle.jsonc" after)
-if(after MATCHES "[(]rigg add contact[)]|'s slots\n|left_tip|tail_wheel|spare")
+if(after MATCHES "[(]rigg add contact[)]|'s slots\n|left_tip|tail_wheel|spare|left_float")
     message(FATAL_ERROR "rigg remove left something of what rigg add wrote:\n${after}")
 endif()

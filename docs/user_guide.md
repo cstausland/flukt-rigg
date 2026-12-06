@@ -94,6 +94,18 @@ rigg fill my_rocket/vehicle.jsonc cd --reset --phase coast
 
 A phase is named by its name, in every profile that has one of that name, or with `--profile` in one. `--reset` removes a phase's or a mode's own filling, so that the setup's holds there again. Rigg refuses what does not suit, and says why: a table over other inputs than the slot's, a table for a slot that takes a single value, an ID that is not there (with the closest that is).
 
+## Parts in numbers of your own
+
+Some parts come in numbers you choose: an aircraft's wheels and skids. A template keeps such parts in a **list**, and each part you add is a **member** of it, with slots of its own named after it. `rigg template` shows a template's lists, the kinds of member each takes and the choices each kind offers. In `aircraft.propeller` the members are contact points:
+
+```
+rigg add my_aircraft/vehicle.jsonc contact tail_bumper --kind skid
+rigg add my_aircraft/vehicle.jsonc contact left_main --choose brake=left,retracts=yes
+rigg remove my_aircraft/vehicle.jsonc contact nose
+```
+
+`rigg add` writes the member, a Flukt model of its name, and its slots among the variables, at made-up starting values: `tail_bumper_station`, `tail_bumper_stiffness` and so on, which `rigg fill` fills as any other. `--kind` chooses the kind of member, here a skid rather than a wheel, and `--choose` makes the choices its kind offers, such as the wheel's brake; it may be given once for each choice. A comment above the member says what it is and which command added it. `rigg remove` takes the member out, with its slots and those comments. Neither writes anything if the vehicle file would then break a rule of the template it kept before. `rigg check` lists the members it finds. A member you add or rename by hand is one too, as long as its slots and rules are there.
+
 ## Computing the slots
 
 A design that has no tables yet can have the template's methods compute them, from a description of the vehicle in the vehicle file: for a rocket, its parts, fins, what is inside it and its motor file (`docs/methods.md`).
@@ -238,7 +250,7 @@ The environment variable `RIGG_TEMPLATES` names such folders for every command, 
 
 Flukt's files are JSON with comments, and people edit them by hand. Rigg therefore never reads a file and writes it out again: it changes the text in place, only where it means to change something. Everything else stays as it was: comments, the order of the keys, the layout, the line endings (`\n` or `\r\n`) and a byte order mark. After each change Rigg parses the text again and checks that the value is the one it meant to write; if not, it changes nothing and reports an internal error.
 
-New text follows the file: its indentation, and one line for a value that fits in 110 characters. A member Rigg adds may have a comment above it, such as where an imported table came from. When Rigg removes a member, a comment after it on its last line goes with it, and comments on the lines above it stay. Rigg is strict where Flukt is: a comma after the last member is an error, as is a key given twice in one object, since an edit could not know which of the two is meant.
+New text follows the file: its indentation, and one line for a value that fits in 110 characters. A member Rigg adds may have a comment above it, such as where an imported table came from. When Rigg removes a member, a comment after it on its last line goes with it, and comments on the lines above it stay, except those `rigg add` wrote, which `rigg remove` takes with what it removes. Rigg is strict where Flukt is: a comma after the last member is an error, as is a key given twice in one object, since an edit could not know which of the two is meant.
 
 ## Limits
 

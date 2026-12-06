@@ -24,7 +24,7 @@ A page has no disk, so every function that reads or writes files takes them as a
 | Function | What it does | Returns |
 |---|---|---|
 | `templates(options?)` | Lists the templates | `[{ name, version, title, origin }]` |
-| `template(name, options?)` | What a template asks for | Its name, version, title, description, starting scenarios, slots, methods, warnings and rules |
+| `template(name, options?)` | What a template asks for | Its name, version, title, description, starting scenarios, slots, the files it includes, its terms' inputs, its lists, methods, warnings and rules |
 | `create(template, folder, files, options?)` | Writes the template's starting files into `files` under `folder`; options `name`, `overwrite` | The paths written |
 | `check(path, files, options?)` | Checks a vehicle file or a scenario; options `run`, `flukt` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, files, options?)` | Marks a vehicle file written by hand as made from a template | Nothing |
@@ -32,6 +32,8 @@ A page has no disk, so every function that reads or writes files takes them as a
 | `importTable(vehicle, table, files, options)` | Converts a table and adds it to the vehicle file; the options of `rigg import` | `{ id, file, points, input, input_min, input_max, inputs, term, conversions, filled }` |
 | `fill(vehicle, slot, value, files, options?)` | Fills a slot; options `phase`, `profile`, `mode` | `{ places, changes }` |
 | `unfill(vehicle, slot, files, options)` | Removes a phase's or a mode's own filling | `{ places, changes }` |
+| `add(vehicle, member, name, files, options?)` | Adds a member to one of the template's lists, as `rigg add`; options `kind`, and `choices`, an object of its kind's choices: `{ brake: "left" }` | `{ list, name, kind, places, slots }` |
+| `remove(vehicle, member, name, files, options?)` | Takes a member out of a list, with its slots, as `rigg remove` | `{ list, name, kind, places, slots }` |
 | `inputs(path, files, options?)` | What the inputs for the template's methods describe (`docs/methods.md`) | `{ inputs, methods, rocket }` |
 | `exampleInputs(path, files, options?)` | Writes the template's example inputs into the vehicle file; option `overwrite` | The paths written |
 | `generate(path, files, options?)` | Runs the template's methods and fills the slots with what they give; options `methods`, `slots` (lists of names), `force` | `{ methods, variables, files, filled, changes, left }` |

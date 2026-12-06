@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 5 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 6 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and section 18 what was decided while building part 6.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -187,7 +187,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 5:** the template `aircraft.tables` (section 17). *Done on 6 December 2026, checked against NASA's F-16 and against JSBSim.*
 
-**Part 6:** the template `aircraft.propeller` (section 18). *Decided on 6 December 2026; under way.*
+**Part 6:** the template `aircraft.propeller` (section 18). *Done on 6 December 2026, checked against Flukt's example light aircraft and against JSBSim.*
 
 **Part 7:** the template `rocket.guided` (section 19), right after part 6. *Decided on 6 December 2026.*
 
@@ -407,6 +407,18 @@ The checks:
 - the inputs `gear` and the propeller's blade pitch, and the factor `slipstream`.
 
 `aircraft.tables` could take the contact points in a version 2 later (section 17, decision 5).
+
+**As built (6 December 2026).** Choices made while building, within the decisions above:
+
+- **The shared airframe** is `templates/shared/aircraft_airframe.jsonc`, a file of kind `rigg.include` with the airframe's slots, factors, rules and unbounded inputs. Each template gives the inputs of its sums' terms itself (`term_inputs`), since `aircraft.propeller`'s include the landing gear's position. `aircraft.tables`' files are unchanged; `rigg template` lists its airframe's slots before its engine's.
+- **Lists** are a template key, `lists`: where the members are (`at`) and what tells them from their neighbours (`where`), their kinds (`kind_key`, `default_kind`), the slots and rules of every member and of each kind, with `{name}` for the member's name, what adding one writes (`add`) and the choices it offers (`options`). A member's slots are named `<name>_<slot>`. `rigg add` writes a comment above the member and above its slots, and `rigg remove` takes those with it, so that adding and removing leaves the file as it was, byte for byte.
+- **The propeller's speed** is a stored variable whose rate is the engine's power less the propeller's, over the inertia and the speed, held above 1 rad/s; the rotor's speed is that variable times `propeller_sense`. The rotor's angular momentum gives the gyroscopic moments and, as the speed changes, the engine's torque on the aircraft.
+- **The governor** is a stored `blade_pitch`, moved by JSBSim's law with the slot `governor_gain`, 0.16667 (JSBSim's 1/6) in the starting aircraft. A trim adjusts the propeller's speed and the blade pitch.
+- **The P-factor and the slipstream** follow JSBSim's propeller: the air at the hub in the shaft's axes, the induced velocity from momentum theory written from the thrust coefficient, so that the vehicle file needs no density, and the P-factor as a moment of the thrust about the point its line has moved to.
+- **The contact points' layout.** The brakes are the inputs `brake_left` and `brake_right`; a wheel steers by `-steering * rudder`; a castering wheel's cornering stiffness is 0.001, and a retracted point's strut 1e-9 of its own, since Flukt's must be positive. The envelope has no limits on the angles of attack and sideslip, which take any value at rest.
+- **The light aircraft check** (`tests/light_aircraft/README.md`) sets up Flukt's example by `rigg remove`, `rigg add` and `rigg fill`, and agrees with Flukt's flight of the example to 1e-7 of each quantity, at integrator tolerances of 1e-11. The test allows 1e-6.
+- **The JSBSim check** (`tests/jsbsim/README.md`) gives JSBSim's tyres the steady curve of Flukt's, and sets the pilot's inputs from the script at each step, so that one aircraft file serves the three checks. JSBSim's propeller starts at rest, so it is spun up first with the aircraft held, and the initial state is set again, since the Earth turns under a held aircraft. On the ground the largest difference turned out to be where the force acts, rather than the strut's direction. Flukt applies it at the strut's extended point, below the ground by the compression, though its `simplifications.md` says that a strut pushes at the point of contact; JSBSim applies it on the ground.
+- **An option given twice** to the command-line program: a list option adds to its list, and any other is an error. `--choose brake=left --choose retracts=yes` had kept only the last.
 
 ## 19. Part 7: the template `rocket.guided`
 
