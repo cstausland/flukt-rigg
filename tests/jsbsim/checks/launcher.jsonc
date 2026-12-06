@@ -1,0 +1,188 @@
+// Check case of the template rocket.guided against JSBSim (tests/jsbsim/README.md): the starting
+// launcher flies the template's scenario orbit through the wind, from the pad without the tower
+// and without the terms of the changing mass, which JSBSim does not have, with the gravity turn
+// between two of the autopilot's runs, until the apoapsis reaches 300 km; then into orbit.
+// launcher_reference.csv is JSBSim 1.3.3's flight of the same launcher, made by
+// tests/jsbsim/make_launcher_case.py, at the times of the check's rows.
+{
+  "format_version": 1,
+  "description": "Check case: the starting launcher into orbit through the wind, from the pad without the tower, against JSBSim",
+  "vehicle": {
+    "file": "../vehicle.jsonc",
+    "profile": "ascent",
+    "inputs": {
+      "launch_azimuth": 1.5707963267948966,
+      "kick_angle": 0.05585053606381855,
+      "pitch_program": {
+        "table": {
+          "axes": [
+            [
+              0,
+              142,
+              200,
+              260,
+              320,
+              400
+            ]
+          ],
+          "values": [
+            16,
+            16,
+            11,
+            3,
+            0,
+            -3
+          ]
+        },
+        "inputs": [
+          "time"
+        ],
+        "value_scale": 0.017453292519943295,
+        "out_of_range": "clamp"
+      },
+      "target_apoapsis": 300000.0,
+      "target_periapsis": 0.0
+    },
+    "changes": {
+      "variables": {
+        "tower_height": 0.0,
+        "gravity_turn_start": 25.01
+      }
+    }
+  },
+  "run": {
+    "central_body": "earth",
+    "integration_frame": "earth_inertial",
+    "epoch": "2027-06-01T12:00:00Z",
+    "earth_orientation": "simple"
+  },
+  "setup": {
+    "initial_state": {
+      "position": {
+        "geodetic": {
+          "latitude": 0.5,
+          "longitude": -1.4,
+          "altitude": 0.0
+        }
+      },
+      "attitude": {
+        "euler": {
+          "roll": 0,
+          "pitch": {
+            "value": 89.9999,
+            "unit": "deg"
+          },
+          "yaw": {
+            "value": 90,
+            "unit": "deg"
+          }
+        }
+      }
+    },
+    "variables": {
+      "wind_speed": {
+        "table": {
+          "axes": [
+            [
+              0,
+              1000,
+              5000,
+              11000,
+              15000,
+              20000,
+              30000
+            ]
+          ],
+          "values": [
+            5,
+            8,
+            20,
+            40,
+            25,
+            10,
+            0
+          ]
+        },
+        "inputs": [
+          "geo.altitude"
+        ],
+        "out_of_range": "clamp"
+      },
+      "mach_below_86_km": "if(geo.altitude < 86000, aero.mach, 0)"
+    },
+    "models": {
+      "gravity": {
+        "type": "j2"
+      },
+      "atmosphere": {
+        "type": "us1976"
+      },
+      "wind": {
+        "type": "horizontal",
+        "speed": "wind_speed",
+        "from_direction": {
+          "value": 300,
+          "unit": "deg"
+        }
+      }
+    },
+    "integrator": {
+      "rtol": 1e-10,
+      "atol": 1e-08
+    },
+    "record": {
+      "check": {
+        "variables": [
+          "time",
+          "geo.latitude",
+          "geo.longitude",
+          "geo.altitude",
+          "geo.speed",
+          "geo.flight_path_angle",
+          "body.pitch",
+          "aero.alpha",
+          "aero.beta",
+          "mach_below_86_km",
+          "aero.dynamic_pressure",
+          "vehicle.mass",
+          "command_elevation",
+          "command_azimuth",
+          "pitch_error",
+          "yaw_error",
+          "roll_error",
+          "gimbal_pitch_command",
+          "gimbal_yaw_command",
+          "roll_command",
+          "orbit.apoapsis_altitude",
+          "orbit.periapsis_altitude",
+          "state.angular_velocity"
+        ],
+        "units": {
+          "geo.latitude": "deg",
+          "geo.longitude": "deg",
+          "geo.flight_path_angle": "deg",
+          "body.pitch": "deg",
+          "aero.alpha": "deg",
+          "aero.beta": "deg",
+          "state.angular_velocity": "deg/s"
+        },
+        "every": 2.0
+      }
+    },
+    "stop": "time >= 400"
+  },
+  "phases": {
+    "liftoff": {
+      "motion": {
+        "type": "6dof",
+        "variable_mass": false
+      }
+    },
+    "rise": {
+      "motion": {
+        "type": "6dof",
+        "variable_mass": false
+      }
+    }
+  }
+}

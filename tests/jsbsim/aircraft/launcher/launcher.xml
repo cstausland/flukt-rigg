@@ -1,0 +1,1974 @@
+<?xml version="1.0"?>
+<!-- The starting launcher of Rigg's template rocket.guided, written by
+     tests/jsbsim/make_launcher_case.py from the template's vehicle file, in JSBSim's units.
+     The script steps through the profile's phases: it sets the throttles, the flags of the
+     stack's aerodynamics and of the autopilot, the wind, and drops the parts. -->
+<fdm_config name="launcher" version="2.0" release="ALPHA">
+  <metrics>
+    <wingarea>12.163218770881985</wingarea>
+    <wingspan>3.9370078740157477</wingspan>
+    <chord>3.9370078740157477</chord>
+    <location name="AERORP"><x>0.0</x><y>0.0</y><z>0.0</z></location>
+    <location name="EYEPOINT"><x>0.0</x><y>0.0</y><z>0.0</z></location>
+    <location name="VRP"><x>0.0</x><y>0.0</y><z>0.0</z></location>
+  </metrics>
+  <mass_balance>
+    <ixx>22.126864478317962</ixx>
+    <iyy>29.502485971090614</iyy>
+    <izz>29.502485971090614</izz>
+    <emptywt>440.92452436975515</emptywt>
+    <location name="CG"><x>59.05511811023622</x><y>0.0</y><z>0.0</z></location>
+    <property value="22046.226218487758">propulsion/tank[0]/contents-lbs</property>
+    <property value="5291.094292437062">propulsion/tank[1]/contents-lbs</property>
+    <property value="132.27735731092653">propulsion/tank[2]/contents-lbs</property>
+    <property value="1984.1603596638981">propulsion/tank[3]/contents-lbs</property>
+    <property value="440.92452436975515">propulsion/tank[4]/contents-lbs</property>
+  </mass_balance>
+  <ground_reactions/>
+  <propulsion>
+    <engine file="first_engine">
+      <feed>0</feed>
+      <thruster file="first_nozzle">
+        <location><x>653.5433070866143</x><y>0.0</y><z>0.0</z></location>
+        <orient><roll>0.0</roll><pitch>0.0</pitch><yaw>0.0</yaw></orient>
+      </thruster>
+    </engine>
+    <engine file="second_engine">
+      <feed>1</feed>
+      <thruster file="second_nozzle">
+        <location><x>267.7165354330709</x><y>0.0</y><z>0.0</z></location>
+        <orient><roll>0.0</roll><pitch>0.0</pitch><yaw>0.0</yaw></orient>
+      </thruster>
+    </engine>
+    <tank type="FUEL" number="0">
+      <!-- first_propellant -->
+      <location><x>492.12598425196853</x><y>0.0</y><z>0.0</z></location>
+      <drain_location><x>639.7637795275591</x><y>0.0</y><z>0.0</z></drain_location>
+      <capacity>22046.226218487758</capacity>
+      <contents>22046.226218487758</contents>
+      <grain_config type="FUNCTION">
+        <ixx>
+          <function>
+            <table>
+              <independentVar>propulsion/tank[0]/contents-lbs</independentVar>
+              <tableData>
+                0.0 0.0
+                5511.5565546219395 310.14488377109006
+                11023.113109243879 620.2897675421801
+                16534.669663865818 930.4346513132703
+                22046.226218487758 1240.5795350843603
+              </tableData>
+            </table>
+          </function>
+        </ixx>
+        <iyy>
+          <function>
+            <table>
+              <independentVar>propulsion/tank[0]/contents-lbs</independentVar>
+              <tableData>
+                0.0 0.0
+                5511.5565546219395 695.2777112591997
+                11023.113109243879 4631.801790003314
+                16534.669663865818 15050.796476852776
+                22046.226218487758 35193.515514914
+              </tableData>
+            </table>
+          </function>
+        </iyy>
+        <izz>
+          <function>
+            <table>
+              <independentVar>propulsion/tank[0]/contents-lbs</independentVar>
+              <tableData>
+                0.0 0.0
+                5511.5565546219395 695.2777112591997
+                11023.113109243879 4631.801790003314
+                16534.669663865818 15050.796476852776
+                22046.226218487758 35193.515514914
+              </tableData>
+            </table>
+          </function>
+        </izz>
+      </grain_config>
+    </tank>
+    <tank type="FUEL" number="1">
+      <!-- second_propellant -->
+      <location><x>177.16535433070868</x><y>0.0</y><z>0.0</z></location>
+      <drain_location><x>236.2204724409449</x><y>0.0</y><z>0.0</z></drain_location>
+      <capacity>5291.094292437062</capacity>
+      <contents>5291.094292437062</contents>
+      <grain_config type="FUNCTION">
+        <ixx>
+          <function>
+            <table>
+              <independentVar>propulsion/tank[1]/contents-lbs</independentVar>
+              <tableData>
+                0.0 0.0
+                1322.7735731092655 74.43477210506163
+                2645.547146218531 148.86954421012325
+                3968.3207193277963 223.30431631518485
+                5291.094292437062 297.7390884202465
+              </tableData>
+            </table>
+          </function>
+        </ixx>
+        <iyy>
+          <function>
+            <table>
+              <independentVar>propulsion/tank[1]/contents-lbs</independentVar>
+              <tableData>
+                0.0 0.0
+                1322.7735731092655 57.965009311700285
+                2645.547146218531 240.38625569244635
+                3968.3207193277963 671.7347274542694
+                5291.094292437062 1476.4814129092008
+              </tableData>
+            </table>
+          </function>
+        </iyy>
+        <izz>
+          <function>
+            <table>
+              <independentVar>propulsion/tank[1]/contents-lbs</independentVar>
+              <tableData>
+                0.0 0.0
+                1322.7735731092655 57.965009311700285
+                2645.547146218531 240.38625569244635
+                3968.3207193277963 671.7347274542694
+                5291.094292437062 1476.4814129092008
+              </tableData>
+            </table>
+          </function>
+        </izz>
+      </grain_config>
+    </tank>
+    <tank type="FUEL" number="2">
+      <!-- fairing -->
+      <location><x>55.118110236220474</x><y>0.0</y><z>0.0</z></location>
+      <drain_location><x>55.118110236220474</x><y>0.0</y><z>0.0</z></drain_location>
+      <capacity>132.27735731092653</capacity>
+      <contents>132.27735731092653</contents>
+      <grain_config type="FUNCTION">
+        <ixx>
+          <function>
+            <product>
+              <property>propulsion/tank[2]/contents-lbs</property>
+              <value>0.13939690138040362</value>
+            </product>
+          </function>
+        </ixx>
+        <iyy>
+          <function>
+            <product>
+              <property>propulsion/tank[2]/contents-lbs</property>
+              <value>0.27879380276080723</value>
+            </product>
+          </function>
+        </iyy>
+        <izz>
+          <function>
+            <product>
+              <property>propulsion/tank[2]/contents-lbs</property>
+              <value>0.27879380276080723</value>
+            </product>
+          </function>
+        </izz>
+      </grain_config>
+    </tank>
+    <tank type="FUEL" number="3">
+      <!-- first_dry -->
+      <location><x>551.1811023622048</x><y>0.0</y><z>0.0</z></location>
+      <drain_location><x>551.1811023622048</x><y>0.0</y><z>0.0</z></drain_location>
+      <capacity>1984.1603596638981</capacity>
+      <contents>1984.1603596638981</contents>
+      <grain_config type="FUNCTION">
+        <ixx>
+          <function>
+            <product>
+              <property>propulsion/tank[3]/contents-lbs</property>
+              <value>0.11151752110432286</value>
+            </product>
+          </function>
+        </ixx>
+        <iyy>
+          <function>
+            <product>
+              <property>propulsion/tank[3]/contents-lbs</property>
+              <value>3.3455256331296863</value>
+            </product>
+          </function>
+        </iyy>
+        <izz>
+          <function>
+            <product>
+              <property>propulsion/tank[3]/contents-lbs</property>
+              <value>3.3455256331296863</value>
+            </product>
+          </function>
+        </izz>
+      </grain_config>
+    </tank>
+    <tank type="FUEL" number="4">
+      <!-- second_dry -->
+      <location><x>196.8503937007874</x><y>0.0</y><z>0.0</z></location>
+      <drain_location><x>196.8503937007874</x><y>0.0</y><z>0.0</z></drain_location>
+      <capacity>440.92452436975515</capacity>
+      <contents>440.92452436975515</contents>
+      <grain_config type="FUNCTION">
+        <ixx>
+          <function>
+            <product>
+              <property>propulsion/tank[4]/contents-lbs</property>
+              <value>0.11709339715953901</value>
+            </product>
+          </function>
+        </ixx>
+        <iyy>
+          <function>
+            <product>
+              <property>propulsion/tank[4]/contents-lbs</property>
+              <value>0.6691051266259372</value>
+            </product>
+          </function>
+        </iyy>
+        <izz>
+          <function>
+            <product>
+              <property>propulsion/tank[4]/contents-lbs</property>
+              <value>0.6691051266259372</value>
+            </product>
+          </function>
+        </izz>
+      </grain_config>
+    </tank>
+  </propulsion>
+  <system name="launcher">
+    <property value="1">launcher/stack-first</property>
+    <property value="0">launcher/stack-second</property>
+    <property value="1">launcher/burning</property>
+    <property value="0">launcher/program-on</property>
+    <property value="1">launcher/autopilot-on</property>
+    <property value="0">launcher/pid-trigger</property>
+    <channel name="actuators">
+      <fcs_function name="gimbal/first-pitch-input">
+        <function>
+          <max>
+            <product>
+              <value>-1.0</value>
+              <value>0.1</value>
+            </product>
+            <min>
+              <value>0.1</value>
+              <property>autopilot/gimbal-pitch-command-rad</property>
+            </min>
+          </max>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-acceleration">
+        <function>
+          <difference>
+            <product>
+              <value>50.0</value>
+              <value>50.0</value>
+              <difference>
+                <property>gimbal/first-pitch-input</property>
+                <property>gimbal/first-pitch-rad</property>
+              </difference>
+            </product>
+            <product>
+              <value>2.0</value>
+              <value>0.7</value>
+              <value>50.0</value>
+              <property>gimbal/first-pitch-rate</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-held">
+        <function>
+          <or>
+            <and>
+              <ge>
+                <property>gimbal/first-pitch-rate</property>
+                <value>0.35</value>
+              </ge>
+              <gt>
+                <property>gimbal/first-pitch-acceleration</property>
+                <value>0.0</value>
+              </gt>
+            </and>
+            <and>
+              <le>
+                <property>gimbal/first-pitch-rate</property>
+                <product>
+                  <value>-1.0</value>
+                  <value>0.35</value>
+                </product>
+              </le>
+              <lt>
+                <property>gimbal/first-pitch-acceleration</property>
+                <value>0.0</value>
+              </lt>
+            </and>
+          </or>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-rate-free">
+        <function>
+          <sum>
+            <product>
+              <value>-0.15590844727662234</value>
+              <difference>
+                <property>gimbal/first-pitch-rad</property>
+                <property>gimbal/first-pitch-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>0.995629687780708</value>
+              <property>gimbal/first-pitch-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-rad-free">
+        <function>
+          <sum>
+            <property>gimbal/first-pitch-input</property>
+            <product>
+              <value>0.9999951243044535</value>
+              <difference>
+                <property>gimbal/first-pitch-rad</property>
+                <property>gimbal/first-pitch-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>6.236337891064894e-05</value>
+              <property>gimbal/first-pitch-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-rate-new">
+        <function>
+          <ifthen>
+            <gt>
+              <property>gimbal/first-pitch-held</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/first-pitch-rate</property>
+            <max>
+              <product>
+                <value>-1.0</value>
+                <value>0.35</value>
+              </product>
+              <min>
+                <value>0.35</value>
+                <property>gimbal/first-pitch-rate-free</property>
+              </min>
+            </max>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-rad">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <ifthen>
+              <gt>
+                <property>gimbal/first-pitch-held</property>
+                <value>0.0</value>
+              </gt>
+              <sum>
+                <property>gimbal/first-pitch-rad</property>
+                <product>
+                  <property>gimbal/first-pitch-rate</property>
+                  <value>6.25e-05</value>
+                </product>
+              </sum>
+              <ifthen>
+                <gt>
+                  <abs>
+                    <property>gimbal/first-pitch-rate-free</property>
+                  </abs>
+                  <value>0.35</value>
+                </gt>
+                <sum>
+                  <property>gimbal/first-pitch-rad</property>
+                  <quotient>
+                    <product>
+                      <value>6.25e-05</value>
+                      <sum>
+                        <property>gimbal/first-pitch-rate</property>
+                        <property>gimbal/first-pitch-rate-new</property>
+                      </sum>
+                    </product>
+                    <value>2.0</value>
+                  </quotient>
+                </sum>
+                <property>gimbal/first-pitch-rad-free</property>
+              </ifthen>
+            </ifthen>
+            <property>gimbal/first-pitch-rad</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-pitch-rate">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/first-pitch-rate-new</property>
+            <property>gimbal/first-pitch-rate</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-input">
+        <function>
+          <max>
+            <product>
+              <value>-1.0</value>
+              <value>0.1</value>
+            </product>
+            <min>
+              <value>0.1</value>
+              <property>autopilot/gimbal-yaw-command-rad</property>
+            </min>
+          </max>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-acceleration">
+        <function>
+          <difference>
+            <product>
+              <value>50.0</value>
+              <value>50.0</value>
+              <difference>
+                <property>gimbal/first-yaw-input</property>
+                <property>gimbal/first-yaw-rad</property>
+              </difference>
+            </product>
+            <product>
+              <value>2.0</value>
+              <value>0.7</value>
+              <value>50.0</value>
+              <property>gimbal/first-yaw-rate</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-held">
+        <function>
+          <or>
+            <and>
+              <ge>
+                <property>gimbal/first-yaw-rate</property>
+                <value>0.35</value>
+              </ge>
+              <gt>
+                <property>gimbal/first-yaw-acceleration</property>
+                <value>0.0</value>
+              </gt>
+            </and>
+            <and>
+              <le>
+                <property>gimbal/first-yaw-rate</property>
+                <product>
+                  <value>-1.0</value>
+                  <value>0.35</value>
+                </product>
+              </le>
+              <lt>
+                <property>gimbal/first-yaw-acceleration</property>
+                <value>0.0</value>
+              </lt>
+            </and>
+          </or>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-rate-free">
+        <function>
+          <sum>
+            <product>
+              <value>-0.15590844727662234</value>
+              <difference>
+                <property>gimbal/first-yaw-rad</property>
+                <property>gimbal/first-yaw-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>0.995629687780708</value>
+              <property>gimbal/first-yaw-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-rad-free">
+        <function>
+          <sum>
+            <property>gimbal/first-yaw-input</property>
+            <product>
+              <value>0.9999951243044535</value>
+              <difference>
+                <property>gimbal/first-yaw-rad</property>
+                <property>gimbal/first-yaw-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>6.236337891064894e-05</value>
+              <property>gimbal/first-yaw-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-rate-new">
+        <function>
+          <ifthen>
+            <gt>
+              <property>gimbal/first-yaw-held</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/first-yaw-rate</property>
+            <max>
+              <product>
+                <value>-1.0</value>
+                <value>0.35</value>
+              </product>
+              <min>
+                <value>0.35</value>
+                <property>gimbal/first-yaw-rate-free</property>
+              </min>
+            </max>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-rad">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <ifthen>
+              <gt>
+                <property>gimbal/first-yaw-held</property>
+                <value>0.0</value>
+              </gt>
+              <sum>
+                <property>gimbal/first-yaw-rad</property>
+                <product>
+                  <property>gimbal/first-yaw-rate</property>
+                  <value>6.25e-05</value>
+                </product>
+              </sum>
+              <ifthen>
+                <gt>
+                  <abs>
+                    <property>gimbal/first-yaw-rate-free</property>
+                  </abs>
+                  <value>0.35</value>
+                </gt>
+                <sum>
+                  <property>gimbal/first-yaw-rad</property>
+                  <quotient>
+                    <product>
+                      <value>6.25e-05</value>
+                      <sum>
+                        <property>gimbal/first-yaw-rate</property>
+                        <property>gimbal/first-yaw-rate-new</property>
+                      </sum>
+                    </product>
+                    <value>2.0</value>
+                  </quotient>
+                </sum>
+                <property>gimbal/first-yaw-rad-free</property>
+              </ifthen>
+            </ifthen>
+            <property>gimbal/first-yaw-rad</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/first-yaw-rate">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/first-yaw-rate-new</property>
+            <property>gimbal/first-yaw-rate</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-input">
+        <function>
+          <max>
+            <product>
+              <value>-1.0</value>
+              <value>0.12</value>
+            </product>
+            <min>
+              <value>0.12</value>
+              <property>autopilot/gimbal-pitch-command-rad</property>
+            </min>
+          </max>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-acceleration">
+        <function>
+          <difference>
+            <product>
+              <value>50.0</value>
+              <value>50.0</value>
+              <difference>
+                <property>gimbal/second-pitch-input</property>
+                <property>gimbal/second-pitch-rad</property>
+              </difference>
+            </product>
+            <product>
+              <value>2.0</value>
+              <value>0.7</value>
+              <value>50.0</value>
+              <property>gimbal/second-pitch-rate</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-held">
+        <function>
+          <or>
+            <and>
+              <ge>
+                <property>gimbal/second-pitch-rate</property>
+                <value>0.35</value>
+              </ge>
+              <gt>
+                <property>gimbal/second-pitch-acceleration</property>
+                <value>0.0</value>
+              </gt>
+            </and>
+            <and>
+              <le>
+                <property>gimbal/second-pitch-rate</property>
+                <product>
+                  <value>-1.0</value>
+                  <value>0.35</value>
+                </product>
+              </le>
+              <lt>
+                <property>gimbal/second-pitch-acceleration</property>
+                <value>0.0</value>
+              </lt>
+            </and>
+          </or>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-rate-free">
+        <function>
+          <sum>
+            <product>
+              <value>-0.15590844727662234</value>
+              <difference>
+                <property>gimbal/second-pitch-rad</property>
+                <property>gimbal/second-pitch-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>0.995629687780708</value>
+              <property>gimbal/second-pitch-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-rad-free">
+        <function>
+          <sum>
+            <property>gimbal/second-pitch-input</property>
+            <product>
+              <value>0.9999951243044535</value>
+              <difference>
+                <property>gimbal/second-pitch-rad</property>
+                <property>gimbal/second-pitch-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>6.236337891064894e-05</value>
+              <property>gimbal/second-pitch-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-rate-new">
+        <function>
+          <ifthen>
+            <gt>
+              <property>gimbal/second-pitch-held</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/second-pitch-rate</property>
+            <max>
+              <product>
+                <value>-1.0</value>
+                <value>0.35</value>
+              </product>
+              <min>
+                <value>0.35</value>
+                <property>gimbal/second-pitch-rate-free</property>
+              </min>
+            </max>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-rad">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <ifthen>
+              <gt>
+                <property>gimbal/second-pitch-held</property>
+                <value>0.0</value>
+              </gt>
+              <sum>
+                <property>gimbal/second-pitch-rad</property>
+                <product>
+                  <property>gimbal/second-pitch-rate</property>
+                  <value>6.25e-05</value>
+                </product>
+              </sum>
+              <ifthen>
+                <gt>
+                  <abs>
+                    <property>gimbal/second-pitch-rate-free</property>
+                  </abs>
+                  <value>0.35</value>
+                </gt>
+                <sum>
+                  <property>gimbal/second-pitch-rad</property>
+                  <quotient>
+                    <product>
+                      <value>6.25e-05</value>
+                      <sum>
+                        <property>gimbal/second-pitch-rate</property>
+                        <property>gimbal/second-pitch-rate-new</property>
+                      </sum>
+                    </product>
+                    <value>2.0</value>
+                  </quotient>
+                </sum>
+                <property>gimbal/second-pitch-rad-free</property>
+              </ifthen>
+            </ifthen>
+            <property>gimbal/second-pitch-rad</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-pitch-rate">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/second-pitch-rate-new</property>
+            <property>gimbal/second-pitch-rate</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-input">
+        <function>
+          <max>
+            <product>
+              <value>-1.0</value>
+              <value>0.12</value>
+            </product>
+            <min>
+              <value>0.12</value>
+              <property>autopilot/gimbal-yaw-command-rad</property>
+            </min>
+          </max>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-acceleration">
+        <function>
+          <difference>
+            <product>
+              <value>50.0</value>
+              <value>50.0</value>
+              <difference>
+                <property>gimbal/second-yaw-input</property>
+                <property>gimbal/second-yaw-rad</property>
+              </difference>
+            </product>
+            <product>
+              <value>2.0</value>
+              <value>0.7</value>
+              <value>50.0</value>
+              <property>gimbal/second-yaw-rate</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-held">
+        <function>
+          <or>
+            <and>
+              <ge>
+                <property>gimbal/second-yaw-rate</property>
+                <value>0.35</value>
+              </ge>
+              <gt>
+                <property>gimbal/second-yaw-acceleration</property>
+                <value>0.0</value>
+              </gt>
+            </and>
+            <and>
+              <le>
+                <property>gimbal/second-yaw-rate</property>
+                <product>
+                  <value>-1.0</value>
+                  <value>0.35</value>
+                </product>
+              </le>
+              <lt>
+                <property>gimbal/second-yaw-acceleration</property>
+                <value>0.0</value>
+              </lt>
+            </and>
+          </or>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-rate-free">
+        <function>
+          <sum>
+            <product>
+              <value>-0.15590844727662234</value>
+              <difference>
+                <property>gimbal/second-yaw-rad</property>
+                <property>gimbal/second-yaw-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>0.995629687780708</value>
+              <property>gimbal/second-yaw-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-rad-free">
+        <function>
+          <sum>
+            <property>gimbal/second-yaw-input</property>
+            <product>
+              <value>0.9999951243044535</value>
+              <difference>
+                <property>gimbal/second-yaw-rad</property>
+                <property>gimbal/second-yaw-input</property>
+              </difference>
+            </product>
+            <product>
+              <value>6.236337891064894e-05</value>
+              <property>gimbal/second-yaw-rate</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-rate-new">
+        <function>
+          <ifthen>
+            <gt>
+              <property>gimbal/second-yaw-held</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/second-yaw-rate</property>
+            <max>
+              <product>
+                <value>-1.0</value>
+                <value>0.35</value>
+              </product>
+              <min>
+                <value>0.35</value>
+                <property>gimbal/second-yaw-rate-free</property>
+              </min>
+            </max>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-rad">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <ifthen>
+              <gt>
+                <property>gimbal/second-yaw-held</property>
+                <value>0.0</value>
+              </gt>
+              <sum>
+                <property>gimbal/second-yaw-rad</property>
+                <product>
+                  <property>gimbal/second-yaw-rate</property>
+                  <value>6.25e-05</value>
+                </product>
+              </sum>
+              <ifthen>
+                <gt>
+                  <abs>
+                    <property>gimbal/second-yaw-rate-free</property>
+                  </abs>
+                  <value>0.35</value>
+                </gt>
+                <sum>
+                  <property>gimbal/second-yaw-rad</property>
+                  <quotient>
+                    <product>
+                      <value>6.25e-05</value>
+                      <sum>
+                        <property>gimbal/second-yaw-rate</property>
+                        <property>gimbal/second-yaw-rate-new</property>
+                      </sum>
+                    </product>
+                    <value>2.0</value>
+                  </quotient>
+                </sum>
+                <property>gimbal/second-yaw-rad-free</property>
+              </ifthen>
+            </ifthen>
+            <property>gimbal/second-yaw-rad</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="gimbal/second-yaw-rate">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <property>gimbal/second-yaw-rate-new</property>
+            <property>gimbal/second-yaw-rate</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="autopilot/roll-input">
+        <function>
+          <max>
+            <product>
+              <value>-1.0</value>
+              <value>500.0</value>
+            </product>
+            <min>
+              <value>500.0</value>
+              <property>autopilot/roll-command-nm</property>
+            </min>
+          </max>
+        </function>
+      </fcs_function>
+      <fcs_function name="autopilot/roll-moment-nm">
+        <function>
+          <ifthen>
+            <gt>
+              <property>simulation/dt</property>
+              <value>0.0</value>
+            </gt>
+            <sum>
+              <property>autopilot/roll-input</property>
+              <product>
+                <difference>
+                  <property>autopilot/roll-moment-nm</property>
+                  <property>autopilot/roll-input</property>
+                </difference>
+                <value>0.9987507809245809</value>
+              </product>
+            </sum>
+            <property>autopilot/roll-moment-nm</property>
+          </ifthen>
+        </function>
+      </fcs_function>
+    </channel>
+    <channel name="guidance">
+      <fcs_function name="guidance/qbar-pa">
+        <function>
+          <product>
+            <property>aero/qbar-psf</property>
+            <value>47.88025898033584</value>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/load-relief">
+        <function>
+          <table>
+            <independentVar>guidance/qbar-pa</independentVar>
+            <tableData>
+              0 0.0
+              10000 0.0
+              20000 1.0
+            </tableData>
+          </table>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/pitch-program-rad">
+        <function>
+          <table>
+            <independentVar>simulation/sim-time-sec</independentVar>
+            <tableData>
+              0 0.2792526803190927
+              142 0.2792526803190927
+              200 0.19198621771937624
+              260 0.05235987755982989
+              320 0.0
+              400 -0.05235987755982989
+            </tableData>
+          </table>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/steering-kp">
+        <function>
+          <table>
+            <independentVar>simulation/sim-time-sec</independentVar>
+            <tableData>
+              0 2.5
+              135 2.5
+              145 0.5
+            </tableData>
+          </table>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/steering-ki">
+        <function>
+          <table>
+            <independentVar>simulation/sim-time-sec</independentVar>
+            <tableData>
+              0 0.4
+              135 0.4
+              145 0.1
+            </tableData>
+          </table>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/steering-kr">
+        <function>
+          <table>
+            <independentVar>simulation/sim-time-sec</independentVar>
+            <tableData>
+              0 1.0
+              135 1.0
+              145 0.15
+            </tableData>
+          </table>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/turn-north">
+        <function>
+          <difference>
+            <product>
+              <property>velocities/v-north-fps</property>
+              <value>0.3048</value>
+            </product>
+            <product>
+              <property>guidance/load-relief</property>
+              <property>atmosphere/wind-north-fps</property>
+              <value>0.3048</value>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/turn-east">
+        <function>
+          <difference>
+            <product>
+              <property>velocities/v-east-fps</property>
+              <value>0.3048</value>
+            </product>
+            <product>
+              <property>guidance/load-relief</property>
+              <property>atmosphere/wind-east-fps</property>
+              <value>0.3048</value>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/turn-down">
+        <function>
+          <difference>
+            <product>
+              <property>velocities/v-down-fps</property>
+              <value>0.3048</value>
+            </product>
+            <product>
+              <property>guidance/load-relief</property>
+              <property>atmosphere/wind-down-fps</property>
+              <value>0.3048</value>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-elevation-rad">
+        <function>
+          <ifthen>
+            <gt>
+              <property>launcher/program-on</property>
+              <value>0.0</value>
+            </gt>
+            <property>guidance/pitch-program-rad</property>
+            <ifthen>
+              <ge>
+                <property>simulation/sim-time-sec</property>
+                <value>25.01</value>
+              </ge>
+              <atan2>
+                <product>
+                  <value>-1.0</value>
+                  <property>guidance/turn-down</property>
+                </product>
+                <sqrt>
+                  <sum>
+                    <pow>
+                      <property>guidance/turn-north</property>
+                      <value>2.0</value>
+                    </pow>
+                    <pow>
+                      <property>guidance/turn-east</property>
+                      <value>2.0</value>
+                    </pow>
+                  </sum>
+                </sqrt>
+              </atan2>
+              <difference>
+                <quotient>
+                  <value>3.141592653589793</value>
+                  <value>2.0</value>
+                </quotient>
+                <min>
+                  <value>0.05585053606381855</value>
+                  <product>
+                    <value>0.02</value>
+                    <max>
+                      <difference>
+                        <property>simulation/sim-time-sec</property>
+                        <value>8.0</value>
+                      </difference>
+                      <value>0.0</value>
+                    </max>
+                  </product>
+                </min>
+              </difference>
+            </ifthen>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-azimuth-rad">
+        <function>
+          <ifthen>
+            <and>
+              <lt>
+                <property>launcher/program-on</property>
+                <value>1.0</value>
+              </lt>
+              <ge>
+                <property>simulation/sim-time-sec</property>
+                <value>25.01</value>
+              </ge>
+            </and>
+            <atan2>
+              <property>guidance/turn-east</property>
+              <property>guidance/turn-north</property>
+            </atan2>
+            <value>1.5707963267948966</value>
+          </ifthen>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-north">
+        <function>
+          <product>
+            <cos>
+              <property>guidance/command-elevation-rad</property>
+            </cos>
+            <cos>
+              <property>guidance/command-azimuth-rad</property>
+            </cos>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-east">
+        <function>
+          <product>
+            <cos>
+              <property>guidance/command-elevation-rad</property>
+            </cos>
+            <sin>
+              <property>guidance/command-azimuth-rad</property>
+            </sin>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-down">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <sin>
+              <property>guidance/command-elevation-rad</property>
+            </sin>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t11">
+        <function>
+          <product>
+            <cos>
+              <property>attitude/theta-rad</property>
+            </cos>
+            <cos>
+              <property>attitude/psi-rad</property>
+            </cos>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t12">
+        <function>
+          <product>
+            <cos>
+              <property>attitude/theta-rad</property>
+            </cos>
+            <sin>
+              <property>attitude/psi-rad</property>
+            </sin>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t13">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <sin>
+              <property>attitude/theta-rad</property>
+            </sin>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t21">
+        <function>
+          <difference>
+            <product>
+              <sin>
+                <property>attitude/phi-rad</property>
+              </sin>
+              <sin>
+                <property>attitude/theta-rad</property>
+              </sin>
+              <cos>
+                <property>attitude/psi-rad</property>
+              </cos>
+            </product>
+            <product>
+              <cos>
+                <property>attitude/phi-rad</property>
+              </cos>
+              <sin>
+                <property>attitude/psi-rad</property>
+              </sin>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t22">
+        <function>
+          <sum>
+            <product>
+              <sin>
+                <property>attitude/phi-rad</property>
+              </sin>
+              <sin>
+                <property>attitude/theta-rad</property>
+              </sin>
+              <sin>
+                <property>attitude/psi-rad</property>
+              </sin>
+            </product>
+            <product>
+              <cos>
+                <property>attitude/phi-rad</property>
+              </cos>
+              <cos>
+                <property>attitude/psi-rad</property>
+              </cos>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t23">
+        <function>
+          <product>
+            <sin>
+              <property>attitude/phi-rad</property>
+            </sin>
+            <cos>
+              <property>attitude/theta-rad</property>
+            </cos>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t31">
+        <function>
+          <sum>
+            <product>
+              <cos>
+                <property>attitude/phi-rad</property>
+              </cos>
+              <sin>
+                <property>attitude/theta-rad</property>
+              </sin>
+              <cos>
+                <property>attitude/psi-rad</property>
+              </cos>
+            </product>
+            <product>
+              <sin>
+                <property>attitude/phi-rad</property>
+              </sin>
+              <sin>
+                <property>attitude/psi-rad</property>
+              </sin>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t32">
+        <function>
+          <difference>
+            <product>
+              <cos>
+                <property>attitude/phi-rad</property>
+              </cos>
+              <sin>
+                <property>attitude/theta-rad</property>
+              </sin>
+              <sin>
+                <property>attitude/psi-rad</property>
+              </sin>
+            </product>
+            <product>
+              <sin>
+                <property>attitude/phi-rad</property>
+              </sin>
+              <cos>
+                <property>attitude/psi-rad</property>
+              </cos>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/t33">
+        <function>
+          <product>
+            <cos>
+              <property>attitude/phi-rad</property>
+            </cos>
+            <cos>
+              <property>attitude/theta-rad</property>
+            </cos>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-body-x">
+        <function>
+          <sum>
+            <product>
+              <property>guidance/t11</property>
+              <property>guidance/command-north</property>
+            </product>
+            <product>
+              <property>guidance/t12</property>
+              <property>guidance/command-east</property>
+            </product>
+            <product>
+              <property>guidance/t13</property>
+              <property>guidance/command-down</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-body-y">
+        <function>
+          <sum>
+            <product>
+              <property>guidance/t21</property>
+              <property>guidance/command-north</property>
+            </product>
+            <product>
+              <property>guidance/t22</property>
+              <property>guidance/command-east</property>
+            </product>
+            <product>
+              <property>guidance/t23</property>
+              <property>guidance/command-down</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/command-body-z">
+        <function>
+          <sum>
+            <product>
+              <property>guidance/t31</property>
+              <property>guidance/command-north</property>
+            </product>
+            <product>
+              <property>guidance/t32</property>
+              <property>guidance/command-east</property>
+            </product>
+            <product>
+              <property>guidance/t33</property>
+              <property>guidance/command-down</property>
+            </product>
+          </sum>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/pitch-error-rad">
+        <function>
+          <atan2>
+            <property>guidance/command-body-z</property>
+            <property>guidance/command-body-x</property>
+          </atan2>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/yaw-error-rad">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <atan2>
+              <property>guidance/command-body-y</property>
+              <property>guidance/command-body-x</property>
+            </atan2>
+          </product>
+        </function>
+      </fcs_function>
+      <fcs_function name="guidance/roll-error-rad">
+        <function>
+          <atan2>
+            <product>
+              <value>-1.0</value>
+              <sum>
+                <product>
+                  <property>guidance/t31</property>
+                  <value>-1.0</value>
+                </product>
+                <product>
+                  <property>guidance/t32</property>
+                  <value>6.123233995736766e-17</value>
+                </product>
+              </sum>
+            </product>
+            <sum>
+              <product>
+                <property>guidance/t21</property>
+                <value>-1.0</value>
+              </product>
+              <product>
+                <property>guidance/t22</property>
+                <value>6.123233995736766e-17</value>
+              </product>
+            </sum>
+          </atan2>
+        </function>
+      </fcs_function>
+    </channel>
+    <channel name="autopilot" execrate="320" execute="launcher/autopilot-on">
+      <pid name="autopilot/pitch-pid">
+        <input>-guidance/pitch-error-rad</input>
+        <kp>guidance/steering-kp</kp>
+        <ki type="rect">guidance/steering-ki</ki>
+        <trigger>launcher/pid-trigger</trigger>
+      </pid>
+      <fcs_function name="autopilot/gimbal-pitch-command-rad">
+        <function>
+          <difference>
+            <property>autopilot/pitch-pid</property>
+            <product>
+              <property>guidance/steering-kr</property>
+              <property>velocities/qi-rad_sec</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <pid name="autopilot/yaw-pid">
+        <input>-guidance/yaw-error-rad</input>
+        <kp>guidance/steering-kp</kp>
+        <ki type="rect">guidance/steering-ki</ki>
+        <trigger>launcher/pid-trigger</trigger>
+      </pid>
+      <fcs_function name="autopilot/gimbal-yaw-command-rad">
+        <function>
+          <difference>
+            <property>autopilot/yaw-pid</property>
+            <product>
+              <property>guidance/steering-kr</property>
+              <property>velocities/ri-rad_sec</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+      <pid name="autopilot/roll-pid">
+        <input>-guidance/roll-error-rad</input>
+        <kp>2000.0</kp>
+        <ki type="rect">100.0</ki>
+        <trigger>launcher/pid-trigger</trigger>
+      </pid>
+      <fcs_function name="autopilot/roll-command-nm">
+        <function>
+          <difference>
+            <property>autopilot/roll-pid</property>
+            <product>
+              <value>1500.0</value>
+              <property>velocities/pi-rad_sec</property>
+            </product>
+          </difference>
+        </function>
+      </fcs_function>
+    </channel>
+    <channel name="engines">
+      <fcs_function name="propulsion/first-pitch-angle">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <sum>
+              <property>gimbal/first-pitch-rad</property>
+              <value>0.0</value>
+            </sum>
+          </product>
+        </function>
+        <output>propulsion/engine[0]/pitch-angle-rad</output>
+      </fcs_function>
+      <fcs_function name="propulsion/first-yaw-angle">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <sum>
+              <property>gimbal/first-yaw-rad</property>
+              <value>0.0</value>
+            </sum>
+          </product>
+        </function>
+        <output>propulsion/engine[0]/yaw-angle-rad</output>
+      </fcs_function>
+      <fcs_function name="propulsion/second-pitch-angle">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <sum>
+              <property>gimbal/second-pitch-rad</property>
+              <value>0.0</value>
+            </sum>
+          </product>
+        </function>
+        <output>propulsion/engine[1]/pitch-angle-rad</output>
+      </fcs_function>
+      <fcs_function name="propulsion/second-yaw-angle">
+        <function>
+          <product>
+            <value>-1.0</value>
+            <sum>
+              <property>gimbal/second-yaw-rad</property>
+              <value>0.0</value>
+            </sum>
+          </product>
+        </function>
+        <output>propulsion/engine[1]/yaw-angle-rad</output>
+      </fcs_function>
+    </channel>
+  </system>
+  <aerodynamics>
+    <function name="aero/alpha-total-rad">
+      <atan2>
+        <sqrt>
+          <sum>
+            <pow>
+              <property>velocities/v-aero-fps</property>
+              <value>2.0</value>
+            </pow>
+            <pow>
+              <property>velocities/w-aero-fps</property>
+              <value>2.0</value>
+            </pow>
+          </sum>
+        </sqrt>
+        <property>velocities/u-aero-fps</property>
+      </atan2>
+    </function>
+    <function name="aero/crossflow-fps">
+      <sqrt>
+        <sum>
+          <pow>
+            <property>velocities/v-aero-fps</property>
+            <value>2.0</value>
+          </pow>
+          <pow>
+            <property>velocities/w-aero-fps</property>
+            <value>2.0</value>
+          </pow>
+        </sum>
+      </sqrt>
+    </function>
+    <function name="aero/crossflow-y">
+      <ifthen>
+        <gt>
+          <property>aero/crossflow-fps</property>
+          <value>0.0</value>
+        </gt>
+        <quotient>
+          <property>velocities/v-aero-fps</property>
+          <ifthen>
+            <gt>
+              <property>aero/crossflow-fps</property>
+              <value>0.0</value>
+            </gt>
+            <property>aero/crossflow-fps</property>
+            <value>1.0</value>
+          </ifthen>
+        </quotient>
+        <value>0.0</value>
+      </ifthen>
+    </function>
+    <function name="aero/crossflow-z">
+      <ifthen>
+        <gt>
+          <property>aero/crossflow-fps</property>
+          <value>0.0</value>
+        </gt>
+        <quotient>
+          <property>velocities/w-aero-fps</property>
+          <ifthen>
+            <gt>
+              <property>aero/crossflow-fps</property>
+              <value>0.0</value>
+            </gt>
+            <property>aero/crossflow-fps</property>
+            <value>1.0</value>
+          </ifthen>
+        </quotient>
+        <value>0.0</value>
+      </ifthen>
+    </function>
+    <function name="aero/first-ca-burning">
+      <table>
+        <independentVar>velocities/mach</independentVar>
+        <tableData>
+          0.0 0.22
+          0.8 0.24
+          1.1 0.41
+          1.5 0.37
+          3.0 0.25
+          6.0 0.22
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/first-ca">
+      <table>
+        <independentVar>velocities/mach</independentVar>
+        <tableData>
+          0.0 0.3
+          0.8 0.32
+          1.1 0.5
+          1.5 0.45
+          3.0 0.3
+          6.0 0.25
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/first-cn">
+      <table>
+        <independentVar lookup="row">velocities/mach</independentVar>
+        <independentVar lookup="column">aero/alpha-total-rad</independentVar>
+        <tableData>
+              0.0 0.05 0.1 0.2 0.4 0.8 1.2 1.5708
+          0.0 0.0 0.1448 0.3781 1.1 3.447 10.26 16.31 18.0
+          0.8 0.0 0.1498 0.388 1.119 3.483 10.31 16.35 18.0
+          1.1 0.0 0.1698 0.4277 1.197 3.626 10.51 16.48 18.0
+          1.5 0.0 0.1598 0.4079 1.158 3.555 10.41 16.41 18.0
+          3.0 0.0 0.1498 0.388 1.119 3.483 10.31 16.35 18.0
+          6.0 0.0 0.1448 0.3781 1.1 3.447 10.26 16.31 18.0
+          10.0 0.0 0.1448 0.3781 1.1 3.447 10.26 16.31 18.0
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/first-xcp">
+      <table>
+        <independentVar lookup="row">velocities/mach</independentVar>
+        <independentVar lookup="column">aero/alpha-total-rad</independentVar>
+        <tableData>
+              0.0 0.05 0.1 0.2 0.4 0.8 1.2 1.5708
+          0.0 5.2493438320209975 12.28018372703412 15.99081364829396 19.87204724409449 23.175853018372703 25.682414698162727 26.948818897637793 27.887139107611546
+          0.8 5.2493438320209975 12.043963254593175 15.71522309711286 19.616141732283463 22.992125984251967 25.583989501312335 26.906167979002625 27.887139107611546
+          1.1 5.905511811023621 11.729002624671915 15.124671916010499 18.950131233595798 22.4507874015748 25.2755905511811 26.761811023622045 27.887139107611546
+          1.5 6.233595800524934 12.326115485564303 15.75787401574803 19.514435695538058 22.86089238845144 25.49540682414698 26.863517060367453 27.887139107611546
+          3.0 6.561679790026246 12.96259842519685 16.42060367454068 20.098425196850393 23.274278215223095 25.715223097112858 26.961942257217846 27.887139107611546
+          6.0 6.561679790026246 13.182414698162727 16.679790026246717 20.33792650918635 23.44816272965879 25.81036745406824 27.004593175853014 27.887139107611546
+          10.0 6.561679790026246 13.182414698162727 16.679790026246717 20.33792650918635 23.44816272965879 25.81036745406824 27.004593175853014 27.887139107611546
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/first-cmq">
+      <value>-200.0</value>
+    </function>
+    <function name="aero/first-clp">
+      <value>-0.1</value>
+    </function>
+    <function name="aero/second-ca-burning">
+      <table>
+        <independentVar>velocities/mach</independentVar>
+        <tableData>
+          0.0 0.21
+          0.8 0.23
+          1.1 0.38
+          1.5 0.35
+          3.0 0.24
+          6.0 0.21
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/second-ca">
+      <table>
+        <independentVar>velocities/mach</independentVar>
+        <tableData>
+          0.0 0.28
+          0.8 0.3
+          1.1 0.46
+          1.5 0.42
+          3.0 0.28
+          6.0 0.23
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/second-cn">
+      <table>
+        <independentVar lookup="row">velocities/mach</independentVar>
+        <independentVar lookup="column">aero/alpha-total-rad</independentVar>
+        <tableData>
+              0.0 0.05 0.1 0.2 0.4 0.8 1.2 1.5708
+          0.0 0.0 0.1183 0.2724 0.6815 1.84 4.808 7.104 7.4
+          0.8 0.0 0.1233 0.2824 0.701 1.875 4.858 7.138 7.4
+          1.1 0.0 0.1433 0.3221 0.7788 2.019 5.058 7.273 7.4
+          1.5 0.0 0.1333 0.3022 0.7399 1.947 4.958 7.205 7.4
+          3.0 0.0 0.1233 0.2824 0.701 1.875 4.858 7.138 7.4
+          6.0 0.0 0.1183 0.2724 0.6815 1.84 4.808 7.104 7.4
+          10.0 0.0 0.1183 0.2724 0.6815 1.84 4.808 7.104 7.4
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/second-xcp">
+      <table>
+        <independentVar lookup="row">velocities/mach</independentVar>
+        <independentVar lookup="column">aero/alpha-total-rad</independentVar>
+        <tableData>
+              0.0 0.05 0.1 0.2 0.4 0.8 1.2 1.5708
+          0.0 5.2493438320209975 6.223753280839895 6.935695538057741 7.919947506561679 9.051837270341206 10.187007874015746 10.889107611548555 11.48293963254593
+          0.8 5.2493438320209975 6.1843832020997365 6.876640419947506 7.84776902887139 8.979658792650918 10.134514435695538 10.86286089238845 11.48293963254593
+          1.1 5.905511811023621 6.624015748031495 7.181758530183727 7.998687664041994 9.005905511811022 10.10498687664042 10.836614173228345 11.48293963254593
+          1.5 6.233595800524934 6.961942257217847 7.513123359580052 8.307086614173228 9.258530183727034 10.265748031496061 10.918635170603674 11.48293963254593
+          3.0 6.561679790026246 7.299868766404199 7.84776902887139 8.612204724409448 9.507874015748031 10.419947506561678 10.994094488188976 11.48293963254593
+          6.0 6.561679790026246 7.329396325459316 7.893700787401574 8.671259842519683 9.563648293963254 10.459317585301836 11.013779527559054 11.48293963254593
+          10.0 6.561679790026246 7.329396325459316 7.893700787401574 8.671259842519683 9.563648293963254 10.459317585301836 11.013779527559054 11.48293963254593
+        </tableData>
+      </table>
+    </function>
+    <function name="aero/second-cmq">
+      <value>-60.0</value>
+    </function>
+    <function name="aero/second-clp">
+      <value>-0.05</value>
+    </function>
+    <function name="aero/ca">
+      <product>
+        <value>1.0</value>
+        <sum>
+          <product>
+            <property>launcher/stack-first</property>
+            <sum>
+              <product>
+                <property>launcher/burning</property>
+                <property>aero/first-ca-burning</property>
+              </product>
+              <product>
+                <difference>
+                  <value>1.0</value>
+                  <property>launcher/burning</property>
+                </difference>
+                <property>aero/first-ca</property>
+              </product>
+            </sum>
+          </product>
+          <product>
+            <property>launcher/stack-second</property>
+            <sum>
+              <product>
+                <property>launcher/burning</property>
+                <property>aero/second-ca-burning</property>
+              </product>
+              <product>
+                <difference>
+                  <value>1.0</value>
+                  <property>launcher/burning</property>
+                </difference>
+                <property>aero/second-ca</property>
+              </product>
+            </sum>
+          </product>
+        </sum>
+      </product>
+    </function>
+    <function name="aero/cn">
+      <product>
+        <value>1.0</value>
+        <sum>
+          <product>
+            <property>launcher/stack-first</property>
+            <property>aero/first-cn</property>
+          </product>
+          <product>
+            <property>launcher/stack-second</property>
+            <property>aero/second-cn</property>
+          </product>
+        </sum>
+      </product>
+    </function>
+    <function name="aero/xcp-ft">
+      <sum>
+        <product>
+          <property>launcher/stack-first</property>
+          <property>aero/first-xcp</property>
+        </product>
+        <product>
+          <property>launcher/stack-second</property>
+          <property>aero/second-xcp</property>
+        </product>
+      </sum>
+    </function>
+    <function name="aero/cmq">
+      <sum>
+        <product>
+          <property>launcher/stack-first</property>
+          <property>aero/first-cmq</property>
+        </product>
+        <product>
+          <property>launcher/stack-second</property>
+          <property>aero/second-cmq</property>
+        </product>
+      </sum>
+    </function>
+    <function name="aero/clp">
+      <sum>
+        <product>
+          <property>launcher/stack-first</property>
+          <property>aero/first-clp</property>
+        </product>
+        <product>
+          <property>launcher/stack-second</property>
+          <property>aero/second-clp</property>
+        </product>
+      </sum>
+    </function>
+    <axis name="AXIAL">
+      <function name="aero/axial">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>aero/ca</property>
+        </product>
+      </function>
+    </axis>
+    <axis name="SIDE">
+      <function name="aero/side">
+        <product>
+          <value>-1.0</value>
+          <product>
+            <property>aero/qbar-psf</property>
+            <property>metrics/Sw-sqft</property>
+            <property>aero/cn</property>
+            <property>aero/crossflow-y</property>
+          </product>
+        </product>
+      </function>
+    </axis>
+    <axis name="NORMAL">
+      <function name="aero/normal">
+        <product>
+          <property>aero/qbar-psf</property>
+          <property>metrics/Sw-sqft</property>
+          <property>aero/cn</property>
+          <property>aero/crossflow-z</property>
+        </product>
+      </function>
+    </axis>
+    <axis name="ROLL">
+      <function name="aero/roll">
+        <sum>
+          <product>
+            <property>aero/qbar-psf</property>
+            <property>metrics/Sw-sqft</property>
+            <property>metrics/cbarw-ft</property>
+            <property>aero/clp</property>
+            <property>aero/ci2vel</property>
+            <property>velocities/p-aero-rad_sec</property>
+          </product>
+          <quotient>
+            <property>autopilot/roll-moment-nm</property>
+            <value>1.3558179483314003</value>
+          </quotient>
+        </sum>
+      </function>
+    </axis>
+    <axis name="PITCH">
+      <function name="aero/pitch">
+        <sum>
+          <product>
+            <value>-1.0</value>
+            <product>
+              <property>aero/xcp-ft</property>
+              <property>aero/qbar-psf</property>
+              <property>metrics/Sw-sqft</property>
+              <property>aero/cn</property>
+              <property>aero/crossflow-z</property>
+            </product>
+          </product>
+          <product>
+            <property>aero/qbar-psf</property>
+            <property>metrics/Sw-sqft</property>
+            <property>metrics/cbarw-ft</property>
+            <property>aero/cmq</property>
+            <property>aero/ci2vel</property>
+            <property>velocities/q-aero-rad_sec</property>
+          </product>
+        </sum>
+      </function>
+    </axis>
+    <axis name="YAW">
+      <function name="aero/yaw">
+        <sum>
+          <product>
+            <property>aero/xcp-ft</property>
+            <property>aero/qbar-psf</property>
+            <property>metrics/Sw-sqft</property>
+            <property>aero/cn</property>
+            <property>aero/crossflow-y</property>
+          </product>
+          <product>
+            <property>aero/qbar-psf</property>
+            <property>metrics/Sw-sqft</property>
+            <property>metrics/cbarw-ft</property>
+            <property>aero/cmq</property>
+            <property>aero/ci2vel</property>
+            <property>velocities/r-aero-rad_sec</property>
+          </product>
+        </sum>
+      </function>
+    </axis>
+  </aerodynamics>
+</fdm_config>

@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- The second stage's engine of Rigg's template rocket.guided's starting launcher, written by
+     tests/jsbsim/make_launcher_case.py: JSBSim's liquid rocket engine, its vacuum thrust the
+     specific impulse times its propellant flow, in pounds a second. -->
+<rocket_engine name="second_engine">
+  <isp>345.0</isp>
+  <propflowmax>19.54860374780091</propflowmax>
+  <mixtureratio>0</mixtureratio>
+  <minthrottle>0.1</minthrottle>
+  <maxthrottle>1.0</maxthrottle>
+</rocket_engine>

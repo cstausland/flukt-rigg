@@ -144,3 +144,56 @@ TEST_CASE("JSBSim: the template aircraft.propeller's starting aircraft flies and
     }
     CHECK(r["passed"] == true);
 }
+
+TEST_CASE("JSBSim: the template rocket.guided's starting launcher flies into orbit as JSBSim flies it") {
+    const std::string source = RIGG_SOURCE_DIR "/tests/jsbsim";
+    rigg::DiskFiles files;
+    const std::string design = RIGG_TEST_OUTPUT_DIR "/jsbsim_launcher_design";
+    std::filesystem::remove_all(std::filesystem::path(design));
+    const rigg::Catalogue catalogue = rigg::Catalogue::built_in();
+    (void)rigg::create(catalogue.get("rocket.guided"), design, files, {.name = {}, .overwrite = false});
+    const std::string vehicle = design + "/vehicle.jsonc";
+    for (const char* file : {"launcher.jsonc", "launcher_reference.csv"}) {
+        files.write(design + "/checks/" + file, *files.read(source + "/checks/" + file));
+    }
+
+    // Just above the differences the comparison finds (tests/jsbsim/README.md), which come mostly
+    // from JSBSim's step: its rocket engine starts its thrust a step late, and the gravity turn
+    // magnifies that to 21 m of height at 400 s and 0.07 m/s of speed at the cut-off. Times match
+    // within a microsecond, as the integrator locates the phases' starts, which count the rows.
+    ordered_json tolerances = ordered_json::object();
+    tolerances["time"] = {{"atol", 1e-6}};
+    for (const auto& [column, atol] : std::vector<std::pair<const char*, double>>{
+             {"geo.latitude", 1e-4}, {"geo.longitude", 3e-4}, {"geo.altitude", 30.0}, {"geo.speed", 0.1},
+             {"geo.flight_path_angle", 0.003}, {"body.pitch", 0.003}, {"aero.alpha", 0.007}, {"aero.beta", 0.003},
+             {"mach_below_86_km", 1.5e-4}, {"aero.dynamic_pressure", 3.0},
+             {"state.angular_velocity.x", 3e-5}, {"state.angular_velocity.y", 0.003}, {"state.angular_velocity.z", 1.5e-4},
+             {"vehicle.mass", 1.5e-4}, {"command_elevation", 5e-5}, {"command_azimuth", 1.5e-5},
+             {"pitch_error", 5e-5}, {"yaw_error", 3e-5}, {"roll_error", 7e-7},
+             {"gimbal_pitch_command", 3e-5}, {"gimbal_yaw_command", 5e-6}, {"roll_command", 5e-4},
+             {"orbit.apoapsis_altitude", 30.0}, {"orbit.periapsis_altitude", 200.0}}) {
+        tolerances[column] = {{"atol", atol}};
+    }
+    ordered_json check = ordered_json::object();
+    check["name"] = "launcher";
+    check["description"] = "JSBSim 1.3.3's flight of the same launcher into orbit through the wind";
+    check["scenario"] = "checks/launcher.jsonc";
+    check["recorder"] = "check";
+    check["reference"] = "checks/launcher_reference.csv";
+    check["tolerances"] = tolerances;
+    rigg::jsonc::Document doc(*files.read(vehicle), vehicle);
+    doc.set_ordered("/checks", ordered_json::array({check}), "JSBSim's flight of the same launcher (tests/jsbsim/README.md).");
+    files.write(vehicle, doc.text());
+
+    const json r = rigg::check(vehicle, catalogue, files, {.flukt = true, .run = true});
+    REQUIRE(r["flukt"]["checks"].size() == 1);
+    const json& result = r["flukt"]["checks"][0];
+    for (const json& d : result["largest_differences"]) {
+        MESSAGE(d["column"].get<std::string>() << ": " << d["difference"].get<double>() << " at " << d["time"].get<double>()
+                                               << " s (allowed " << d["allowed"].get<double>() << ")");
+    }
+    INFO(r.dump(2));
+    CHECK(r["fits"] == true);
+    CHECK(result["passed"] == true);
+    CHECK(r["passed"] == true);
+}

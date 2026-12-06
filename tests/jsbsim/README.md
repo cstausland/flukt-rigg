@@ -1,8 +1,8 @@
 # The JSBSim check cases
 
-Checks of the templates `aircraft.tables` and `aircraft.propeller` against JSBSim (https://github.com/JSBSim-Team/jsbsim, GNU LGPL 2.1), the open-source flight dynamics model of FlightGear and of many research simulators. The templates describe an aircraft as JSBSim does, each coefficient a sum of terms over tables, so JSBSim can fly the same aircraft from the same numbers. Each check flies a template's starting aircraft, with nothing changed.
+Checks of the templates `aircraft.tables`, `aircraft.propeller` and `rocket.guided` against JSBSim (https://github.com/JSBSim-Team/jsbsim, GNU LGPL 2.1), the open-source flight dynamics model of FlightGear and of many research simulators. The aircraft templates describe an aircraft as JSBSim does, each coefficient a sum of terms over tables, so JSBSim can fly the same aircraft from the same numbers. The launcher's parts become JSBSim's tanks, rocket engines and systems. Each check flies a template's starting vehicle, with nothing changed.
 
-The tests in `tests/unit/test_jsbsim.cpp` make a new design from each template and fly it, as check cases of the vehicle file, against JSBSim 1.3.3's flights of the same aircraft. They leave the designs in the build folder, `build/<preset>/tests/jsbsim_design` and `build/<preset>/tests/jsbsim_propeller_design`, to look at and to fly.
+The tests in `tests/unit/test_jsbsim.cpp` make a new design from each template and fly it, as check cases of the vehicle file, against JSBSim 1.3.3's flights of the same vehicle. They leave the designs in the build folder, `build/<preset>/tests/jsbsim_design`, `build/<preset>/tests/jsbsim_propeller_design` and `build/<preset>/tests/jsbsim_launcher_design`, to look at and to fly.
 
 ## The jet trainer: aircraft.tables
 
@@ -159,3 +159,77 @@ On the ground, Flukt's and JSBSim's models differ by design (`docs/simplificatio
 - **The tyres' relaxation.** Flukt's tyre builds up its side force over half a metre of rolling, its relaxation length; JSBSim's has it at once. As the aircraft starts to roll, the heading hold swings the nose by 0.3 degrees, and there the two differ by 0.037 degrees in yaw. Once rolling, they agree to 0.0005 degrees.
 
 The check allows just above the differences in each of the three checks.
+
+## The guided launcher: rocket.guided
+
+The starting launcher of `rocket.guided` is a made-up launcher of two stages, 13.6 t at liftoff, that puts 200 kg into a low orbit. Its first stage gives 220 kN at a specific impulse of 310 s and its second 30 kN at 345 s, both turned by their gimbals. The check flies the template's scenario `orbit` with six degrees of freedom, from the pad at 28.6 degrees north through the scenario's wind. The guidance rises straight up for 8 s, pitches over by 3.2 degrees, turns with gravity from 25 s and flies the pitch program on the second stage; the autopilot steers the gimbals and the roll-control system. The flight passes 40 kPa of dynamic pressure at 66 s and Mach 9.8 by 86 km. The first stage burns out at 138 s, 65 km up at 2640 m/s. The fairing goes at 100 km, and the second stage reaches an orbit of 198 by 300 km.
+
+### Files
+
+| File | What it is |
+|---|---|
+| `make_launcher_case.py` | The script that makes the files below from the template's starting files |
+| `aircraft/launcher/launcher.xml` | The launcher as a JSBSim aircraft, written from its vehicle file |
+| `aircraft/launcher/Engines/<stage>_engine.xml` and `<stage>_nozzle.xml` | Each stage's rocket engine and nozzle |
+| `checks/launcher.jsonc` | The check scenario: the scenario `orbit` with the changes below |
+| `checks/launcher_reference.csv` | JSBSim's flight at the check's times: every 2 s from the start of each phase, to 400 s |
+
+Make them again with Flukt's command-line program, which the script runs to find the check's times, and JSBSim 1.3.3:
+
+```
+python tests/jsbsim/make_launcher_case.py <flukt program>
+```
+
+JSBSim takes about two minutes, at 16000 steps a second (`JSBSIM_STEPS` changes that).
+
+### The launcher in JSBSim
+
+- **The parts.** Each stage's propellant is a JSBSim tank that its engine draws from. The stages' dry parts and the fairing are tanks that no engine draws from, which the script empties as they drop; the payload is the empty weight. A tank's centre of mass moves in a line from its drain, empty, to its location, full, as the template's propellant does (the script checks that the template's table of the propellant's station is that line). Its inertia about its own centre is a JSBSim function of its contents, from the template's tables. The values are written in JSBSim's own units, slugs, feet and inches, so that JSBSim converts nothing.
+- **The engines** are JSBSim's rocket engines, with the template's specific impulse and the flow F / (Isp g0) at full throttle. Each has a JSBSim nozzle with the template's exit area: the thrust is the vacuum thrust less the air's pressure over the exit, as the template's. The thrust acts at the gimbal. JSBSim points its thruster along (cos p cos y, cos p sin y, -sin p) for its pitch p and yaw y, and Flukt along (cos p cos y, -cos p sin y, sin p), so the gimbals' angles go to JSBSim negated.
+- **The gimbals and the roll-control system** are JSBSim functions that step the template's actuators exactly over each step, from the command held over it. The gimbals are of the second order, with the command held within its limits, and the rate within its limit as Flukt's actuator holds it; the roll-control system is a lag.
+- **The guidance** is JSBSim functions at every step, as Flukt evaluates it at every moment. They give the commanded direction (the gravity turn along the velocity over the ground, less the load relief times the wind, and the pitch program), turn it into the body axes through JSBSim's Euler angles, and give the errors.
+- **The autopilot** is JSBSim's PID controllers, 50 times a second: at the start and at every 320th step after, at the same times as Flukt's controllers. Their integrals are rectangular, as Flukt's, and the body's inertial rates are the damping. JSBSim runs its systems twice as it starts, and the controllers' integrals are held at zero there, since Flukt's first run has none.
+- **The aerodynamics** of the stack are the template's: the axial force, the normal force against the crossflow at the centre of pressure, and the damping in pitch, yaw and roll, from the tables of the stages still on.
+- **The phases.** The script steps through the profile's phases as Flukt's profile `ascent` does: burnout as the propellant runs out, the coast, the separation (the stage's tanks emptied), the next stage's ignition, the cut-off once the orbit is reached, and the orbit, with the autopilot off. The fairing goes when the launcher is above 100 km and the dynamic pressure is below 100 Pa.
+- **The wind.** JSBSim takes the wind at the start from its initial conditions. After that the script sets it before each step, at the height the step ends at.
+
+The check scenario changes four things in the scenario `orbit`:
+
+- **No tower.** JSBSim has no rail, so the launcher rises freely from the pad.
+- **No terms of the changing mass** (`"variable_mass": false`). JSBSim leaves out the jet damping and the propellant's flow within the vehicle.
+- **The gravity turn starts at 25.01 s** rather than at 25 s, between two of the autopilot's runs: at a run's time the two programs' clocks, a hair apart, could start it a run apart (see the controllers' clock below).
+- **The engine is cut off when the apoapsis reaches 300 km.** The scenario's pitch program, tuned for the tower, leaves the periapsis here short of the scenario's 200 km. The apoapsis rises through 300 km fast, so the moment is sharp; the periapsis is then 198 km.
+
+The Earth turns at a constant rate about its axis (`"earth_orientation": "simple"`), as JSBSim's does, and gravity has the J2 term in both.
+
+**The check's rows.** JSBSim records at Flukt's rows' times, between two of its steps: the state in a line between the two, and the autopilot's commands as held from the last run. The rows at the starts of phases and at events are left out, where the flight steps. The Mach number is compared below 86 km only (`mach_below_86_km`, zero above), where JSBSim's atmosphere ends. Above that JSBSim holds the temperature at the standard's 186.87 K, while Flukt's `us1976` follows the standard's thermosphere, which warms to 1000 K: at 200 km their speeds of sound differ by a factor of 2.6.
+
+**The controllers' clock.** Flukt runs a controller again at its last run's time plus its period, 1/50 s, and each sum rounds. Its runs drift from the multiples of the period by a few 1e-16 s, to either side. Flukt's recorder writes a row that falls on a run's time before the run, so the row shows the commands of the run before. Here the runs at 0.5 to 4 s fall just after the rows at the same times, and those from 4.5 s just before. The script follows Flukt's clock, with the same sums, to tell which of JSBSim's commands a row shows, and then the commands agree to 1e-8 of a newton metre at those rows rather than differing by a run's change.
+
+### Results
+
+| Quantity | Largest difference | When |
+|---|---|---|
+| Position | 6 m north, 20 m east, 21 m in height | at 400 s, 1200 km downrange |
+| Speed | 0.068 m/s of 7392 m/s | at 388 s, just before the cut-off |
+| Flight-path angle | 0.0021 degrees | at 138 s, the first stage's burnout |
+| Attitude | 0.0023 degrees | the pitch, at 144 s, as the second stage takes over |
+| Angles of attack and sideslip | 0.0049 degrees | the angle of attack at 2 s, rising at 6.6 m/s into a wind of 5 m/s: 33 degrees |
+| Mach number | 8.8e-5 | at 154 s |
+| Dynamic pressure | 1.7 Pa of 40 kPa | at 86 s |
+| Body rates | 0.0023 deg/s | the pitch rate at 144 s; it reaches 3.8 deg/s at 26 s |
+| Mass | 1.0e-4 kg | after the first stage's separation |
+| Guidance's commands | 3.7e-5 rad | the elevation, at 138 s |
+| Autopilot's commands | 1.6e-5 rad of the gimbals, 3.1e-4 N m of roll | at 144 s; the gimbals reach 0.086 rad and the roll command 1.65 N m |
+| Orbit | 22 m of apoapsis, 153 m of periapsis | at 378 and 388 s; the periapsis then rises by 150 km a second |
+
+Most of the difference is JSBSim's step. JSBSim's rocket engine gives in each step the thrust of the propellant it drew in the step before, so its thrust starts a step or two late: at 2 s JSBSim is 1.3e-3 m/s slower, the thrust of a step and a quarter. The gravity turn magnifies that. The launcher follows its velocity, so a launcher that leaves the pad a little slower turns over a little more, and by 400 s the height differs by 21 m. JSBSim also sees the burnout, the cut-off and the fairing's moment at the step after it. Its first stage burns out 11 microseconds late, so its second stage starts 11 microseconds late and has burnt 1e-4 kg less, the difference in mass. Flukt flies 4.8 m higher at 168 s and reaches 100 km and drops the fairing 4.7 ms earlier.
+
+At 8000 steps a second the differences nearly double: 39 m of height, 0.12 m/s of speed, 0.0098 degrees of angle of attack. Extrapolated to a step of zero (twice JSBSim's flight at 16000 steps less its flight at 8000), JSBSim's flight comes 5 to 10 times closer to Flukt's: 3.2 m of height at 400 s, 0.014 m/s of speed, 4e-4 degrees of flight-path angle, 0.08 Pa of dynamic pressure, 32 m of periapsis.
+
+Two differences do not change with the step:
+
+- **The mass**, 1e-4 kg from the first stage's burnout, which JSBSim sees at the same step after it at both rates.
+- **The yaw rate in orbit**, 1.2e-4 deg/s. Above 86 km JSBSim's air thins faster than Flukt's thermosphere: at 200 km Flukt's dynamic pressure is 0.0062 Pa and JSBSim's nearly none. While the engine burns, the gimbals hold the launcher against that air's small moment. In the second stage's 2 s coast nothing holds it, the 4.7 degrees of sideslip turn the launcher by 2e-6 rad/s more in Flukt, and the payload keeps that rate in orbit. The yaw error grows from it by 2e-6 rad a second.
+
+The check allows just above the differences at 16000 steps a second.

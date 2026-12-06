@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- The first stage's nozzle: the thrust is the vacuum thrust less the ambient pressure times
+     the exit area, in square feet. -->
+<nozzle name="first_nozzle">
+  <area>4.305564166683889</area>
+</nozzle>
