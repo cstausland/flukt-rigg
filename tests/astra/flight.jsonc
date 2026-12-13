@@ -1,0 +1,39 @@
+// The flight of Rigg's ASTRA check (tests/astra/README.md): the balloon of the design that
+// tests/unit/test_astra.cpp sets up in the template aerostat.balloon, over a flat Earth as ASTRA
+// flies it, with ASTRA's gravity. The test imports ASTRA's air and wind into this file with
+// rigg import, from tests/astra/astra_air.csv.
+{
+  "format_version": 1,
+  "description": "Rigg's ASTRA check: a TA1000 sounding balloon through ASTRA's air",
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "flight",
+               "inputs": { "air_temperature": "atmosphere.temperature", "air_pressure": "atmosphere.pressure" } },
+
+  // ASTRA lands the payload at sea level.
+  "run": { "central_body": "flat_earth", "terrain": 0 },
+
+  "setup": {
+    // At rest at the launch site, 50 m above sea level.
+    "initial_state": {
+      "position": { "local": { "altitude": 50.0 } },
+      "velocity": { "ned": [0, 0, 0] },
+      "attitude": { "euler": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "earth": [0, 0, 0] }
+    },
+
+    "models": {
+      "gravity": { "type": "constant", "g": 9.81 }
+    },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.altitude", "geo.north", "geo.east", "geo.velocity_ned", "diameter",
+                      "reynolds_number", "aero.airspeed"],
+        "every": 3,
+        "file": "flight.csv"
+      }
+    },
+
+    "stop": ["geo.height_above_terrain < 0", "time >= 18000"]
+  }
+}

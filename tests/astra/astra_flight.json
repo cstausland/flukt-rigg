@@ -1,0 +1,47 @@
+{
+  "balloon": "TA1000",
+  "balloon_mass": 1.0,
+  "payload_mass": 1.0,
+  "nozzle_lift": 1.7,
+  "gas": "Helium",
+  "gas_molar_mass": 0.00537525889,
+  "air_molar_mass": 0.02896,
+  "molar_gas_constant": 8.31447,
+  "gas_mass": 0.6153639310819639,
+  "burst_diameter": 8.4979176,
+  "parachute": "SPH48",
+  "parachute_reference_area": 0.84,
+  "parachute_cd": 0.9,
+  "remains_fraction": 0.03,
+  "train_sphere_diameter": 0.1,
+  "cd": {
+    "high": 0.425,
+    "low": 0.225,
+    "transition": 329600.0,
+    "band": 36300.0
+  },
+  "launch": {
+    "latitude": 50.0,
+    "longitude": 10.0,
+    "elevation": 50.0
+  },
+  "burst_altitude": 33810.037877979164,
+  "highest": {
+    "time": 6339.0,
+    "altitude": 33449.7637525429
+  },
+  "landing": {
+    "time": 9375.0,
+    "north": 6103.97638335064,
+    "east": 62826.504795897905,
+    "latitude": 50.054941281578316,
+    "longitude": 10.877292644388714
+  },
+  "sampling_time": 3,
+  "versions": {
+    "astra_commit": "b0f15679d654e41af1725c88ba37bb5871360d12",
+    "python": "3.13.17",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  }
+}
