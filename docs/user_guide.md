@@ -136,6 +136,56 @@ Filled the slot cna with cna_barrowman at setup.variables.cna.
 
 A slot that holds a table of your own is left as it is, and `rigg generate` says how to fill it anyway (`--slots`). `--method` runs only the methods named. After the inputs change, `rigg check` says which methods' tables are out of date, and `rigg generate` makes them again.
 
+## Importing a sounding
+
+A balloon goes where the wind takes it, and a rocket's flight through a wind changes too. A **sounding** is the wind and the air over the height at one place: from a radiosonde, or a forecast at the launch site. `rigg import` puts one into a scenario, when the file it is given is a scenario:
+
+```
+rigg import my_balloon/scenarios/flight.jsonc oslo_12z.csv
+```
+
+```
+Imported the sounding oslo_12z: the wind and the air at 92 heights, from 205 m to 31510 m.
+  read: height from "HGHT", pressure from "PRES", temperature from "TEMP", speed from "SKNT", direction from "DRCT"
+  converted: the pressure from hPa to Pa
+  converted: the temperature from degC to K
+  converted: the wind's speed from kt to m/s
+Set the scenario's variables wind_north, wind_east, sounding_pressure and sounding_temperature, tables of the altitude.
+Wrote the tables data/oslo_12z_wind_north.csv, data/oslo_12z_wind_east.csv, data/oslo_12z_pressure.csv and data/oslo_12z_temperature.csv beside it.
+Changed the scenario: the atmosphere, us1976 before, is Flukt's custom atmosphere now, of the sounding's air.
+Note: Above the sounding's top at 31510 m, the wind stays as it is there, and below its bottom at 205 m as it is there.
+Note: Above 31510 m, the air is the US Standard Atmosphere 1976, 2.3 K colder at first, as the sounding is, the difference fading out over 10 km.
+```
+
+The sounding is a CSV file with a line of headings, a column of heights, and in any order the wind's speed and direction (where it blows from, clockwise from north) or its north and east parts, and if it has them, the air's pressure and temperature. The lines may come in any order of height; a cell that is empty or not a number is missing. Rigg finds the columns by their headings, in any case:
+
+| Quantity | Headings | Unit if not given |
+|---|---|---|
+| `height` | `height`, `altitude`, `alt`, `hght`, `z`, `geopotential_height`, `gph` | m |
+| `pressure` | `pressure`, `pres`, `press`, `p` | Pa |
+| `temperature` | `temperature`, `temp`, `tmp`, `t` | K |
+| `speed` | `speed`, `wind_speed`, `wspd`, `sknt`, `ws` | m/s (knots for `sknt`) |
+| `direction` | `direction`, `wind_direction`, `drct`, `wdir`, `wd` | degrees |
+| `north`, `east` | `north`, `wind_north`, `v`; `east`, `wind_east`, `u` | m/s |
+
+A heading may give its unit: `pressure (hPa)`, `pressure [hPa]` or `pressure_hPa`. A second line of units under the headings, as the University of Wyoming's soundings have, gives them too. Rigg knows the units soundings write, such as `C`, `knot` and `mb`, besides Flukt's own.
+
+| Option | Meaning |
+|---|---|
+| `--column <quantity>=<name>,...` | The columns of the quantities whose headings Rigg does not know: `--column height=Z,speed=FF` |
+| `--unit <quantity>=<unit>,...` | The units of the quantities, as Flukt writes units: `--unit height=ft,pressure=hPa,temperature=degC,speed=kt` |
+| `--geopotential` | The heights are geopotential, as many soundings' are; Rigg converts them to geometric altitudes |
+| `--id <id>` | The start of the tables' files' names; from the sounding file's name if not given |
+| `--inline`, `--file` | Put the tables in the scenario, or in files; by default, tables of up to ten points go in the scenario |
+| `--overwrite` | Replace the tables' files if they are there with other tables. The same tables again, as when one sounding goes into two scenarios side by side, need no `--overwrite` |
+
+What Rigg writes:
+
+- **The wind** as the scenario's variables `wind_north` and `wind_east`, tables of `geo.altitude`. The scenario's wind becomes Flukt's `ned` wind of them, unless it reads them already: a wind of `"wind_factor * wind_north"`, as a Monte Carlo study has, stays as it is.
+- **The air**, if the sounding has its pressure and temperature, as the variables `sounding_pressure` and `sounding_temperature`. The scenario's atmosphere becomes Flukt's `custom` atmosphere of them, of dry air, unless it reads them already. Above the sounding's top, the air is the US Standard Atmosphere 1976, its temperature shifted to meet the sounding's at the top and the shift fading out over 10 km above it, with the pressure from the hydrostatic equation. The tables go up to 86 km, where the standard's profile of temperature ends.
+
+The wind then changes with height only, not with place or time; `docs/simplifications.md`, "Importing a sounding", says what that and the rest leave out. `tests/astra/README.md` flies a balloon through a sounding put in this way, against ASTRA.
+
 ## Checking a file
 
 `rigg check` opens a vehicle file or a scenario and says what Rigg understands of it:
@@ -212,6 +262,14 @@ Warnings never fail a check: the design is still valid, and Flukt flies it as it
 | `static_margin` | The centre of pressure's distance behind the centre of mass, in reference lengths: the centre of pressure at the lowest Mach number of its table, against the centre of mass at each time of its table | `min` 1 |
 | `rail_exit_speed` | The speed at the end of the phase `phase`, from the flights of `rigg check --run`: the scenario checked, or the template's scenarios flying the vehicle file; the slowest of them | `min` 15 m/s, `phase` `"rail"` |
 
+`aerostat.balloon` has these:
+
+| Warning | What it checks | Limits, by default |
+|---|---|---|
+| `free_lift` | The free lift is above `min`: with less, the balloon would not rise | `min` 0 kg |
+| `ascent_rate` | The mean rate of the ascent, from the start of the phase `phase` to its end, from the flights of `rigg check --run`; the slowest and the fastest of them. Too slow, the balloon may float instead of bursting; too fast, it bursts lower. A flight that ends before the phase does, as one that floats, is a warning too | `min` 3 m/s, `max` 8 m/s, `phase` `"ascent"` |
+| `landing_speed` | The speed of the descent when the flight ends on the ground, from the flights of `rigg check --run`; the fastest of them | `max` 6 m/s |
+
 The vehicle file's extension changes the limits, or turns warnings off, under `warnings` (`docs/templates.md`, "The extension"):
 
 ```jsonc
@@ -234,7 +292,7 @@ A limit with a unit is a number in the unit of the table above, a value with a u
 | `file` | The file checked |
 | `kind` | `"vehicle"` or `"configuration"` |
 | `vehicle_file` | The file that holds the vehicle: the same file, or the vehicle file a scenario flies |
-| `flukt` | Flukt's check: `passed`; `where` and `message` if it failed; for a vehicle file, its `checks` (as `flukt check` reports them) and the template's `scenarios`, each with `name`, `passed`, and `where` and `message` if it failed; with `--run`, `ran`, `end_time` and `end`, the reason the run ended |
+| `flukt` | Flukt's check: `passed`; `where` and `message` if it failed; for a vehicle file, its `checks` (as `flukt check` reports them) and the template's `scenarios`, each with `name`, `passed`, and `where` and `message` if it failed; with `--run`, `ran`, `end_time`, `end`, the reason the run ended, `end_state`, the flight's `time`, `speed`, `altitude`, `height_above_terrain` and `vertical_speed` (up) at its end, and `phases`: for each phase the warnings read, its `start` and `end`, each with the `time`, `speed`, `altitude` and `vertical_speed` |
 | `template` | `name`, `version` (the file's), `title` and `latest_version`; null for a file without the extension |
 | `fits` | Whether the vehicle fits its template; only for a file with the extension |
 | `fitting_templates` | For a file without the extension: the templates it fits |

@@ -15,8 +15,10 @@ What Rigg's templates fly, Flukt computes, and Flukt's `docs/validation.md` comp
 | [JSBSim, the propeller aircraft](#jsbsim-the-propeller-aircraft) | `aircraft.propeller`'s starting four-seater against JSBSim 1.3.3 with its own propeller, motor and contact points: in the air for 110 s through every control, the propeller governed and with its pitch fixed; on the ground, a run-up against the brakes and a takeoff run | In the air, 2.5 cm after 6.3 km and 0.0013 deg/s of a yaw rate of 3 deg/s; on the ground, 5 cm after 185 m, by design |
 | [Flukt's example launcher](#flukts-example-launcher) | `rocket.guided`, with Flukt's example launcher set up in it by `rigg fill`, against Flukt's own flight of the example's check case with three degrees of freedom, from the pad to the second stage's burnout, 413 s | 3e-10 of each quantity's largest value: 0.08 mm in height at 276 km, 4.8e-7 m/s of 8715 m/s |
 | [JSBSim, the guided launcher](#jsbsim-the-guided-launcher) | `rocket.guided`'s starting launcher against JSBSim 1.3.3 with its own rocket engines, nozzles and tanks, and the guidance and autopilot as JSBSim systems: from the pad into orbit through a wind, with six degrees of freedom, 400 s | 21 m in height after 1200 km, 0.068 m/s of 7392 m/s, 0.0023 degrees of attitude; JSBSim's step, magnified by the gravity turn: a fifth to a tenth of that against JSBSim extrapolated to a zero step |
+| [Flukt's weather balloon](#flukts-weather-balloon) | `aerostat.balloon`, with Flukt's example weather balloon set up in it by `rigg fill` alone, against Flukt's own flight of the example, from the launch through the burst at 32 km to the landing, 7574 s | 1.5e-11 of each quantity's largest value: 4e-8 m in height, 8e-9 s in the landing's time |
+| [ASTRA](#astra) | `aerostat.balloon`, filled with a TA1000 balloon by `rigg fill`, with ASTRA's drag by `rigg import` and its viscosity by hand, against ASTRA's flight of the same balloon through ASTRA's air and wind, imported by `rigg import` from a made-up sounding, to 33 km | The altitude to 16 m; the landing 541 m apart in a drift of 63 km, since ASTRA bursts its balloon 263 m early; 25 m apart bursting where ASTRA's flight turns |
 
-The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"`, `-tc="F-16*"`, `-tc="JSBSim*"`, `-tc="light aircraft*"` and `-tc="example launcher*"`), and print their largest differences.
+The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"`, `-tc="F-16*"`, `-tc="JSBSim*"`, `-tc="light aircraft*"`, `-tc="example launcher*"`, `-tc="weather balloon*"` and `-tc="ASTRA*"`), and print their largest differences.
 
 ## OpenRocket
 
@@ -102,3 +104,30 @@ The third JSBSim check writes `rocket.guided`'s starting launcher as a JSBSim ai
 Over 400 s the flights agree to 21 m in height, 20 m east and 6 m north, 1200 km downrange. The speed agrees to 0.068 m/s of 7392 m/s, the attitude to 0.0023 degrees, the body rates to 0.0023 deg/s, the dynamic pressure to 1.7 Pa of 40 kPa, and the autopilot's commands to 1.6e-5 rad of the gimbals. Most of this is JSBSim's step. JSBSim's rocket engine gives in each step the thrust of the propellant it drew in the step before, so its thrust starts late, and the gravity turn magnifies the difference that makes. At half the step the differences nearly double. Extrapolated to a zero step, JSBSim comes 5 to 10 times closer: 3.2 m in height, 0.014 m/s in speed. Two differences do not change with the step. JSBSim's air above 86 km is thinner than Flukt's thermosphere, which turns the launcher by 2e-6 rad/s more in Flukt in the second stage's coast, where nothing holds it. JSBSim also sees the first stage's burnout at its next step, 11 microseconds late, so its second stage burns 1e-4 kg less.
 
 The check also found that Flukt runs its controllers at the sum of the last run's time and the period, so their times drift by rounding to either side of the multiples of the period. A row of the recorder at a run's time shows the commands of the run before or after it, as the rounding falls. The check follows Flukt's clock to read JSBSim's commands the same way. `tests/jsbsim/README.md` has the details.
+
+## Flukt's weather balloon
+
+Flukt comes with an example of a weather balloon, `examples/weather_balloon.jsonc`: a latex balloon with 0.58 kg of helium and a 1.1 kg payload, bursting at 333 m^3 near 32 km and coming down on a parachute through a wind from the west. The test sets it up in `aerostat.balloon` as a user would, filling the slots with the example's numbers with `rigg fill`. The gas's mass goes in as the free lift that gives it, and the burst volume as the diameter of a sphere of that volume. Nothing in the vehicle file is written by hand.
+
+Flown through the example's flight at the integrator's tolerances of 1e-12, the two agree row by row through 7574 s, from the launch through the burst after 4611 s to the landing. The height agrees to 4.1e-8 m in 32.5 km, the rate of descent to 6.4e-10 m/s, the volume to 2.1e-9 m^3 and the landing's time to 8e-9 s: each within 1.5e-11 of its largest value. These are differences of rounding, since the two compute the same forces by different paths. `tests/weather_balloon/README.md` has the details.
+
+## ASTRA
+
+ASTRA (Sóbester and others, AIAA Journal 52(4), 2014; BSD licence) is the University of Southampton's flight planner for high-altitude balloons. It flies a balloon's height alone, lets the wind carry the balloon exactly, and adds up the drift afterwards in steps of 3 s. Flukt flies the balloon in three dimensions, carried by the wind through its drag. The check flies one balloon through one sounding in both: a TA1000 of 1.0 kg with a free lift of 0.7 kg, a 1.0 kg payload and a 48-inch parachute, through a made-up summer sounding with a jet of 60 knots at 11.5 km and easterlies above 21 km.
+
+The test fills the template's slots with ASTRA's balloon with `rigg fill`, and puts in ASTRA's drag curve with `rigg import`. ASTRA's viscosity is written by hand: the one change to the design that `rigg` does not make. ASTRA smooths a sounding before it flies through it, by up to 6 hPa and 4.8 K here, so `rigg import` puts ASTRA's own smoothed air and wind, as ASTRA wrote them, into the scenario. The flight is over Flukt's flat Earth with ASTRA's constant gravity.
+
+| | ASTRA | Flukt |
+|---|---|---|
+| Altitude after 6339 s | 33,450 m | 33,465 m, the most apart at any time |
+| Burst | the flight turns at 33,450 m after 6339 s | 33,713 m after 6372 s |
+| Landing | after 9375 s, 63.1 km from the launch | after 9416 s, 541 m west of ASTRA's |
+| Bursting where ASTRA's flight turns | descent of 3036 s | descent of 3038 s, landing 25 m from ASTRA's |
+
+Three things make the differences:
+
+- **ASTRA bursts early.** ASTRA bursts the balloon inside the function its integrator calls for the rate of change, the first time the integrator tries a moment past the burst diameter. The integrator then goes on from the last moment it kept. So ASTRA's flight turns 33 s early, 263 m below the burst diameter, while ASTRA reports the altitude it tried, 33,810 m. Flukt bursts at the burst diameter, in between, and its landing is 541 m west of ASTRA's after the extra half minute in the easterlies.
+- **The drift.** The drifts differ by up to 101 m, in the jet. ASTRA adds up the wind at the end of each step of 3 s, which runs 40 m ahead there. Flukt's balloon takes about 2.4 s to follow the wind through its drag, which puts it 60 m behind.
+- **The ascent.** The altitudes agree to 16 m in 33 km at every moment. ASTRA's air is 0.017 % lighter than Flukt's for the same pressure and temperature, and Flukt's balloon meets the air at a slight angle as it lags behind the wind.
+
+Bursting where ASTRA's flight turns, Flukt lands 25 m from ASTRA, in a drift of 63 km. The check also found two quirks of ASTRA, beside the burst. In its descent the weight counts the remains of the envelope as a fraction of the payload, and the mass counts them as a fraction of the balloon; the check makes the two equal so that this does not matter. Right after the burst, while the payload still rises, ASTRA's parachute pulls it up for half a second. ASTRA's results are kept with the test, which needs neither ASTRA nor Python. `tests/astra/README.md` has the details, and how to run ASTRA again in an environment of its own.

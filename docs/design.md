@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 7 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 proposes part 8, the template `aerostat.balloon`, for review.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 8 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -191,7 +191,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 7:** the template `rocket.guided` (section 19). *Done on 6 December 2026, checked against Flukt's example launcher and against JSBSim.*
 
-**Part 8:** the template `aerostat.balloon` (section 20). *Proposed on 7 December 2026.*
+**Part 8:** the template `aerostat.balloon` (section 20). *Done on 13 December 2026, with the import of soundings, checked against Flukt's example weather balloon and against ASTRA.*
 
 **Later:** more templates, and the GUI.
 
@@ -542,7 +542,7 @@ The checks:
 
 ## 20. Part 8: the template `aerostat.balloon`
 
-Proposed on 7 December 2026, with the decisions below for review. Of the templates in section 2 not yet built, the free balloon is the next in the list and the smallest. `spacecraft.satellite` could come first instead. The decisions draw on:
+Proposed on 7 December 2026, with the decisions below for review, and decided on 13 December 2026: all as recommended. Of the templates in section 2 not yet built, the free balloon is the next in the list and the smallest. `spacecraft.satellite` could come first instead. The decisions draw on:
 
 - Flukt's `buoyancy`, `added_mass`, `drag_only` and `parachute` models (Flukt's `docs/vehicle_physics.md`), and its example `weather_balloon.jsonc`;
 - ASTRA, the University of Southampton's flight planner for high-altitude balloons, open source under the BSD licence: how it fills a balloon, flies it, bursts it and brings its payload down (its source, read on 7 December 2026);
@@ -610,3 +610,16 @@ The checks:
 - `rigg import` of a sounding into a scenario's wind and air;
 - the warnings of the free lift, the ascent rate and the landing speed;
 - uncertainties on the free lift, the burst diameter, the drag and the parachute.
+
+**As built (13 December 2026).** Choices made while building, within the decisions above, and where they differ from them:
+
+- **The air is the vehicle's input.** A vehicle file reads only its own variables and inputs, so the gas law's temperature and pressure are the required inputs `air_temperature` and `air_pressure`, which every scenario gives as `atmosphere.temperature` and `atmosphere.pressure`. The cut-down is two inputs with a default of never, `cut_down_time` and `cut_down_altitude`.
+- **The gas's mass** is a variable, `(lift_factor * free_lift + envelope_mass + payload_mass) / (gas_constant / 287.0530720470647 - 1)`, with Flukt's gas constant of air, and the volume `gas_mass * gas_constant * air_temperature / air_pressure`. The vehicle's mass keeps the payload, the fractions `envelope_left` and `gas_left` of the envelope and the gas, which the descent's phases set.
+- **The phases** are `ascent`, which ends at the burst diameter or at a cut-down; `descent`, after the burst, with the envelope's remains; and `cut_down`, based on it, without the envelope. Each turns the buoyancy, the balloon's drag and the added mass off and opens the parachute. The payload's drag, `payload_drag_area`, stays on in both; on the way down it stands for the payload alone, since the parachute has its own drag area.
+- **The uncertainties** are factors, as the rocket's are: `lift_factor` (3 %), `burst_factor` (8 %), `cd_factor` and `parachute_factor` (10 % each). The burst diameter's spread is a normal distribution, not ASTRA's Weibull, since Flukt's parameters draw from normal, truncated normal and uniform distributions.
+- **The warnings** read the flights through a new part of the report of `rigg check --run`: the start and end of each named phase, and the state at the end. `free_lift` warns at zero or less; `ascent_rate` takes the mean rate over the phase `ascent`, and warns too of a flight that ends before the phase does, as a balloon that floats; `landing_speed` takes the speed at the end on the ground.
+- **The sounding** is a CSV or whitespace-separated table, read by its headings or by named columns, with a line of units under the headings if it has one. Its variables are `wind_north`, `wind_east`, `sounding_pressure` and `sounding_temperature`, since a scenario's variables share one namespace with the vehicle's, where `air_pressure` and `air_temperature` already are. The tables are in files beside the scenario, `data/<id>_<quantity>.csv`, unless they are ten points or fewer. The air is joined above the sounding's top to the US Standard Atmosphere 1976 by the hydrostatic equation, with the sounding's offset from the standard's temperature fading over 10 km, to 86 km; above that the tables hold their last values. The wind holds its values above the sounding's top and below its bottom. A sounding needs the wind or the air; with only one, the scenario's other stays as it was.
+- **The weather balloon check** (`tests/weather_balloon/README.md`) is as decided. Set up by `rigg fill` alone, the design agrees with Flukt's flight of the example to 1.5e-11 of each quantity. The test allows 1e-6.
+- **The ASTRA check** (`tests/astra/README.md`) is as decided, with these choices. It flies over Flukt's flat Earth, since ASTRA's drift is in metres over a flat Earth. It fills the gas constant with Flukt's gas constant of air times ASTRA's ratio of the molar masses, which gives ASTRA's mass of gas for the free lift. Its one change by hand is ASTRA's viscosity, which differs from the template's. The sounding is made up, a summer's day with a jet and easterlies above, and ASTRA's air and wind come from ASTRA's own splines of it, which smooth it by up to 6 hPa and 4.8 K; `rigg import` puts them in. The altitudes agree to 16 m in 33 km, and the landings to 541 m in 63 km, 25 m when Flukt bursts where ASTRA's flight turns.
+- **Found in ASTRA** (not Flukt's, and not changed). ASTRA bursts its balloon inside the function its integrator calls for the rate of change, the first time the integrator tries a moment past the burst, and goes on from the last moment it kept: its flight turns 263 m below the burst diameter, and it reports the altitude it tried, 360 m above where its flight turns. Its descent's weight counts the envelope's remains as a fraction of the payload, its mass as a fraction of the balloon. Right after the burst its parachute pulls the payload up for half a second.
+- **Found in Flukt, for Flukt.** Nothing new. Rigg is still built against Flukt 0.2.0. Flukt's main branch is at 0.5.0, with changes to the format, such as the buoyancy model's `center` renamed `center_of_buoyancy` in 0.4.0, so moving to it is a decision of its own.

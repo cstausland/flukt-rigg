@@ -328,7 +328,7 @@ The template lays out a launcher as most launcher studies and JSBSim do. The che
 
 ## aerostat.balloon
 
-The template lays out a sounding balloon as ASTRA and Flukt's example weather balloon do. The check against that example is in `docs/validation.md`.
+The template lays out a sounding balloon as ASTRA and Flukt's example weather balloon do. The checks against that example and against ASTRA are in `docs/validation.md`.
 
 ### The gas is at the air's temperature and pressure
 

@@ -2,7 +2,7 @@
 
 A template describes one kind of vehicle at one level of detail: a fin-stabilised rocket, a propeller aircraft. It says what the user fills in, the **slots**, and how Flukt's models read them, and it comes with starting files: a vehicle file, scenarios and tables, all ordinary Flukt files. `rigg new` copies them into a folder of the user's; from then on the Flukt files are all there is.
 
-Templates are data. Rigg has its templates built in (`templates/` in this repository), and reads templates of your own from folders you name (`--templates <folder>`, or the environment variable `RIGG_TEMPLATES`). This page describes the format, the extension Rigg writes into vehicle files, and the built-in templates: `rocket.passive_axisymmetric`, `aircraft.tables` and `aircraft.propeller`.
+Templates are data. Rigg has its templates built in (`templates/` in this repository), and reads templates of your own from folders you name (`--templates <folder>`, or the environment variable `RIGG_TEMPLATES`). This page describes the format, the extension Rigg writes into vehicle files, and the built-in templates: `rocket.passive_axisymmetric`, `aircraft.tables`, `aircraft.propeller`, `rocket.guided` and `aerostat.balloon`.
 
 ## A template's folder
 
@@ -696,3 +696,75 @@ The events `pitch_over`, `kick` and `gravity_turn` mark the moments in the log.
 **Parameters and outputs.** `thrust_factor`, `isp_factor`, `ca_factor`, `cn_factor`, `misalignment_pitch` and `misalignment_yaw` have uncertainties for Monte Carlo studies; `payload_mass` is the payload's mass. The outputs are the guidance's commands and errors, the total angle of attack, the dynamic pressure, the orbit's heights and `fairing_on`.
 
 **The starting files** are a made-up launcher of 13.8 t at lift-off with Flukt's example launcher's masses, engines and drag: a first stage of 10 t of propellant and 220 kN at 310 s, a second of 2.4 t and 30 kN at 345 s, a fairing of 60 kg, and a payload of 200 kg. Its inertias, aerodynamics over the angle of attack, gimbals and autopilot are made up. Its scenario `orbit` flies it due east from 28.6 degrees north with six degrees of freedom, through a wind that peaks at 40 m/s at 11 km, into an orbit of 201 by 202 km. `orbit_3dof` flies the same with three degrees of freedom in still air, with a pitch program of its own. Each scenario's kick and pitch program are tuned for its flight, as a launcher's are for the day's winds. `docs/simplifications.md` lists what the template leaves out.
+
+## aerostat.balloon
+
+A sounding balloon: a latex balloon filled with helium or hydrogen that lifts a payload on a line until it bursts, after which the payload comes down on its parachute. The gas follows from the free lift a crew fills to, at the air's temperature and pressure, so the balloon grows as the air thins. Its drag is a table of the Reynolds number, and it carries air with it. The balloon, the line and the payload fly as one body in six degrees of freedom, with no moments (`docs/design.md`, section 20). `tests/weather_balloon/README.md` checks it against Flukt's example weather balloon, and `tests/astra/README.md` against ASTRA, the University of Southampton's flight planner.
+
+### Conventions
+
+- **Units:** SI. The free lift and the masses are in kilograms.
+- **The gas** is at the air's temperature and pressure, as ASTRA and Flukt's example have it.
+- **The balloon's size** is the diameter of a sphere of the gas's volume, which the burst diameter and the drag's area are of.
+- **The air** around the balloon is the vehicle's inputs `air_temperature` and `air_pressure`, which every scenario gives as `"atmosphere.temperature"` and `"atmosphere.pressure"`. A vehicle file reads only what it is given, and the template needs the air's temperature and pressure for the gas.
+
+### Slots
+
+| Slot | Unit | Over | Convention |
+|---|---|---|---|
+| `gas_constant` | J/(kg K) | | The gas's specific gas constant: helium 2077.1, hydrogen 4124.2, or a mixture's |
+| `free_lift` | kg | | The lift at launch beyond the weight of the balloon and its payload: the neck lift less the payload's mass |
+| `envelope_mass` | kg | | The empty balloon, as its maker gives it |
+| `burst_diameter` | m | | The diameter at which the balloon bursts, as its maker gives it |
+| `remains_fraction` | 1 | | The fraction of the envelope that stays on the line after the burst and comes down with the payload |
+| `payload_mass` | kg | | Everything below the balloon: the payload, the parachute and the line |
+| `payload_drag_area` | m^2 | | The drag area CdS of the payload, the line and the folded parachute |
+| `cd` | 1 | Reynolds number | The balloon's drag coefficient, on the area of a sphere of the gas's volume |
+| `added_mass_coefficient` | 1 | | The air the balloon carries along each axis, as a fraction of the air it displaces: a half for a sphere |
+| `parachute_drag_area` | m^2 | | The open parachute's drag area CdS; zero for none |
+| `parachute_fill_time` | s | | The time the parachute takes to fill; zero opens it at once |
+
+A cut-down is the vehicle's inputs `cut_down_time` and `cut_down_altitude`, which a scenario may give: the balloon is let go when the time of flight or the altitude reaches them. Neither happens by default.
+
+### Layout
+
+```jsonc
+"variables": {
+  "gas_mass": "(lift_factor * free_lift + envelope_mass + payload_mass) / (gas_constant / 287.0530720470647 - 1)",
+  "volume": "gas_mass * gas_constant * air_temperature / air_pressure",
+  "diameter": "(6 * volume / pi)^(1/3)",
+  "air_density": "air_pressure / (287.0530720470647 * air_temperature)",
+  "viscosity": "1.458e-6 * air_temperature^1.5 / (air_temperature + 110.4)",
+  "reynolds_number": "air_density * aero.airspeed * diameter / viscosity",
+  "envelope_left": { "initial": 1.0 }, "gas_left": { "initial": 1.0 }
+},
+"vehicle": { "mass": "payload_mass + envelope_left * envelope_mass + gas_left * gas_mass", "inertia": [1, 1, 1] },
+"models": {
+  "lift": { "type": "buoyancy", "volume": "volume" },
+  "drag": { "type": "drag_only", "cd": "cd_factor * cd", "reference_area": "pi * diameter^2 / 4" },
+  "payload_drag": { "type": "drag_only", "cd": 1, "reference_area": "payload_drag_area" },
+  "carried_air": { "type": "added_mass", "mass": ["added_mass_coefficient * lift.displaced_mass", ...] },
+  "parachute": { "type": "parachute", "drag_area": "parachute_factor * parachute_drag_area",
+                 "fill_time": "parachute_fill_time", "active": false }
+}
+```
+
+**The gas.** With the gas at the air's temperature and pressure, its buoyancy less its own weight is its mass times (R_gas / R_air - 1) g, whatever the weather. So the free lift gives the gas's mass, and stays the net lift all the way up while the balloon grows. Its volume follows the gas law at each moment.
+
+**Drag.** The balloon's drag is Flukt's `drag_only` model on the area of a sphere of the gas's volume, with the coefficient `cd` over the Reynolds number. Sounding balloons pass through the drag crisis as they climb, where a sphere's coefficient falls steeply. Flukt has no viscosity, so the layout writes it by Sutherland's law as the US Standard Atmosphere 1976 gives it. The payload's drag is a second `drag_only` model of its drag area.
+
+**The air it carries** is Flukt's `added_mass`, along each axis `added_mass_coefficient` times the air the balloon displaces (`lift.displaced_mass`). Flukt's added mass needs six degrees of freedom; with no moments the attitude stays as it starts.
+
+**The sequence.** The profile `flight` is:
+
+- `ascent`: the balloon rises until its diameter reaches `burst_factor * burst_diameter`, or until a cut-down;
+- `descent`, after the burst: the gas is gone and `remains_fraction` of the envelope stays on the line. The balloon's lift, drag and carried air stop, and the parachute opens;
+- `cut_down`, after a cut-down: the same, with the whole balloon let go.
+
+The descents drop mass through the stored variables `envelope_left` and `gas_left`, which their `at_start` sets.
+
+**Parameters and outputs.** `lift_factor`, `burst_factor`, `cd_factor` and `parachute_factor` have uncertainties for Monte Carlo studies: 3 %, 8 %, 10 % and 10 %. The outputs are the balloon's `volume`, `diameter`, `reynolds_number` and `gas_mass`, and the mass of the air it displaces.
+
+**Warnings.** `rigg check` warns of a free lift too small for the balloon to rise. With `--run` it also warns of a mean rate of ascent outside 3 to 8 m/s, and of a landing faster than 6 m/s (`docs/user_guide.md`, "Warnings").
+
+**The starting files** are a made-up 1000 g balloon of helium lifting a 1.5 kg payload, with a free lift of 0.8 kg. Its drag coefficient falls from 0.45 to 0.25 across the drag crisis (`data/cd.csv`). Its scenario `flight` flies it from 200 m at 61 degrees north through a made-up wind from the west, strongest at 11 km, and from the east above 23 km. It rises at 5.0 m/s to burst at 31.4 km after 104 minutes, and its payload lands at 4.9 m/s after 151 minutes. `landing_area` is a Monte Carlo study of the same flight, 200 runs over the parameters' uncertainties and the wind's strength, which varies by 15 %, for the area where the payload lands. `rigg import` puts a sounding's wind and air into either scenario (`docs/user_guide.md`, "Importing a sounding"). `docs/simplifications.md` lists what the template leaves out.

@@ -32,6 +32,7 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | `adopt(path, template, templates=None)` | Marks a vehicle file written by hand as made from a template | None |
 | `update(path, templates=None)` | Updates a vehicle file made with an older version of its template, as `rigg update` | `{"from", "to", "changes"}` |
 | `import_table(vehicle, table, slot, **options)` | Converts a table and adds it to the vehicle file, as `rigg import` | `{"id", "file", "points", "input", "input_min", "input_max", "inputs", "term", "conversions", "filled"}` |
+| `import_sounding(scenario, sounding, **options)` | Puts a sounding's wind and air into a scenario, as `rigg import` of a sounding (`docs/user_guide.md`, "Importing a sounding") | `{"id", "points", "bottom", "top", "wind", "air", "columns", "variables", "files", "conversions", "changes", "notes"}` |
 | `fill(vehicle, slot, value, phase=None, profile=None, mode=None, templates=None)` | Fills a slot with a table's ID, a variable's name or a number | `{"places", "changes"}` |
 | `unfill(vehicle, slot, phase=None, profile=None, mode=None, templates=None)` | Removes a phase's or a mode's own filling | `{"places", "changes"}` |
 | `add(vehicle, member, name, kind=None, choices=None, templates=None)` | Adds a member to one of the template's lists, as `rigg add`: `add("vehicle.jsonc", "contact", "tail_bumper", kind="skid")`; `choices` makes its kind's choices, `{"brake": "left"}` | `{"list", "name", "kind", "places", "slots"}` |
@@ -45,6 +46,8 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 The options of `import_table` are those of `rigg import`, by keyword: `inputs` (a list of names, or text separated by commas), `factor`, `id`, `column`, `input_column`, `unit`, `input_unit` (text, or for several inputs a dict of each input's: `{"alpha": "deg"}`), `negate` (a list of names), `reference_area`, `reference_length`, `reference_span` and `reference_chord` (a number in m^2 and m, or text with a unit: `"200 cm^2"`), `per` (`"L/V"`), `origin` (a number in m, or text with a unit) and `forward`, `out_of_range`, `place` (`"automatic"`, `"inline"` or `"file"`), `overwrite`, and `fill` with `phase`, `profile` or `mode`. The result's `inputs` lists each input with its range, `{"input", "min", "max"}`, and `term` is the term added to a sum. `docs/templates.md`, "Importing tables", says what each converts.
 
 A value for `fill` is a table's ID, a variable's name, a number, or a number with a unit: `{"value": 177, "unit": "cm^2"}`.
+
+The options of `import_sounding` are those of `rigg import` for a sounding, by keyword: `id`, `columns` and `units` (dicts of each quantity's column and unit: `{"height": "Z"}`, `{"pressure": "hPa"}`; the quantities are `height`, `pressure`, `temperature`, `speed`, `direction`, `north` and `east`), `geopotential`, `place` and `overwrite`. The result's `bottom` and `top` are the sounding's lowest and highest altitudes in m, `wind` and `air` whether it had them, `columns` the column each quantity was read from, and `notes` what Rigg noted.
 
 ## Editing Flukt's files
 
