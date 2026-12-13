@@ -1,0 +1,127 @@
+// A sounding balloon, set up by Rigg from the template aerostat.balloon: a latex balloon filled
+// with helium that lifts a payload on a line until it bursts, after which the payload comes
+// down on its parachute. The template's slots are under "variables": fill them with your
+// balloon's numbers with rigg fill. The balloon that comes with the template is made up: a
+// 1000 g balloon lifting a 1.5 kg payload, filled to rise at about 5 m/s.
+//
+// The balloon, the line and the payload fly as one body, with every force at its centre of
+// mass, so its attitude does not change. The gas is at the air's temperature and pressure.
+// Units are SI.
+//
+// Check it with:  rigg check vehicle.jsonc   or   flukt check vehicle.jsonc
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "New balloon",
+  "description": "A latex sounding balloon with a payload and a parachute",
+  "fidelity": "A point mass in six degrees of freedom, with no moments: buoyancy of the gas at the air's temperature and pressure, whose volume follows the gas law; drag of a sphere of that volume from a table of the Reynolds number, and of the payload; the air the balloon carries as added mass; a burst at a diameter, and a parachute after it",
+
+  "parameters": {
+    "lift_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the free lift",
+                     "uncertainty": { "normal": { "sd": 0.03 } } },
+    "burst_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the burst diameter",
+                      "uncertainty": { "normal": { "sd": 0.08 } } },
+    "cd_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the balloon's drag coefficient",
+                   "uncertainty": { "normal": { "sd": 0.1 } } },
+    "parachute_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the parachute's drag area",
+                          "uncertainty": { "normal": { "sd": 0.1 } } }
+  },
+  // The air around the balloon, which every scenario gives as "atmosphere.temperature" and
+  // "atmosphere.pressure": a vehicle file reads only what it is given. And a cut-down, which a
+  // scenario may give: the balloon is let go when the time or the altitude reaches these, and the
+  // payload comes down on its parachute. Never, by default.
+  "inputs": {
+    "air_temperature": { "unit": "K", "description": "The air's temperature: atmosphere.temperature" },
+    "air_pressure": { "unit": "Pa", "description": "The air's pressure: atmosphere.pressure" },
+    "cut_down_time": { "unit": "s", "default": 1.0e9, "description": "Time of flight at which the balloon is let go" },
+    "cut_down_altitude": { "unit": "m", "default": 1.0e9, "description": "Altitude at which the balloon is let go" }
+  },
+  "outputs": {
+    "volume": "Volume of the gas",
+    "diameter": "Diameter of a sphere of the gas's volume",
+    "reynolds_number": "Reynolds number of the balloon",
+    "gas_mass": "Mass of the gas",
+    "lift.displaced_mass": "Mass of the air the balloon displaces"
+  },
+
+  "setup": {
+    // The added mass of the air the balloon carries needs six degrees of freedom.
+    "motion": "6dof",
+
+    "variables": {
+      // The template's slots.
+      "gas_constant": 2077.1,
+      "free_lift": 0.8,
+      "envelope_mass": 1.0,
+      "burst_diameter": 7.9,
+      "remains_fraction": 0.03,
+      "payload_mass": 1.5,
+      "payload_drag_area": 0.05,
+      "cd": "cd_example",
+      "added_mass_coefficient": 0.5,
+      "parachute_drag_area": 1.0,
+      "parachute_fill_time": 2.0,
+
+      // The tables, by ID.
+      "cd_example": { "table": "data/cd.csv", "inputs": ["reynolds_number"], "out_of_range": "clamp" },
+
+      // The template's layout. The gas's buoyancy less its weight is its mass times
+      // (R_gas / R_air - 1) g at the air's temperature and pressure, so the free lift gives the
+      // gas's mass, whatever the weather, and stays the net lift all the way up.
+      "gas_mass": "(lift_factor * free_lift + envelope_mass + payload_mass) / (gas_constant / 287.0530720470647 - 1)",
+      "volume": "gas_mass * gas_constant * air_temperature / air_pressure",
+      "diameter": "(6 * volume / pi)^(1/3)",
+      // The air's density, and its viscosity by Sutherland's law, as the US Standard Atmosphere
+      // 1976 gives them.
+      "air_density": "air_pressure / (287.0530720470647 * air_temperature)",
+      "viscosity": "1.458e-6 * air_temperature^1.5 / (air_temperature + 110.4)",
+      "reynolds_number": "air_density * aero.airspeed * diameter / viscosity",
+      // The fractions of the envelope and of the gas still on the line, which the descent's
+      // phases set.
+      "envelope_left": { "initial": 1.0 },
+      "gas_left": { "initial": 1.0 }
+    },
+
+    // One body, with no moments: its attitude does not matter, and any inertia will do.
+    "vehicle": {
+      "mass": "payload_mass + envelope_left * envelope_mass + gas_left * gas_mass",
+      "inertia": [1, 1, 1]
+    },
+
+    "models": {
+      "lift": { "type": "buoyancy", "volume": "volume" },
+      "drag": { "type": "drag_only", "cd": "cd_factor * cd", "reference_area": "pi * diameter^2 / 4" },
+      "payload_drag": { "type": "drag_only", "cd": 1, "reference_area": "payload_drag_area" },
+      "carried_air": { "type": "added_mass",
+                       "mass": ["added_mass_coefficient * lift.displaced_mass", "added_mass_coefficient * lift.displaced_mass",
+                                "added_mass_coefficient * lift.displaced_mass"] },
+      "parachute": { "type": "parachute", "drag_area": "parachute_factor * parachute_drag_area",
+                     "fill_time": "parachute_fill_time", "active": false }
+    }
+  },
+
+  // The balloon rises until it bursts, or until a cut-down lets it go; then the payload comes
+  // down on its parachute, after a burst with the envelope's remains.
+  "profiles": {
+    "flight": {
+      "description": "Ascent to the burst or a cut-down, and the descent on the parachute",
+      "phases": [
+        { "name": "ascent",
+          "until": [ { "when": "diameter >= burst_factor * burst_diameter", "next": "descent" },
+                     { "when": "time >= cut_down_time || geo.altitude >= cut_down_altitude", "next": "cut_down" } ] },
+        { "name": "descent",
+          "at_start": { "envelope_left": "remains_fraction", "gas_left": 0 },
+          "models": { "lift": { "active": false }, "drag": { "active": false }, "carried_air": { "active": false },
+                      "parachute": { "active": true } } },
+        { "name": "cut_down", "based_on": "descent",
+          "at_start": { "envelope_left": 0, "gas_left": 0 } }
+      ]
+    }
+  },
+  "default_profile": "flight",
+
+  "extensions": {
+    "flukt.rigg": { "template": "aerostat.balloon", "version": 1 }
+  }
+}

@@ -320,10 +320,18 @@ std::string kind_name(SlotFill::Kind kind) {
     return {};
 }
 
-/// Sets a configuration up with Flukt, and runs it if asked. A run notes the time and the
-/// speed at the end of the phase `phase`, if it has one, for the warnings.
+/// A moment of a flight, from the event log's snapshot of geo.speed, geo.altitude and
+/// geo.velocity_ned.z: its time, speed over the ground, altitude and rate of climb.
+json flight_point(const flukt::LogEntry& e) {
+    return {{"time", e.time}, {"speed", e.values[0]}, {"altitude", e.values[1]}, {"vertical_speed", -e.values[2]}};
+}
+
+/// Sets a configuration up with Flukt, and runs it if asked. A run notes, for the warnings,
+/// the start and the end of each of the phases `phases` it flies ("phases"), and the state at
+/// its end ("end_state").
 json flukt_setup(const json& config, const std::string& base_dir,
-                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run, const std::string& phase) {
+                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run,
+                 const std::vector<std::string>& phases) {
     try {
         const std::shared_ptr<const flukt::Model> model =
             flukt::build_model(config, base_dir, flukt::SetupOptions{.files = provider});
@@ -331,27 +339,53 @@ json flukt_setup(const json& config, const std::string& base_dir,
         if (run) {
             flukt::Simulation sim(model);
             bool snapshot = false;
-            if (!phase.empty()) {
+            if (!phases.empty()) {
                 try {
-                    sim.set_snapshot_variables({"geo.speed"});
+                    sim.set_snapshot_variables({"geo.speed", "geo.altitude", "geo.velocity_ned.z"});
                     snapshot = true;
                 } catch (const std::exception&) {
                     // A flight without a speed over the ground: nothing to note.
                 }
             }
+            // The start: the simulation logs it as it is made, before the snapshot is set.
+            json initial;
+            if (snapshot) {
+                initial = {{"time", sim.time()}, {"speed", sim.get("geo.speed")}, {"altitude", sim.get("geo.altitude")},
+                           {"vertical_speed", -sim.get("geo.velocity_ned.z")}};
+            }
             const flukt::RunStatus& status = sim.run();
             if (snapshot) {
-                const std::string ended = "phase '" + phase + "' ended";
-                for (const flukt::LogEntry& e : sim.events()) {
-                    if (e.text.starts_with(ended) && !e.values.empty()) {
-                        out["phase_end"] = {{"phase", phase}, {"time", e.time}, {"speed", e.values[0]}};
-                        break;
+                for (const std::string& phase : phases) {
+                    const std::string started = "phase '" + phase + "' started";
+                    const std::string ended = "phase '" + phase + "' ended";
+                    json noted = json::object();
+                    for (const flukt::LogEntry& e : sim.events()) {
+                        const bool at_start = e.values.size() < 3 && e.time == initial.value("time", 0.0);
+                        if (e.values.size() < 3 && !at_start) {
+                            continue;
+                        }
+                        if (!noted.contains("start") && e.text == started) {
+                            noted["start"] = at_start ? initial : flight_point(e);
+                        } else if (noted.contains("start") && !noted.contains("end") && e.text.starts_with(ended)) {
+                            noted["end"] = at_start ? initial : flight_point(e);
+                        }
+                    }
+                    if (!noted.empty()) {
+                        out["phases"][phase] = std::move(noted);
                     }
                 }
             }
             out["ran"] = true;
             out["end_time"] = sim.time();
             out["end"] = status.message;
+            try {
+                const std::vector<double> velocity = sim.get_values("geo.velocity_ned");
+                out["end_state"] = {{"time", sim.time()}, {"speed", sim.get("geo.speed")}, {"altitude", sim.get("geo.altitude")},
+                                    {"height_above_terrain", sim.get("geo.height_above_terrain")},
+                                    {"vertical_speed", -velocity.at(2)}};
+            } catch (const std::exception&) {
+                // A flight without them: nothing to note.
+            }
             if (status.failed()) {
                 out["passed"] = false;
                 out["message"] = status.message;
@@ -369,12 +403,12 @@ json flukt_setup(const json& config, const std::string& base_dir,
 /// its check cases, and since a vehicle alone cannot be set up without a world to fly in, the
 /// template's starting scenarios are set up (and run) flying it.
 json flukt_check(const std::string& path, const std::string& kind, const std::string& text, const Files& files,
-                 const CheckOptions& options, const Template* t, const std::string& phase) {
+                 const CheckOptions& options, const Template* t, const std::vector<std::string>& phases) {
     const std::shared_ptr<const flukt::FileProvider> provider = flukt_file_provider(files);
     const std::string folder = parent_folder(path);
     if (kind != "vehicle") {
         try {
-            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run, phase);
+            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run, phases);
         } catch (const flukt::ConfigError& e) {
             return {{"passed", false}, {"where", e.where()}, {"message", e.message()}};
         }
@@ -398,7 +432,7 @@ json flukt_check(const std::string& path, const std::string& kind, const std::st
             } else {
                 config["vehicle"] = vehicle;
             }
-            json result = flukt_setup(config, folder, provider, options.run, phase);
+            json result = flukt_setup(config, folder, provider, options.run, phases);
             result["name"] = s.name;
             if (!result.value("passed", false)) {
                 out["passed"] = false;
@@ -637,7 +671,7 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
         warnings = detail::design_warnings(*t, extension->warnings, problems);
     }
     if (options.flukt) {
-        report["flukt"] = flukt_check(path, kind, *text, files, options, t, detail::warning_phase(warnings));
+        report["flukt"] = flukt_check(path, kind, *text, files, options, t, detail::warning_phases(warnings));
     }
 
     report["template"] = nullptr;

@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -144,4 +145,66 @@ TEST_CASE("warnings: a template's warnings are Rigg's, reading its slots") {
                       doctest::Contains("Rigg has no warning \"thrust_end\"; did you mean \"thrust_ends\"?"));
     CHECK_THROWS_WITH(read(R"({ "static_margin": true })"),
                       doctest::Contains("the warning static_margin reads the slot xcp, which the template does not have"));
+}
+
+TEST_CASE("warnings: a balloon's free lift, ascent and landing") {
+    rigg::MemoryFiles files;
+    (void)rigg::create(catalogue().get("aerostat.balloon"), "balloon", files);
+    const auto set = [&](const std::string& pointer, const json& value) {
+        rigg::jsonc::Document doc(*files.read("balloon/vehicle.jsonc"));
+        doc.set(pointer, value);
+        files.write("balloon/vehicle.jsonc", doc.text());
+    };
+    const auto flown = [&] {
+        return rigg::check("balloon/scenarios/flight.jsonc", catalogue(), files, {.flukt = true, .run = true});
+    };
+
+    // The starting balloon: lifted by 0.8 kg, it rises at about 5 m/s to its burst above 30 km,
+    // and its payload lands at under 5 m/s.
+    json report = rigg::check("balloon/vehicle.jsonc", catalogue(), files, {.flukt = false});
+    CHECK(warning(report, "free_lift").at("state") == "ok");
+    CHECK(warning(report, "free_lift").at("value") == 0.8);
+    CHECK(warning(report, "ascent_rate").at("state") == "not checked");
+    CHECK(warning(report, "landing_speed").at("state") == "not checked");
+    report = flown();
+    CHECK(report.at("flukt").at("passed") == true);
+    const json ascent = warning(report, "ascent_rate");
+    CAPTURE(ascent.dump());
+    CHECK(ascent.at("state") == "ok");
+    CHECK(ascent.at("value").get<double>() == doctest::Approx(5.0).epsilon(0.02));
+    CHECK(ascent.at("message").get<std::string>().find("to 31.4 km") != std::string::npos);
+    const json landing = warning(report, "landing_speed");
+    CAPTURE(landing.dump());
+    CHECK(landing.at("state") == "ok");
+    CHECK(landing.at("value").get<double>() == doctest::Approx(4.88).epsilon(0.01));
+    // The flight notes where the ascent starts and ends, and where the flight ends.
+    const json& flight = report.at("flukt");
+    CHECK(flight.at("phases").at("ascent").at("start").at("time") == 0.0);
+    CHECK(flight.at("phases").at("ascent").at("end").at("altitude").get<double>() > 31000.0);
+    CHECK(std::abs(flight.at("end_state").at("height_above_terrain").get<double>()) < 1e-3);
+
+    // Too little gas to rise; too much, and too small a parachute.
+    set("/setup/variables/free_lift", -0.1);
+    CHECK(warning(rigg::check("balloon/vehicle.jsonc", catalogue(), files, {.flukt = false}), "free_lift").at("state") == "warning");
+    set("/setup/variables/free_lift", 4.0);
+    set("/setup/variables/parachute_drag_area", 0.3);
+    report = flown();
+    CHECK(warning(report, "free_lift").at("state") == "ok");
+    CHECK(warning(report, "ascent_rate").at("state") == "warning");
+    CHECK(warning(report, "ascent_rate").at("message").get<std::string>().find("faster than 8 m/s") != std::string::npos);
+    CHECK(warning(report, "landing_speed").at("state") == "warning");
+    CHECK(warning(report, "landing_speed").at("value").get<double>() > 8.0);
+
+    // A flight that ends before the balloon bursts, as one that floats would.
+    set("/setup/variables/free_lift", 0.8);
+    set("/setup/variables/parachute_drag_area", 1.0);
+    rigg::jsonc::Document scenario(*files.read("balloon/scenarios/flight.jsonc"));
+    scenario.set("/setup/stop", json::array({"geo.height_above_terrain < 0", "time >= 3600"}));
+    files.write("balloon/scenarios/flight.jsonc", scenario.text());
+    report = flown();
+    const json floats = warning(report, "ascent_rate");
+    CAPTURE(floats.dump());
+    CHECK(floats.at("state") == "warning");
+    CHECK(floats.at("message").get<std::string>().find("has not left the phase ascent") != std::string::npos);
+    CHECK(warning(report, "landing_speed").at("state") == "not checked");
 }

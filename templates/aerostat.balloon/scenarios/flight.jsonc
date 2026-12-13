@@ -1,0 +1,57 @@
+// The starting scenario of the template aerostat.balloon: from a launch site through a wind, to
+// the burst and the landing. The wind is made up: from the west, strongest at 11 km as a jet
+// stream is, and from the east above 23 km, as in summer. Change the site and the wind to
+// yours: rigg import puts a sounding's wind and air into this file.
+//
+// Run it with:  flukt run scenarios/flight.jsonc
+{
+  "format_version": 1,
+  "description": "A sounding balloon from its launch to the burst and the landing",
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "flight",
+               "inputs": { "air_temperature": "atmosphere.temperature", "air_pressure": "atmosphere.pressure" } },
+
+  // The ground at the launch site, which the flight ends on.
+  "run": { "central_body": "earth", "integration_frame": "earth_fixed", "terrain": 200.0 },
+
+  "setup": {
+    // The wind's north and east parts against the altitude, which the wind model reads.
+    "variables": {
+      "wind_north": { "table": { "axes": [[0, 1000, 3000, 6000, 9000, 11000, 13000, 16000, 20000, 25000, 30000, 40000]],
+                                 "values": [1, 2, 3, 4, 5, 5, 4, 2, 0, 0, -1, -1] },
+                      "inputs": ["geo.altitude"], "out_of_range": "clamp" },
+      "wind_east": { "table": { "axes": [[0, 1000, 3000, 6000, 9000, 11000, 13000, 16000, 20000, 25000, 30000, 40000]],
+                                "values": [3, 6, 10, 18, 28, 35, 28, 15, 5, -3, -8, -10] },
+                     "inputs": ["geo.altitude"], "out_of_range": "clamp" }
+    },
+
+    // At rest on the ground at the launch site.
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 61.0, "unit": "deg" },
+                                  "longitude": { "value": 10.5, "unit": "deg" },
+                                  "altitude": 200.0 } },
+      "velocity": { "ned": [0, 0, 0] },
+      "attitude": { "euler": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "earth": [0, 0, 0] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" },
+      "wind": { "type": "ned", "components": ["wind_north", "wind_east", 0] }
+    },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.altitude", "geo.latitude", "geo.longitude", "geo.velocity_ned",
+                      "volume", "diameter", "reynolds_number", "vehicle.mass"],
+        "every": 10,
+        "units": { "geo.latitude": "deg", "geo.longitude": "deg" },
+        "file": "flight.csv"
+      }
+    },
+
+    // On the ground, or after twelve hours if the balloon never bursts.
+    "stop": ["geo.height_above_terrain < 0", "time >= 43200"]
+  }
+}

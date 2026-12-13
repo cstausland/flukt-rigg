@@ -1,0 +1,44 @@
+// Flukt's example weather_balloon.jsonc, flown by the template aerostat.balloon: the example's
+// world, start and records, with the balloon of the design that
+// tests/unit/test_weather_balloon.cpp sets up in the template (tests/weather_balloon/README.md).
+{
+  "format_version": 1,
+  "description": "Flukt's example weather balloon, in the template aerostat.balloon",
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "flight",
+               "inputs": { "air_temperature": "atmosphere.temperature", "air_pressure": "atmosphere.pressure" } },
+
+  "run": {
+    "central_body": "earth",
+    "integration_frame": "earth_fixed",
+    "terrain": 150
+  },
+
+  "setup": {
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 60.0, "unit": "deg" },
+                                  "longitude": { "value": 15.0, "unit": "deg" },
+                                  "altitude": 150 } },
+      "velocity": { "ned": [0, 0, 0] },
+      "attitude": { "euler": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "earth": [0, 0, 0] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" },
+      "wind": { "type": "horizontal", "speed": 10, "from_direction": { "value": 270, "unit": "deg" } }
+    },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "geo.altitude", "geo.latitude", "geo.longitude",
+                      "geo.velocity_ned.z", "volume", "atmosphere.temperature"],
+        "every": 10,
+        "units": { "geo.latitude": "deg", "geo.longitude": "deg" }
+      }
+    },
+
+    "stop": "geo.height_above_terrain < 0"
+  }
+}

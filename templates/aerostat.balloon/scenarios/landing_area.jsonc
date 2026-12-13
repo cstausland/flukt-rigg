@@ -1,0 +1,59 @@
+// A starting scenario of the template aerostat.balloon: a Monte Carlo study of the flight of
+// flight.jsonc, for the area where the payload lands. Each run draws the balloon's free lift,
+// burst diameter, drag and parachute from their uncertainties in the vehicle file, and the
+// wind's strength from this study's.
+//
+// Run it with:  flukt monte-carlo scenarios/landing_area.jsonc --out results
+{
+  "format_version": 1,
+  "description": "Where a sounding balloon's payload lands: a Monte Carlo study",
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "flight",
+               "inputs": { "air_temperature": "atmosphere.temperature", "air_pressure": "atmosphere.pressure" } },
+
+  "run": { "central_body": "earth", "integration_frame": "earth_fixed", "terrain": 200.0 },
+
+  "setup": {
+    "variables": {
+      // The wind's strength, as a factor on the forecast's, which the study draws.
+      "wind_factor": { "initial": 1.0 },
+      "wind_north": { "table": { "axes": [[0, 1000, 3000, 6000, 9000, 11000, 13000, 16000, 20000, 25000, 30000, 40000]],
+                                 "values": [1, 2, 3, 4, 5, 5, 4, 2, 0, 0, -1, -1] },
+                      "inputs": ["geo.altitude"], "out_of_range": "clamp" },
+      "wind_east": { "table": { "axes": [[0, 1000, 3000, 6000, 9000, 11000, 13000, 16000, 20000, 25000, 30000, 40000]],
+                                "values": [3, 6, 10, 18, 28, 35, 28, 15, 5, -3, -8, -10] },
+                     "inputs": ["geo.altitude"], "out_of_range": "clamp" }
+    },
+
+    "initial_state": {
+      "position": { "geodetic": { "latitude": { "value": 61.0, "unit": "deg" },
+                                  "longitude": { "value": 10.5, "unit": "deg" },
+                                  "altitude": 200.0 } },
+      "velocity": { "ned": [0, 0, 0] },
+      "attitude": { "euler": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "earth": [0, 0, 0] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "atmosphere": { "type": "us1976" },
+      "wind": { "type": "ned", "components": ["wind_factor * wind_north", "wind_factor * wind_east", 0] }
+    },
+
+    "stop": ["geo.height_above_terrain < 0", "time >= 43200"]
+  },
+
+  "monte_carlo": {
+    "runs": 200,
+    "seed": 2026,
+    // The balloon's own uncertainties: its free lift, burst diameter, drag and parachute.
+    "vehicle_uncertainties": true,
+    "dispersions": {
+      "wind_factor": { "normal": { "mean": 1.0, "sd": 0.15 } }
+    },
+    // At the end of each run: where and when the payload lands, and how fast.
+    "outputs": ["time", "geo.latitude", "geo.longitude", "geo.velocity_ned"],
+    // With each entry of the event log: the burst's altitude among them.
+    "event_outputs": ["geo.altitude"]
+  }
+}

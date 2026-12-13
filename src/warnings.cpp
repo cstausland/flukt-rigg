@@ -33,6 +33,13 @@ const std::vector<BuiltinWarning>& builtin_warnings() {
          false},
         {"static_margin", "Static margin", {"xcp", "xcg", "reference_length"}, {{"min", "1", 1.0}}, false},
         {"rail_exit_speed", "Speed leaving the rail", {}, {{"min", "m/s", 15.0}, {"phase", "", "rail"}}, true},
+        {"free_lift", "Free lift", {"free_lift"}, {{"min", "kg", 0.0}}, false},
+        {"ascent_rate",
+         "Mean rate of the ascent",
+         {},
+         {{"min", "m/s", 3.0}, {"max", "m/s", 8.0}, {"phase", "", "ascent"}},
+         true},
+        {"landing_speed", "Speed of the descent at the landing", {}, {{"max", "m/s", 6.0}}, true},
     };
     return list;
 }
@@ -130,13 +137,17 @@ std::vector<TemplateWarning> design_warnings(const Template& t, const json& exte
     return out;
 }
 
-std::string warning_phase(const std::vector<TemplateWarning>& warnings) {
+std::vector<std::string> warning_phases(const std::vector<TemplateWarning>& warnings) {
+    std::vector<std::string> out;
     for (const TemplateWarning& w : warnings) {
-        if (w.name == "rail_exit_speed") {
-            return w.settings.value("phase", "");
+        if (w.name == "rail_exit_speed" || w.name == "ascent_rate") {
+            const std::string phase = w.settings.value("phase", "");
+            if (!phase.empty() && std::find(out.begin(), out.end(), phase) == out.end()) {
+                out.push_back(phase);
+            }
         }
     }
-    return {};
+    return out;
 }
 
 json WarningResult::to_json() const {
@@ -293,6 +304,29 @@ double burnout(const Series& thrust) {
 
 constexpr double standard_gravity = 9.80665;
 
+/// The flights of rigg check --run in Flukt's report: this scenario's, or the template's
+/// scenarios flying the vehicle file, each with the scenario's name (empty for this one). Empty
+/// if none ran.
+std::vector<std::pair<std::string, const json*>> flights_of(const json& flukt_report) {
+    std::vector<std::pair<std::string, const json*>> out;
+    if (flukt_report.is_object() && flukt_report.value("ran", false)) {
+        out.emplace_back("", &flukt_report);
+    }
+    if (const json* scenarios = jsonc::lookup(flukt_report, "/scenarios"); scenarios != nullptr && scenarios->is_array()) {
+        for (const json& s : *scenarios) {
+            if (s.is_object() && s.value("ran", false)) {
+                out.emplace_back(s.value("name", ""), &s);
+            }
+        }
+    }
+    return out;
+}
+
+/// " in the scenario <name>", or nothing for the scenario checked itself.
+std::string in_scenario(const std::string& name) {
+    return name.empty() ? "" : " in the scenario " + name;
+}
+
 WarningResult check_one(const TemplateWarning& w, const BuiltinWarning& builtin, const json& v, const Template& t,
                         const std::string& folder, const Files& files, const json& flukt_report) {
     WarningResult r{w.name, builtin.title, "ok", "", std::nullopt};
@@ -397,26 +431,17 @@ WarningResult check_one(const TemplateWarning& w, const BuiltinWarning& builtin,
     } else if (w.name == "rail_exit_speed") {
         const std::string phase = w.settings.at("phase").get<std::string>();
         const double min = w.settings.at("min").get<double>();
-        // The flights: this scenario's, or the template's scenarios flying the vehicle file.
-        static const json none = json::array();
-        const json* scenarios = jsonc::lookup(flukt_report, "/scenarios");
-        const json& list = scenarios != nullptr && scenarios->is_array() ? *scenarios : none;
-        bool ran = flukt_report.is_object() && flukt_report.value("ran", false);
-        for (const json& s : list) {
-            ran = ran || (s.is_object() && s.value("ran", false));
-        }
-        if (!ran) {
+        const auto ran = flights_of(flukt_report);
+        if (ran.empty()) {
             r.state = "not checked";
             r.message = "rigg check --run flies the scenarios and checks it";
             return r;
         }
         std::vector<std::pair<std::string, const json*>> flights;
-        if (const json* end = jsonc::lookup(flukt_report, "/phase_end"); end != nullptr && end->is_object()) {
-            flights.emplace_back("", end);
-        }
-        for (const json& s : list) {
-            if (const json* end = jsonc::lookup(s, "/phase_end"); end != nullptr && end->is_object()) {
-                flights.emplace_back(s.value("name", ""), end);
+        for (const auto& [name, flight] : ran) {
+            if (const json* end = jsonc::lookup(*flight, "/phases/" + jsonc::escape_token(phase) + "/end");
+                end != nullptr && end->is_object()) {
+                flights.emplace_back(name, end);
             }
         }
         if (flights.empty()) {
@@ -430,11 +455,128 @@ WarningResult check_one(const TemplateWarning& w, const BuiltinWarning& builtin,
         const double speed = slowest->second->value("speed", 0.0);
         r.value = speed;
         const std::string what = "the rocket leaves the rail at " + short_number(speed) + " m/s" +
-                                 (slowest->first.empty() ? "" : " in the scenario " + slowest->first) + ", after " +
+                                 in_scenario(slowest->first) + ", after " +
                                  short_number(slowest->second->value("time", 0.0)) + " s";
         if (speed < min) {
             warn(what + "; less than " + short_number(min) +
                  " m/s, it may turn into the wind as it leaves. A longer rail, or more thrust at the start, helps");
+        } else {
+            r.message = what;
+        }
+    } else if (w.name == "free_lift") {
+        const Series lift = series("free_lift");
+        if (!lift.single()) {
+            throw NotChecked{"the slot free_lift is not a single value"};
+        }
+        const double free_lift = lift.y.front();
+        const double min = w.settings.at("min").get<double>();
+        r.value = free_lift;
+        const std::string what = "the free lift is " + short_number(free_lift) + " kg";
+        if (free_lift <= min) {
+            warn(what + (min == 0.0 ? "" : ", not above " + short_number(min) + " kg") +
+                 ": the balloon would not rise" + (min == 0.0 ? "" : " as meant") +
+                 ". More gas raises it: fill the balloon to a larger free lift");
+        } else {
+            r.message = what;
+        }
+    } else if (w.name == "ascent_rate") {
+        const std::string phase = w.settings.at("phase").get<std::string>();
+        const double min = w.settings.at("min").get<double>();
+        const double max = w.settings.at("max").get<double>();
+        const auto ran = flights_of(flukt_report);
+        if (ran.empty()) {
+            r.state = "not checked";
+            r.message = "rigg check --run flies the scenarios and checks it";
+            return r;
+        }
+        // The mean rate of each flight's phase, from its start to its end.
+        struct Ascent {
+            std::string scenario;
+            double rate;
+            double altitude;
+            double time;
+        };
+        std::vector<Ascent> ascents;
+        for (const auto& [name, flight] : ran) {
+            const json* start = jsonc::lookup(*flight, "/phases/" + jsonc::escape_token(phase) + "/start");
+            const json* end = jsonc::lookup(*flight, "/phases/" + jsonc::escape_token(phase) + "/end");
+            if (start == nullptr || !start->is_object()) {
+                continue;
+            }
+            if (end == nullptr || !end->is_object()) {
+                const json* last = jsonc::lookup(*flight, "/end_state");
+                warn("the balloon has not left the phase " + phase + in_scenario(name) + " when the flight ends" +
+                     (last != nullptr && last->is_object()
+                          ? ", at " + short_number(last->value("altitude", 0.0) / 1000.0) + " km after " +
+                                short_number(last->value("time", 0.0) / 60.0) + " min"
+                          : std::string()) +
+                     ": it may float instead of bursting. More free lift, or a balloon that bursts lower, helps");
+                return r;
+            }
+            const double time = end->value("time", 0.0) - start->value("time", 0.0);
+            if (time > 0.0) {
+                ascents.push_back({name, (end->value("altitude", 0.0) - start->value("altitude", 0.0)) / time,
+                                   end->value("altitude", 0.0), end->value("time", 0.0)});
+            }
+        }
+        if (ascents.empty()) {
+            r.state = "not checked";
+            r.message = "no flight flew the phase " + phase;
+            return r;
+        }
+        const auto [slowest, fastest] = std::minmax_element(
+            ascents.begin(), ascents.end(), [](const Ascent& a, const Ascent& b) { return a.rate < b.rate; });
+        const auto describe = [&](const Ascent& a) {
+            return "the balloon rises at " + short_number(a.rate) + " m/s on average" + in_scenario(a.scenario) +
+                   ", to " + short_number(a.altitude / 1000.0) + " km after " + short_number(a.time / 60.0) + " min";
+        };
+        if (slowest->rate < min) {
+            r.value = slowest->rate;
+            warn(describe(*slowest) + "; slower than " + short_number(min) +
+                 " m/s, it drifts far, and may float instead of bursting. More free lift helps");
+        } else if (fastest->rate > max) {
+            r.value = fastest->rate;
+            warn(describe(*fastest) + "; faster than " + short_number(max) +
+                 " m/s, it bursts lower, since the more gas that lifts it fills it to its burst diameter sooner. Less "
+                 "free lift helps");
+        } else {
+            r.value = slowest->rate;
+            r.message = describe(*slowest);
+        }
+    } else if (w.name == "landing_speed") {
+        const double max = w.settings.at("max").get<double>();
+        const auto ran = flights_of(flukt_report);
+        if (ran.empty()) {
+            r.state = "not checked";
+            r.message = "rigg check --run flies the scenarios and checks it";
+            return r;
+        }
+        // The flights that end on the ground, and the fastest of their descents.
+        std::string scenario;
+        std::optional<double> fastest;
+        double when = 0.0;
+        for (const auto& [name, flight] : ran) {
+            const json* end = jsonc::lookup(*flight, "/end_state");
+            if (end == nullptr || !end->is_object() || std::abs(end->value("height_above_terrain", 1e9)) > 1.0) {
+                continue;
+            }
+            const double descent = -end->value("vertical_speed", 0.0);
+            if (!fastest || descent > *fastest) {
+                fastest = descent;
+                scenario = name;
+                when = end->value("time", 0.0);
+            }
+        }
+        if (!fastest) {
+            r.state = "not checked";
+            r.message = "no flight ends on the ground";
+            return r;
+        }
+        r.value = *fastest;
+        const std::string what = "the payload comes down at " + short_number(*fastest) + " m/s" + in_scenario(scenario) +
+                                 ", after " + short_number(when / 60.0) + " min";
+        if (*fastest > max) {
+            warn(what + "; faster than " + short_number(max) + " m/s, it may be damaged, or do damage. A larger parachute helps");
         } else {
             r.message = what;
         }

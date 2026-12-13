@@ -221,9 +221,9 @@ struct BuiltinWarning {
 [[nodiscard]] std::vector<TemplateWarning> design_warnings(const Template& t, const json& extension_warnings,
                                                            std::vector<Problem>& problems);
 
-/// The phase whose end a flight is to note the speed at, for the speed leaving the rail;
-/// empty if none.
-[[nodiscard]] std::string warning_phase(const std::vector<TemplateWarning>& warnings);
+/// The phases whose start and end a flight is to note, for the warnings that read them: the
+/// speed leaving the rail, the rate of a balloon's ascent.
+[[nodiscard]] std::vector<std::string> warning_phases(const std::vector<TemplateWarning>& warnings);
 
 /// What one warning found: "ok", "warning" or "not checked", and what it means.
 struct WarningResult {

@@ -1,0 +1,9 @@
+# Made-up drag coefficient of the template's starting balloon, on the area of a sphere of its
+# volume, against the Reynolds number: high below the drag crisis, which the balloon passes
+# through as the air thins, and low above it.
+reynolds_number,cd
+0,0.45
+200000,0.45
+300000,0.4
+400000,0.25
+1000000,0.25

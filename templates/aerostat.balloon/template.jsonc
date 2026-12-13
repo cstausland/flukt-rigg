@@ -1,0 +1,107 @@
+// The template of a sounding balloon: a latex balloon that lifts a payload until it bursts, and
+// the payload's descent on a parachute (docs/templates.md).
+{
+  "format_version": 1,
+  "kind": "rigg.template",
+  "name": "aerostat.balloon",
+  "version": 1,
+  "title": "Sounding balloon",
+  "description": "A latex balloon filled with helium or hydrogen that lifts a payload on a line until it bursts, and the payload's descent on a parachute. The balloon grows as the air thins, its drag is a table of the Reynolds number, and it carries air with it; the balloon, the line and the payload fly as one body, with the gas at the air's temperature.",
+
+  "vehicle": "vehicle.jsonc",
+  "scenarios": {
+    "flight": { "file": "scenarios/flight.jsonc",
+                "description": "From a launch site through a wind, to the burst and the landing" },
+    "landing_area": { "file": "scenarios/landing_area.jsonc",
+                      "description": "A Monte Carlo study of the same flight, for the area where the payload lands" }
+  },
+
+  // What the user fills in. Each slot is a variable of the vehicle file, which holds a number or
+  // names a table (docs/templates.md).
+  "slots": {
+    "gas_constant": { "title": "Gas constant of the lifting gas", "unit": "J/(kg K)",
+                      "description": "Specific gas constant of the gas in the balloon: helium 2077.1, hydrogen 4124.2, or a mixture's, the universal gas constant over its molar mass" },
+    "free_lift": { "title": "Free lift", "unit": "kg",
+                   "description": "Lift at launch beyond the weight of the balloon and its payload, as a mass: the neck lift less the payload's mass. The mass of the gas follows from it, whatever the weather where the balloon is filled" },
+    "envelope_mass": { "title": "Envelope's mass", "unit": "kg",
+                       "description": "Mass of the empty balloon, as its maker gives it" },
+    "burst_diameter": { "title": "Burst diameter", "unit": "m",
+                        "description": "Diameter at which the balloon bursts, as its maker gives it: the diameter of a sphere of the gas's volume" },
+    "remains_fraction": { "title": "Remains after the burst", "unit": "1",
+                          "description": "Fraction of the envelope's mass that stays on the line after the burst and comes down with the payload" },
+    "payload_mass": { "title": "Payload's mass", "unit": "kg",
+                      "description": "Mass of everything below the balloon: the payload, the parachute and the line" },
+    "payload_drag_area": { "title": "Payload's drag area", "unit": "m^2",
+                           "description": "Drag area CdS of the payload and the line, and of the parachute folded, on the way up; the parachute's own on the way down" },
+    "cd": { "title": "Balloon's drag coefficient", "unit": "1", "inputs": ["reynolds_number"],
+            "description": "Drag coefficient of the balloon on the area of a sphere of the gas's volume, against the Reynolds number (the variable reynolds_number: the air's density times the airspeed times the diameter, over the air's viscosity)" },
+    "added_mass_coefficient": { "title": "Added mass coefficient", "unit": "1",
+                                "description": "Mass of the air the balloon carries along each axis, as a fraction of the air it displaces: a half for a sphere" },
+    "parachute_drag_area": { "title": "Parachute's drag area", "unit": "m^2",
+                             "description": "Drag area CdS of the open parachute; zero for none" },
+    "parachute_fill_time": { "title": "Parachute's fill time", "unit": "s",
+                             "description": "Time the parachute takes to fill once the payload falls, after the burst or a cut-down" }
+  },
+
+  // What rigg check warns of, with the limits: a balloon that may not fly as meant. A vehicle
+  // file can change the limits, or turn the warnings off, in its extension's "warnings".
+  "warnings": {
+    "free_lift": { "min": 0 },
+    "ascent_rate": { "min": 3, "max": 8, "phase": "ascent" },
+    "landing_speed": { "max": 6 }
+  },
+
+  // The layout the slots rely on. A vehicle file that breaks one of these no longer fits.
+  "rules": [
+    { "at": "/kind", "equals": "vehicle" },
+    { "at": "/setup/motion", "equals": "6dof", "why": "the added mass of the air the balloon carries needs six degrees of freedom" },
+    { "at": "/setup/variables/gas_mass",
+      "equals": "(lift_factor * free_lift + envelope_mass + payload_mass) / (gas_constant / 287.0530720470647 - 1)",
+      "why": "the mass of the gas follows from the free lift: the gas's buoyancy less its weight is its mass times (R_gas / R_air - 1) g" },
+    { "at": "/setup/variables/volume", "equals": "gas_mass * gas_constant * air_temperature / air_pressure",
+      "why": "the gas is at the air's temperature and pressure" },
+    { "at": "/setup/variables/air_density", "equals": "air_pressure / (287.0530720470647 * air_temperature)",
+      "why": "the air's density, for the Reynolds number" },
+    { "at": "/setup/variables/diameter", "equals": "(6 * volume / pi)^(1/3)", "why": "the balloon is a sphere of the gas's volume" },
+    { "at": "/setup/variables/viscosity", "equals": "1.458e-6 * air_temperature^1.5 / (air_temperature + 110.4)",
+      "why": "the air's viscosity by Sutherland's law, as the US Standard Atmosphere 1976 gives it" },
+    { "at": "/setup/variables/reynolds_number", "equals": "air_density * aero.airspeed * diameter / viscosity",
+      "why": "the slot cd is a table of the Reynolds number" },
+    { "at": "/setup/vehicle/mass", "equals": "payload_mass + envelope_left * envelope_mass + gas_left * gas_mass",
+      "why": "the balloon, the gas and the payload fly as one body, and the descent keeps only the payload and the envelope's remains" },
+    { "at": "/setup/variables/envelope_left", "equals": { "initial": 1.0 },
+      "why": "the fraction of the envelope on the line, which the descent's phases set" },
+    { "at": "/setup/variables/gas_left", "equals": { "initial": 1.0 },
+      "why": "the fraction of the gas on the line, which the descent's phases set" },
+
+    { "at": "/setup/models/lift/type", "equals": "buoyancy" },
+    { "at": "/setup/models/lift/volume", "equals": "volume", "why": "the balloon displaces the gas's volume" },
+    { "at": "/setup/models/drag/type", "equals": "drag_only" },
+    { "at": "/setup/models/drag/cd", "equals": "cd_factor * cd", "why": "the balloon's drag reads the slot cd" },
+    { "at": "/setup/models/drag/reference_area", "equals": "pi * diameter^2 / 4",
+      "why": "the slot cd is on the area of a sphere of the gas's volume" },
+    { "at": "/setup/models/payload_drag/type", "equals": "drag_only" },
+    { "at": "/setup/models/payload_drag/cd", "equals": 1 },
+    { "at": "/setup/models/payload_drag/reference_area", "equals": "payload_drag_area",
+      "why": "the payload's drag is the slot payload_drag_area" },
+    { "at": "/setup/models/carried_air/type", "equals": "added_mass" },
+    { "at": "/setup/models/carried_air/mass",
+      "equals": ["added_mass_coefficient * lift.displaced_mass", "added_mass_coefficient * lift.displaced_mass",
+                 "added_mass_coefficient * lift.displaced_mass"],
+      "why": "the balloon carries the air of the slot added_mass_coefficient" },
+    { "at": "/setup/models/parachute/type", "equals": "parachute" },
+    { "at": "/setup/models/parachute/drag_area", "equals": "parachute_factor * parachute_drag_area",
+      "why": "the parachute's drag area is the slot parachute_drag_area" },
+    { "at": "/setup/models/parachute/fill_time", "equals": "parachute_fill_time",
+      "why": "the parachute fills in the slot parachute_fill_time" },
+
+    { "at": "/parameters/lift_factor", "exists": true },
+    { "at": "/parameters/burst_factor", "exists": true },
+    { "at": "/parameters/cd_factor", "exists": true },
+    { "at": "/parameters/parachute_factor", "exists": true },
+    { "at": "/inputs/air_temperature", "exists": true },
+    { "at": "/inputs/air_pressure", "exists": true },
+    { "at": "/inputs/cut_down_time", "exists": true },
+    { "at": "/inputs/cut_down_altitude", "exists": true }
+  ]
+}
