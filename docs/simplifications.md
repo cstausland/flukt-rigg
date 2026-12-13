@@ -325,3 +325,81 @@ The template lays out a launcher as most launcher studies and JSBSim do. The che
 **Why acceptable.** Most small launchers, and the upper parts of large ones, are stages in series.
 
 **What would remove it.** Boosters as a second list in a later version (`docs/design.md`, section 19).
+
+## aerostat.balloon
+
+The template lays out a sounding balloon as ASTRA and Flukt's example weather balloon do. The check against that example is in `docs/validation.md`.
+
+### The gas is at the air's temperature and pressure
+
+**What.** The gas in the balloon has the air's temperature and pressure at every moment, so its volume follows from the gas law. The sun warming the gas, the gas cooling as it expands faster than heat flows in, and the latex's own tension, which keeps the gas a little above the air's pressure, are left out. So is the gas lost through the latex.
+
+**Effect.** Each kelvin that the gas is warmer than the air at 220 K swells the balloon by 0.45 %. For the starting balloon that adds 17 g of lift, 2.2 % of its free lift, and 1.1 % to its rate of ascent; it bursts a little lower.
+
+**Why acceptable.** The rate of ascent is set by the free lift a crew fills to, which itself is uncertain by more than that; the starting balloon's free lift has an uncertainty of 3 %. ASTRA and Flukt's example make the same choice.
+
+**What would remove it.** A thermal model of the gas and the envelope, with the sunlight, the Earth's infrared and convection, as NASA's BalloonAscent and SABAT have. It is needed for zero-pressure and superpressure balloons, which a later version may add (`docs/design.md`, section 20).
+
+### The burst is at a diameter
+
+**What.** The balloon bursts when the diameter of a sphere of its volume reaches the burst diameter, and not before. The diameter has an uncertainty, normal with a spread of 8 %, which Monte Carlo studies draw. ASTRA draws it from a Weibull distribution fitted to flights, whose spread is 9 % and which is skewed towards early bursts.
+
+**Effect.** A spread of 8 % in the diameter is 26 % in the volume. In the stratosphere, where the pressure falls by a factor e in about 6.5 km, that spreads the burst's altitude by about 1.5 km. A normal distribution has fewer very early bursts than the fitted one.
+
+**Why acceptable.** A latex balloon's burst is not predictable flight by flight, and makers give a burst diameter. The spread is a parameter, so a user can widen or narrow it.
+
+**What would remove it.** A Weibull distribution for the parameter, if Flukt adds one.
+
+### The drag is a sphere's, and the payload's is constant
+
+**What.** The balloon's drag is a coefficient over the Reynolds number on the area of a sphere of its volume. The payload's drag is a constant drag area. Both act at the centre of mass, against the air's velocity there. The balloon's wake around the payload, the lift of a balloon that is not round, and the swing of the payload on its line are left out. The air the balloon carries with it is half the air it displaces, in every direction, as a sphere's is.
+
+**Effect.** A real balloon is not a sphere, and it oscillates and spins as it rises, so its drag scatters from flight to flight around any curve of the Reynolds number. The template leaves that to the coefficient's uncertainty of 10 %.
+
+**Why acceptable.** A curve of the Reynolds number fitted to flights is the established model: ASTRA's and Gallice and others' are both such curves.
+
+**What would remove it.** A drag coefficient fitted to the user's own flights, which a table of the slot `cd` takes.
+
+### One body, without a pendulum
+
+**What.** The balloon, the line and the payload are one rigid body in six degrees of freedom, with no moments, so the attitude stays as it starts. After the burst, the payload and the parachute are one rigid body too, carrying a fraction of the envelope as mass but not as drag.
+
+**Effect.** The payload's swing under the balloon, which a radiosonde's measured winds must allow for, is missing. The remains of the envelope add a little drag to the descent, which the template leaves out.
+
+**Why acceptable.** The swing stays within the length of the line, some tens of metres, which does not matter to where the payload lands. The remains' drag is small next to the parachute's, and ASTRA leaves it out as well.
+
+**What would remove it.** Two bodies joined by a line, which Flukt does not have.
+
+## Importing a sounding
+
+`rigg import` puts a sounding's wind and air into a scenario (`docs/user_guide.md`, "Importing a sounding"). It is used for balloons, and can be used for any vehicle.
+
+### The wind changes with height only
+
+**What.** The sounding gives the wind at one place and one time, so the scenario's wind changes with altitude but not with place or time. Above the sounding's top the wind stays as it is there, and below its bottom as it is there. The vertical wind is zero. A radiosonde drifts tens of kilometres as it rises, and its sounding mixes the wind of those places.
+
+**Effect.** A balloon's flight lasts two to three hours and drifts tens to over a hundred kilometres, through weather that moves and changes. The further the balloon drifts, and the longer after the sounding it flies, the more the wind it meets differs from the sounding's.
+
+**Why acceptable.** One sounding, or one forecast at the launch site, is how flight planners such as ASTRA start, and what launch crews have.
+
+**What would remove it.** The wind of a forecast in four dimensions, such as GFS, which ASTRA downloads; Flukt would need tables of four inputs for it.
+
+### Heights above sea level are taken as altitudes
+
+**What.** The sounding's heights are taken as altitudes above the ellipsoid, which the tables are over (`geo.altitude`). Soundings give heights above mean sea level, which differs from the ellipsoid by the geoid's height, up to 100 m. Geopotential heights are converted to geometric ones only if the user says the heights are geopotential, as many soundings' are.
+
+**Effect.** Where the geoid stands about 40 m above the ellipsoid, as in southern Norway, the wind and the air are those 40 m lower. Geopotential heights taken as geometric put the air 140 m too low at 30 km.
+
+**Why acceptable.** The wind and the air change little over 40 m, much less than a sounding's own error.
+
+**What would remove it.** A geoid model, which Flukt does not have.
+
+### The air is dry, and the standard atmosphere above the sounding
+
+**What.** The air has the sounding's pressure and temperature, and the gas constant of dry air. Humidity, which makes air lighter, is left out. Above the sounding's top the air is the US Standard Atmosphere 1976, its temperature shifted to meet the sounding's at the top and the shift fading out over 10 km, with the pressure from the hydrostatic equation. That way the pressure and the temperature are continuous at the top, and above 10 km over the top the temperature is the standard's.
+
+**Effect.** Air at 30 degrees C and 70 % relative humidity is 1 % lighter than dry air at the same pressure and temperature; a balloon's lift is 1 % less there, near the ground only. Above the sounding's top the air is the standard's, not the day's: a balloon that rises above the sounding bursts where the standard atmosphere would swell it to its burst diameter.
+
+**Why acceptable.** A sounding's humidity matters to the lift only in warm, humid air near the ground. The virtual temperature, which takes the humidity into account, can be given as the temperature. A radiosonde's sounding ends where its own balloon burst, often near 30 km, so another balloon's flight seldom goes far above it.
+
+**What would remove it.** A column of humidity, from which Rigg would write the virtual temperature.

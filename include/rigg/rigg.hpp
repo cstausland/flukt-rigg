@@ -9,6 +9,7 @@
 #include <rigg/lists.hpp>
 #include <rigg/methods.hpp>
 #include <rigg/slots.hpp>
+#include <rigg/sounding.hpp>
 #include <rigg/templates.hpp>
 
 #include <string_view>

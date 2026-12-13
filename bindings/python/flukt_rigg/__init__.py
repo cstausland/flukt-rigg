@@ -31,7 +31,7 @@ from ._flukt_rigg import Document, Error, __version__, flukt_version  # noqa: F4
 from . import _flukt_rigg as _core
 
 __all__ = ["Document", "Error", "__version__", "flukt_version", "templates", "template", "new", "check",
-           "adopt", "update", "import_table", "fill", "unfill", "add", "remove", "inputs", "example_inputs",
+           "adopt", "update", "import_table", "import_sounding", "fill", "unfill", "add", "remove", "inputs", "example_inputs",
            "generate"]
 
 
@@ -130,6 +130,36 @@ def import_table(vehicle, table, slot, *, inputs=None, factor=None, id=None, col
                "forward": forward, "out_of_range": out_of_range, "place": place, "overwrite": overwrite,
                "fill": fill, "phase": phase, "profile": profile, "mode": mode}
     return _core.import_table(_os.fspath(vehicle), _os.fspath(table), options, _folders(templates))
+
+
+def import_sounding(scenario, sounding, *, id=None, columns=None, units=None, geopotential=False,
+                    place="automatic", overwrite=False):
+    """Puts the sounding in the CSV file `sounding` into the scenario: the wind and the air over
+    the altitude at one place (docs/user_guide.md, "Importing a sounding"). The sounding has a
+    column of heights and the wind's speed and direction (where it blows from) or its north and
+    east parts, and if it has them, the air's pressure and temperature. The wind becomes the
+    scenario's variables wind_north and wind_east, which Flukt's ned wind reads; the air its
+    variables sounding_pressure and sounding_temperature, joined to the US Standard Atmosphere
+    1976 above the sounding's top, which Flukt's custom atmosphere reads.
+
+    - `id`: the start of the names of the tables' files, data/<id>_wind_north.csv and the
+      others; from the sounding file's name if not given.
+    - `columns`: the column of each quantity, where the headings do not say:
+      {"height": "Z", "speed": "FF"}. The quantities are "height", "pressure", "temperature",
+      "speed", "direction", "north" and "east".
+    - `units`: the unit of each quantity, as Flukt writes units, where the headings do not say:
+      {"height": "ft", "pressure": "hPa", "temperature": "degC", "speed": "kt"}. Otherwise SI,
+      and degrees for the direction.
+    - `geopotential`: the heights are geopotential; Rigg converts them to geometric altitudes.
+    - `place`: "automatic" (in the scenario up to ten points, else in files beside it),
+      "inline" or "file".
+    - `overwrite`: replace the tables' files if they are there with other tables.
+
+    Returns {"id", "points", "bottom", "top", "wind", "air", "columns", "variables", "files",
+    "conversions", "changes", "notes"}."""
+    options = {"id": id, "columns": columns, "units": units, "geopotential": geopotential, "place": place,
+               "overwrite": overwrite}
+    return _core.import_sounding(_os.fspath(scenario), _os.fspath(sounding), options)
 
 
 def fill(vehicle, slot, value, *, phase=None, profile=None, mode=None, templates=None):

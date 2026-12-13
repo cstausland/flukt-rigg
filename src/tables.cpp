@@ -30,13 +30,10 @@ bool names(const std::string& heading, const std::string& variable) {
     return h == lower(variable) || h == lower(short_name(variable));
 }
 
-struct Row {
-    std::vector<std::string> cells;
-    int line = 0;
-};
+} // namespace
 
-std::vector<Row> csv_rows(const std::string& text) {
-    std::vector<Row> rows;
+std::vector<CsvRow> csv_rows(const std::string& text) {
+    std::vector<CsvRow> rows;
     int line_number = 0;
     std::size_t start = 0;
     while (start <= text.size()) {
@@ -47,7 +44,7 @@ std::vector<Row> csv_rows(const std::string& text) {
         if (line.empty() || line[0] == '#') {
             continue;
         }
-        Row row;
+        CsvRow row;
         row.line = line_number;
         std::size_t f = 0;
         while (f <= line.size()) {
@@ -64,6 +61,8 @@ std::vector<Row> csv_rows(const std::string& text) {
     return rows;
 }
 
+namespace {
+
 bool all_numbers(const std::vector<std::string>& cells, std::size_t from) {
     double x = 0.0;
     for (std::size_t i = from; i < cells.size(); ++i) {
@@ -74,7 +73,7 @@ bool all_numbers(const std::vector<std::string>& cells, std::size_t from) {
     return true;
 }
 
-double cell_number(const Row& row, std::size_t i, const std::string& source) {
+double cell_number(const CsvRow& row, std::size_t i, const std::string& source) {
     double x = 0.0;
     if (i >= row.cells.size() || !parse_number(row.cells[i], x)) {
         throw Error(source + ":" + std::to_string(row.line) + ": \"" + (i < row.cells.size() ? row.cells[i] : "") +
@@ -94,17 +93,17 @@ void check_increasing(const std::vector<double>& axis, const std::string& what, 
 
 /// A grid as Flukt reads one: the first row a corner cell and the second input's points, then a
 /// row for each point of the first input.
-TableN read_grid(const std::vector<Row>& rows, const std::string& source, const std::vector<std::string>& inputs) {
+TableN read_grid(const std::vector<CsvRow>& rows, const std::string& source, const std::vector<std::string>& inputs) {
     TableN t;
     t.input_columns = {"rows", "columns"};
     t.value_column = "cells";
     t.axes.resize(2);
-    const Row& first = rows.front();
+    const CsvRow& first = rows.front();
     for (std::size_t c = 1; c < first.cells.size(); ++c) {
         t.axes[1].push_back(cell_number(first, c, source));
     }
     for (std::size_t r = 1; r < rows.size(); ++r) {
-        const Row& row = rows[r];
+        const CsvRow& row = rows[r];
         if (row.cells.size() != first.cells.size()) {
             throw Error(source + ":" + std::to_string(row.line) + ": expected " + std::to_string(first.cells.size()) +
                         " columns like the first row, found " + std::to_string(row.cells.size()));
@@ -232,11 +231,11 @@ std::string sum_text(const std::vector<Term>& terms) {
 TableN read_table(const std::string& text, const std::string& source, std::vector<std::string>& inputs,
                   const std::vector<std::string>& allowed, const std::string& input_column,
                   const std::string& value_column, const std::string& preferred) {
-    const std::vector<Row> rows = csv_rows(text);
+    const std::vector<CsvRow> rows = csv_rows(text);
     if (rows.size() < 2) {
         throw Error(source + ": a table needs at least two rows");
     }
-    const Row& first = rows.front();
+    const CsvRow& first = rows.front();
     const bool header = !all_numbers(first.cells, 0);
 
     // A grid: a corner cell, then numbers. The corner cell may name the inputs, the rows' and
@@ -363,7 +362,7 @@ TableN read_table(const std::string& text, const std::string& source, std::vecto
     std::vector<std::set<double>> points(inputs.size());
     std::map<std::vector<double>, std::pair<double, int>> cells;
     for (std::size_t r = header ? 1 : 0; r < rows.size(); ++r) {
-        const Row& row = rows[r];
+        const CsvRow& row = rows[r];
         if (row.cells.size() != headings.size()) {
             throw Error(source + ":" + std::to_string(row.line) + ": expected " + std::to_string(headings.size()) +
                         " columns, found " + std::to_string(row.cells.size()));

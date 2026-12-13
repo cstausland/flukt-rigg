@@ -189,3 +189,15 @@ if(NOT launcher_after STREQUAL launcher_before)
     message(FATAL_ERROR "rigg remove stage did not give back the vehicle file as it was before rigg add stage")
 endif()
 rigg_run(0 "a scenario flying launcher/vehicle\\.jsonc\nFlukt: accepts it; it ran to 600 s [(]stop condition" check launcher/scenarios/orbit_3dof.jsonc --run)
+
+# The sounding balloon, and a sounding put into its scenario's wind and air.
+rigg_run(0 "aerostat\\.balloon +version 1 +Sounding balloon" templates)
+rigg_run(0 "Wrote 4 files from the template aerostat\\.balloon" new balloon --template aerostat.balloon)
+file(WRITE "${WORK_DIR}/day.csv" "PRES,HGHT,TEMP,DRCT,SKNT\nhPa,m,C,deg,knot\n985.0,200,15.0,270,10\n900.0,1000,10.0,180,20\n500.0,5600,-20.0,225,40\n260.0,10000,-50.0,250,60\n120.0,15000,-56.5,250,60\n")
+rigg_run(0 "Imported the sounding day: the wind and the air at 5 heights, from 200 m to 15000 m\\.\n  read: height from \"HGHT\", pressure from \"PRES\", temperature from \"TEMP\", speed from \"SKNT\", direction from \"DRCT\"\n  converted: the pressure from hPa to Pa\n.*Wrote the tables data/day_pressure\\.csv and data/day_temperature\\.csv beside it\\.\nChanged the scenario: the atmosphere, us1976 before, is Flukt's custom atmosphere now"
+         import balloon/scenarios/flight.jsonc day.csv)
+rigg_run(2 "--column takes <quantity>=<name>, separated by commas, not \"HGHT\"" import balloon/scenarios/flight.jsonc day.csv --column HGHT)
+rigg_run(1 "a sounding has no quantity \"hight\"; did you mean \"height\"" import balloon/scenarios/flight.jsonc day.csv --column hight=HGHT)
+rigg_run(2 "rigg import needs --slot" import balloon/vehicle.jsonc day.csv)
+rigg_run(0 "a scenario flying balloon/vehicle\\.jsonc\nFlukt: accepts it.*ascent_rate +ok: the balloon rises at [0-9.]+ m/s on average"
+         check balloon/scenarios/flight.jsonc --run)

@@ -169,6 +169,12 @@ PYBIND11_MODULE(_flukt_rigg, m) {
         return to_python(rigg::import_table(vehicle, table, catalogue(folders), files, o).to_json());
     });
 
+    m.def("import_sounding", [](const std::string& scenario, const std::string& sounding, py::handle options) {
+        rigg::DiskFiles files;
+        const rigg::SoundingOptions o = rigg::SoundingOptions::from_json(from_python<json>(options));
+        return to_python(rigg::import_sounding(scenario, sounding, files, o).to_json());
+    });
+
     m.def("fill", [](const std::string& vehicle, const std::string& slot, py::handle value, py::handle where,
                      const std::vector<std::string>& folders) {
         rigg::DiskFiles files;

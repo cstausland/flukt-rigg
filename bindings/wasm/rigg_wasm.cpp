@@ -47,6 +47,8 @@ EMSCRIPTEN_DECLARE_VAL_TYPE(TemplateInfo)
 EMSCRIPTEN_DECLARE_VAL_TYPE(Paths)
 EMSCRIPTEN_DECLARE_VAL_TYPE(CheckReport)
 EMSCRIPTEN_DECLARE_VAL_TYPE(ImportResult)
+EMSCRIPTEN_DECLARE_VAL_TYPE(SoundingOptions)
+EMSCRIPTEN_DECLARE_VAL_TYPE(SoundingResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(FillResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(AddOptions)
 EMSCRIPTEN_DECLARE_VAL_TYPE(MemberResult)
@@ -266,6 +268,21 @@ ImportResult import_table(const std::string& vehicle, const std::string& table, 
     });
 }
 
+SoundingResult import_sounding(const std::string& scenario, const std::string& sounding, Files files,
+                               SoundingOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        JsFiles js(files);
+        const rigg::SoundingResult r =
+            rigg::import_sounding(scenario, sounding, js.files(), rigg::SoundingOptions::from_json(o));
+        js.write_back();
+        return SoundingResult(to_val(r.to_json()));
+    });
+}
+SoundingResult import_sounding_only(const std::string& scenario, const std::string& sounding, Files files) {
+    return import_sounding(scenario, sounding, files, SoundingOptions(val::undefined()));
+}
+
 /// The place to fill at: the options without "templates".
 json fill_place(const json& o) {
     json where = o;
@@ -479,6 +496,13 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "{ id: string; file: string; points: number; input: string; input_min: number; input_max: number; "
         "inputs: { input: string; min: number; max: number }[]; term?: string; "
         "conversions: string[]; filled: { places: string[]; changes: string[] } }");
+    register_type<SoundingOptions>(
+        "{ id?: string; columns?: Record<string, string>; units?: Record<string, string>; geopotential?: boolean; "
+        "place?: \"automatic\" | \"inline\" | \"file\"; overwrite?: boolean } | undefined");
+    register_type<SoundingResult>(
+        "{ id: string; points: number; bottom: number; top: number; wind: boolean; air: boolean; "
+        "columns: Record<string, string>; variables: string[]; files: string[]; conversions: string[]; "
+        "changes: string[]; notes: string[] }");
     register_type<FillResult>("{ places: string[]; changes: string[] }");
     register_type<AddOptions>("{ kind?: string; choices?: Record<string, string>; templates?: string[] } | undefined");
     register_type<MemberResult>("{ list: string; name: string; kind: string; places: string[]; slots: string[] }");
@@ -509,6 +533,8 @@ EMSCRIPTEN_BINDINGS(rigg) {
     function("update", &update);
     function("update", &update_only);
     function("importTable", &import_table);
+    function("importSounding", &import_sounding);
+    function("importSounding", &import_sounding_only);
     function("fill", &fill);
     function("fill", &fill_only);
     function("unfill", &unfill);

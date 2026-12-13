@@ -94,6 +94,24 @@ struct Term {
 [[nodiscard]] std::string term_text(const std::string& factor, const std::string& name);
 [[nodiscard]] std::string sum_text(const std::vector<Term>& terms);
 
+/// A line of a CSV file: its cells, without the spaces around them, and its number (from 1).
+struct CsvRow {
+    std::vector<std::string> cells;
+    int line = 0;
+};
+
+/// The lines of a CSV file, as Flukt reads tables: without empty lines and comments (lines
+/// starting with '#'), and without empty cells at the ends of lines.
+[[nodiscard]] std::vector<CsvRow> csv_rows(const std::string& text);
+
+/// Checks that an object of options from a front end has only known keys; rigg::Error, naming
+/// `what` and the closest key, for another.
+void check_option_keys(const json& j, const std::vector<std::string>& known, const std::string& what);
+/// An option's text, empty if not given; rigg::Error if it is not text.
+[[nodiscard]] std::string option_text(const json& j, const char* key, const std::string& what);
+/// An option that is true or false, false if not given.
+[[nodiscard]] bool option_flag(const json& j, const char* key, const std::string& what);
+
 /// A table of any number of inputs: its axes, and its values with the last input's varying
 /// fastest, as Flukt lays them out.
 struct TableN {

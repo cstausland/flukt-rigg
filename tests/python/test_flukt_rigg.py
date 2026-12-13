@@ -74,6 +74,26 @@ def test_import_and_fill(design, tmp_path):
         rigg.import_table(design / "vehicle.jsonc", table, slot="cna", reference_area="200 cm")
 
 
+def test_sounding(tmp_path):
+    rigg.new(tmp_path / "balloon", template="aerostat.balloon")
+    scenario = tmp_path / "balloon" / "scenarios" / "flight.jsonc"
+    sounding = tmp_path / "day.csv"
+    sounding.write_text("Z,P,T,FF,DD\n200,985,15,10,270\n1000,900,10,20,180\n15000,120,-56.5,60,250\n",
+                        encoding="utf-8")
+    result = rigg.import_sounding(scenario, sounding,
+                                  columns={"height": "Z", "speed": "FF", "direction": "DD"},
+                                  units={"pressure": "hPa", "temperature": "degC", "speed": "kt"})
+    assert result["wind"] and result["air"] and result["points"] == 3
+    assert result["columns"] == {"height": "Z", "pressure": "P", "temperature": "T", "speed": "FF", "direction": "DD"}
+    assert result["files"] == ["data/day_pressure.csv", "data/day_temperature.csv"]
+    doc = rigg.Document(scenario.read_text(encoding="utf-8"))
+    assert doc.get("/setup/variables/wind_east/table/values")[0] == pytest.approx(10 * 1852 / 3600)
+    assert doc.get("/setup/models/atmosphere/type") == "custom"
+    assert rigg.check(scenario, run=True)["flukt"]["passed"]
+    with pytest.raises(rigg.Error, match='"place" is "automatic", "inline" or "file"'):
+        rigg.import_sounding(scenario, sounding, place="here")
+
+
 def test_positions_from_another_origin(design, tmp_path):
     table = tmp_path / "cp.csv"
     table.write_text("mach,cp\n0,-400\n0.8,-420\n", encoding="utf-8")

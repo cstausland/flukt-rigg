@@ -92,6 +92,21 @@ test("tables in files of their own, and bytes", () => {
     assert.ok(files["motor.csv"] instanceof Uint8Array);   // unchanged files stay as they were given
 });
 
+test("a sounding into a balloon's scenario", () => {
+    const files = {};
+    rigg.create("aerostat.balloon", "balloon", files);
+    files["day.csv"] = "HGHT,PRES,TEMP,SKNT,DRCT\nm,hPa,C,knot,deg\n200,985,15,10,270\n1000,900,10,20,180\n15000,120,-56.5,60,250\n";
+    const r = rigg.importSounding("balloon/scenarios/flight.jsonc", "day.csv", files);
+    assert.equal(r.points, 3);
+    assert.deepEqual(r.files, ["data/day_pressure.csv", "data/day_temperature.csv"]);
+    assert.match(files["balloon/scenarios/data/day_pressure.csv"], /^# Imported by Rigg from \.\.\/\.\.\/day\.csv/);
+    const doc = new rigg.Document(files["balloon/scenarios/flight.jsonc"], "flight.jsonc");
+    assert.equal(doc.get("/setup/models/atmosphere/type"), "custom");
+    assert.ok(Math.abs(doc.get("/setup/variables/wind_east/table/values")[0] - 10 * 1852 / 3600) < 1e-9);
+    assert.throws(() => rigg.importSounding("balloon/scenarios/flight.jsonc", "day.csv", files, { colour: "red" }),
+        /unknown option "colour"/);
+});
+
 test("an aircraft: terms of sums, and tables of several inputs", () => {
     const files = {};
     rigg.create("aircraft.tables", "jet", files);

@@ -8,9 +8,11 @@
 #include <flukt/version.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -74,6 +76,16 @@ void usage(std::FILE* out) {
                  "      aft of the vehicle's reference point, and whether forward. --fill also\n"
                  "      fills the slot with it, or adds the term to the sum. See templates.md,\n"
                  "      \"Importing tables\".\n"
+                 "  rigg import <scenario> <sounding file> [--id <id>] [--column <quantity>=<name>,...]\n"
+                 "              [--unit <quantity>=<unit>,...] [--geopotential] [--inline | --file] [--overwrite]\n"
+                 "      Puts a sounding (CSV) into a scenario: the wind's speed and direction, or its\n"
+                 "      north and east parts, and the air's pressure and temperature, against the\n"
+                 "      height. The wind becomes Flukt's ned wind of tables of the altitude, the air\n"
+                 "      its custom atmosphere, with the standard atmosphere above the sounding's top.\n"
+                 "      The quantities are height, pressure, temperature, speed, direction, north and\n"
+                 "      east: --column names their columns where the headings do not say, --unit\n"
+                 "      their units (speed=kt,pressure=hPa,temperature=degC). --geopotential: the\n"
+                 "      heights are geopotential. See the user guide, \"Importing a sounding\".\n"
                  "  rigg fill <vehicle file> <slot> <table ID or number>\n"
                  "            [--phase <name> [--profile <name>] | --mode <name>]\n"
                  "  rigg fill <vehicle file> <slot> --reset (--phase <name> [--profile <name>] | --mode <name>)\n"
@@ -128,7 +140,8 @@ const std::vector<std::string_view> value_options{
 // time adds to the list. Any other option given twice is an error.
 const std::vector<std::string_view> list_options{"--inputs", "--input-unit", "--negate", "--method", "--slots", "--choose"};
 const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
-                                                 "--inline", "--file", "--fill", "--reset", "--example", "--force"};
+                                                 "--inline", "--file", "--fill", "--reset", "--example", "--force",
+                                                 "--geopotential"};
 
 struct Args {
     std::string command;
@@ -708,7 +721,85 @@ void print_fill(const rigg::FillResult& r, const std::string& slot, const json& 
     }
 }
 
+/// "<quantity>=<text>,..." as a map, for the options of a sounding.
+std::map<std::string, std::string> pairs(const std::string& option, const std::string& text) {
+    std::map<std::string, std::string> out;
+    for (const std::string& item : names(text)) {
+        const std::size_t equals = item.find('=');
+        if (equals == std::string::npos || equals == 0 || equals + 1 == item.size()) {
+            throw UsageError(option + " takes <quantity>=<" + (option == "--unit" ? "unit" : "name") + ">, separated by "
+                             "commas, not \"" + item + "\"");
+        }
+        out[item.substr(0, equals)] = item.substr(equals + 1);
+    }
+    return out;
+}
+
+int command_import_sounding(const Args& a, rigg::Files& files) {
+    allow(a, {"--id", "--column", "--unit", "--geopotential", "--inline", "--file", "--overwrite"}, 2);
+    if (a.flag("--inline") && a.flag("--file")) {
+        throw UsageError("give --inline or --file, not both");
+    }
+    rigg::SoundingOptions o;
+    o.id = a.value("--id");
+    o.columns = pairs("--column", a.value("--column"));
+    o.units = pairs("--unit", a.value("--unit"));
+    o.geopotential = a.flag("--geopotential");
+    o.place = a.flag("--inline") ? rigg::ImportOptions::Place::inline_table
+              : a.flag("--file") ? rigg::ImportOptions::Place::file
+                                 : rigg::ImportOptions::Place::automatic;
+    o.overwrite = a.flag("--overwrite");
+    const rigg::SoundingResult r = rigg::import_sounding(a.positional[0], a.positional[1], files, o);
+    std::string what = r.wind && r.air ? "the wind and the air" : r.wind ? "the wind" : "the air";
+    std::printf("Imported the sounding %s: %s at %zu heights, from %s m to %s m.\n", r.id.c_str(), what.c_str(), r.points,
+                number(std::round(r.bottom)).c_str(), number(std::round(r.top)).c_str());
+    std::string read;
+    for (const char* quantity : {"height", "pressure", "temperature", "speed", "direction", "north", "east"}) {
+        if (const auto column = r.columns.find(quantity); column != r.columns.end()) {
+            read += (read.empty() ? "" : ", ") + std::string(quantity) + " from \"" + column->second + "\"";
+        }
+    }
+    std::printf("  read: %s\n", read.c_str());
+    for (const std::string& conversion : r.conversions) {
+        std::printf("  converted: %s\n", conversion.c_str());
+    }
+    std::string files_text;
+    for (std::size_t k = 0; k < r.files.size(); ++k) {
+        files_text += (k == 0 ? "" : k + 1 == r.files.size() ? " and " : ", ") + r.files[k];
+    }
+    std::string variables;
+    for (std::size_t k = 0; k < r.variables.size(); ++k) {
+        variables += (k == 0 ? "" : k + 1 == r.variables.size() ? " and " : ", ") + r.variables[k];
+    }
+    std::printf("Set the scenario's variables %s, tables of the altitude.\n", variables.c_str());
+    if (!r.files.empty()) {
+        std::printf("Wrote the tables %s beside it.\n", files_text.c_str());
+    }
+    for (const std::string& change : r.changes) {
+        std::printf("Changed the scenario: %s.\n", change.c_str());
+    }
+    for (const std::string& note : r.notes) {
+        std::printf("Note: %s\n", note.c_str());
+    }
+    return exit_ok;
+}
+
 int command_import(const Args& a, rigg::Files& files) {
+    // A sounding goes into a scenario, which needs no slot.
+    if (!a.has("--slot") && a.positional.size() == 2) {
+        const std::optional<std::string> text = files.read(a.positional[0]);
+        bool vehicle = false;
+        if (text) {
+            try {
+                vehicle = rigg::jsonc::Document(*text, a.positional[0]).value().value("kind", json()) == "vehicle";
+            } catch (const rigg::Error&) {
+                vehicle = false;
+            }
+        }
+        if (!vehicle) {
+            return command_import_sounding(a, files);
+        }
+    }
     allow(a, {"--slot", "--inputs", "--factor", "--id", "--column", "--input-column", "--unit", "--input-unit",
               "--negate", "--reference-area", "--reference-length", "--reference-span", "--reference-chord", "--per",
               "--origin", "--forward", "--out-of-range", "--inline", "--file", "--overwrite", "--fill", "--phase",

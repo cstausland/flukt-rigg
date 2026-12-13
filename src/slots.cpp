@@ -538,7 +538,7 @@ Table1 read_csv_table(const std::string& text, const std::string& source, const 
     return t;
 }
 
-namespace {
+namespace detail {
 
 /// Checks that an object of options has only known keys, with the closest for a wrong one.
 void check_option_keys(const json& j, const std::vector<std::string>& known, const std::string& what) {
@@ -613,7 +613,7 @@ std::optional<double> option_quantity(const json& j, const char* key, const std:
     throw Error(what + ": \"" + key + "\" is a number in " + si + ", or text with a unit");
 }
 
-} // namespace
+} // namespace detail
 
 FillPlace FillPlace::from_json(const json& j) {
     const std::string what = "where to fill";
