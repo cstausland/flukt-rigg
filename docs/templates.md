@@ -958,6 +958,6 @@ Here w is the body's rate, w_r the target's, h the wheels' momentum and I the sl
 
 - `deployment` flies it from the separation, tumbling at 5 degrees a second, in IGRF's field and NRLMSISE-00's air. It detumbles in 70 minutes, 0.74 orbits. It then points at the Sun to within 0.57 degrees, and from 11500 s at the Earth, over four orbits. Its wheels reach 41 % of their top speed.
 - `nadir_day` is a day of pointing at the Earth with every disturbance: the plates with the Earth's albedo and infrared, the gravity gradient, the residual dipole, and the Sun and the Moon on the orbit. The error stays within 0.15 degrees while the torquers unload the wheels.
-- `detumble_study` is a Monte Carlo study of how long the detumbling takes: 100 runs over the tumble, 0.05 rad/s on each axis, and the parameters' uncertainties. The detumbling takes 66 minutes on average and at most 112.
+- `detumble_study` is a Monte Carlo study of how long the detumbling takes: 100 runs over a tumble drawn with a standard deviation of 0.05 rad/s on each axis, and over the parameters' uncertainties. The detumbling takes 66 minutes on average and at most 112.
 
 `docs/simplifications.md` lists what the template leaves out.
