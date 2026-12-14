@@ -38,7 +38,7 @@ Or build it from the source with CMake and a C++20 compiler ([docs/building.md](
 - [docs/design.md](docs/design.md): the design, and what comes next
 - [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)
 
-**Status:** version 0.1.0 is released, with the template `rocket.passive_axisymmetric`. The main branch adds the methods that compute a rocket's tables from its shape, the warnings, the templates `aircraft.tables`, `aircraft.propeller`, `rocket.guided`, `aerostat.balloon` and `spacecraft.satellite`, and the import of soundings and plates, for 0.2.0 ([CHANGELOG.md](CHANGELOG.md)). Next: more templates, and a graphical interface ([docs/design.md](docs/design.md), section 12).
+**Status:** version 0.2.0 is released, with the templates `rocket.passive_axisymmetric`, `rocket.guided`, `aircraft.tables`, `aircraft.propeller`, `aerostat.balloon` and `spacecraft.satellite`, the methods that compute a rocket's tables from its shape, the warnings, and the import of tables, soundings and plates ([CHANGELOG.md](CHANGELOG.md)). Next: more templates, and a graphical interface ([docs/design.md](docs/design.md), section 12).
 
 Rigg is a working name, from the Norwegian *rigge*, to rig or set up.
 

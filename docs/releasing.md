@@ -17,6 +17,6 @@ The repository's environments `pypi`, `testpypi` and `npm` exist; `pypi` and `np
 
 1. Make sure `CHANGELOG.md` lists what a user may notice, under the version being released, with the date; and that the version in `CMakeLists.txt` is that version.
 2. To try first: start the workflow Release by hand (Actions, Release, "Run workflow"). With the target `nowhere` it builds and tests the wheels on Linux, Windows and macOS for every supported Python version, the source distribution and the npm package, and publishes nothing; with `testpypi` it also publishes the Python package on TestPyPI, and `pip install -i https://test.pypi.org/simple/ flukt-rigg` then installs it.
-3. To release: push the tag, `git tag v0.1.0 && git push origin v0.1.0`. The workflow checks that the tag matches the version, builds and tests everything again, and, once approved, publishes on PyPI and then on npm.
+3. To release: push the version's tag, such as `git tag v0.2.0 && git push origin v0.2.0`. The workflow checks that the tag matches the version, builds and tests everything again, and, once approved, publishes on PyPI and then on npm.
 
 The Python package builds Flukt from its release named in `cmake/Flukt.cmake`, so that release must be on GitHub; a version of Rigg should name a released Flukt, not a branch.
