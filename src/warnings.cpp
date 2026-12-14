@@ -19,6 +19,8 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <numbers>
+#include <optional>
 
 namespace rigg::detail {
 
@@ -40,6 +42,14 @@ const std::vector<BuiltinWarning>& builtin_warnings() {
          {{"min", "m/s", 3.0}, {"max", "m/s", 8.0}, {"phase", "", "ascent"}},
          true},
         {"landing_speed", "Speed of the descent at the landing", {}, {{"max", "m/s", 6.0}}, true},
+        {"wheel_axes", "The wheels' axes span the body's", {}, {{"min", "1", 0.01}, {"list", "", "wheels"}}, false},
+        {"wheel_speed", "The wheels' largest speed", {}, {{"max", "1", 0.8}, {"list", "", "wheels"}}, true},
+        {"detumble_time", "Time to detumble", {}, {{"max_orbits", "1", 3.0}, {"phase", "", "detumble"}}, true},
+        {"pointing_error",
+         "Largest pointing error",
+         {},
+         {{"max", "deg", 1.0}, {"settle_time", "s", 600.0}, {"phases", "", "sun nadir inertial"}},
+         true},
     };
     return list;
 }
@@ -137,14 +147,59 @@ std::vector<TemplateWarning> design_warnings(const Template& t, const json& exte
     return out;
 }
 
-std::vector<std::string> warning_phases(const std::vector<TemplateWarning>& warnings) {
+namespace {
+
+/// The words of a name setting, such as the phases "sun nadir inertial".
+std::vector<std::string> words(const std::string& text) {
     std::vector<std::string> out;
-    for (const TemplateWarning& w : warnings) {
-        if (w.name == "rail_exit_speed" || w.name == "ascent_rate") {
-            const std::string phase = w.settings.value("phase", "");
-            if (!phase.empty() && std::find(out.begin(), out.end(), phase) == out.end()) {
-                out.push_back(phase);
+    std::string word;
+    for (const char c : text + " ") {
+        if (c == ' ' || c == ',') {
+            if (!word.empty()) {
+                out.push_back(word);
             }
+            word.clear();
+        } else {
+            word += c;
+        }
+    }
+    return out;
+}
+
+/// The names of the members of the template's list `list` in the vehicle.
+std::vector<std::string> member_names(const Template& t, const json& vehicle, const std::string& list) {
+    std::vector<std::pair<std::string, std::string>> ignored;
+    std::vector<std::string> out;
+    const TemplateList* l = t.find_list(list);
+    for (const ListMember& m : t.find_members(vehicle, ignored)) {
+        if (l != nullptr && m.list == l->name) {
+            out.push_back(m.name);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+RunNotes run_notes(const std::vector<TemplateWarning>& warnings, const Template& t, const json& vehicle) {
+    RunNotes out;
+    const auto note_phase = [&](const std::string& phase) {
+        if (!phase.empty() && std::find(out.phases.begin(), out.phases.end(), phase) == out.phases.end()) {
+            out.phases.push_back(phase);
+        }
+    };
+    for (const TemplateWarning& w : warnings) {
+        if (w.name == "rail_exit_speed" || w.name == "ascent_rate" || w.name == "detumble_time") {
+            note_phase(w.settings.value("phase", ""));
+        }
+        if (w.name == "detumble_time") {
+            out.orbit = true;
+        } else if (w.name == "wheel_speed") {
+            for (const std::string& name : member_names(t, vehicle, w.settings.value("list", ""))) {
+                out.maxima.push_back({name + ".speed", {}, 0.0});
+            }
+        } else if (w.name == "pointing_error") {
+            out.maxima.push_back({"pointing_error", words(w.settings.value("phases", "")), w.settings.value("settle_time", 0.0)});
         }
     }
     return out;
@@ -211,14 +266,11 @@ std::string short_number(double x) {
     return buffer;
 }
 
-/// The slot's value in the vehicle's setup, following variables that name others.
-Series slot_series(const json& v, const Template& t, const std::string& name, const std::string& folder,
-                   const Files& files) {
-    const Slot* slot = t.find_slot(name);
-    if (slot == nullptr) {
-        throw NotChecked{"the template has no slot " + name};
-    }
-    const json* value = jsonc::lookup(v, slot->at);
+/// The value of the slot `name` at `at` in the vehicle's setup, in `unit`, following variables
+/// that name others.
+Series series_at(const json& v, const std::string& at, const std::string& unit, const std::string& name,
+                 const std::string& folder, const Files& files) {
+    const json* value = jsonc::lookup(v, at);
     const json* variables = jsonc::lookup(v, "/setup/variables");
     std::string id;
     for (int depth = 0; value != nullptr && value->is_string() && depth < 16; ++depth) {
@@ -237,7 +289,7 @@ Series slot_series(const json& v, const Template& t, const std::string& name, co
     }
     if (flukt::has_unit(*value)) {
         try {
-            return {{}, {flukt::number_in(*value, slot->unit, slot->at)}};
+            return {{}, {flukt::number_in(*value, unit, at)}};
         } catch (const flukt::ConfigError& e) {
             throw NotChecked{"the slot " + name + ": " + e.message()};
         }
@@ -287,6 +339,49 @@ Series slot_series(const json& v, const Template& t, const std::string& name, co
     return out;
 }
 
+/// The slot's value in the vehicle's setup, following variables that name others.
+Series slot_series(const json& v, const Template& t, const std::string& name, const std::string& folder,
+                   const Files& files) {
+    const Slot* slot = t.find_slot(name);
+    if (slot == nullptr) {
+        throw NotChecked{"the template has no slot " + name};
+    }
+    return series_at(v, slot->at, slot->unit, name, folder, files);
+}
+
+/// The number in the slot `slot` of the member `member` of a list.
+double member_number(const json& v, const TemplateList& list, const std::string& member, const std::string& slot,
+                     const std::string& folder, const Files& files) {
+    const Slot* found = nullptr;
+    for (const Slot& s : list.slots) {
+        found = s.name == slot ? &s : found;
+    }
+    for (const ListKind& k : list.kinds) {
+        for (const Slot& s : k.slots) {
+            found = found == nullptr && s.name == slot ? &s : found;
+        }
+    }
+    if (found == nullptr) {
+        throw NotChecked{"the template's " + list.member + "s have no slot " + slot};
+    }
+    const std::string name = member + "_" + slot;
+    const Series x = series_at(v, detail::with_name(found->at, member), found->unit, name, folder, files);
+    if (!x.single()) {
+        throw NotChecked{"the slot " + name + " is a table, not a single value"};
+    }
+    return x.y.front();
+}
+
+/// The template's list a warning's "list" names.
+const TemplateList& warning_list(const TemplateWarning& w, const Template& t) {
+    const std::string name = w.settings.value("list", "");
+    const TemplateList* list = t.find_list(name);
+    if (list == nullptr) {
+        throw NotChecked{"the template has no list " + name};
+    }
+    return *list;
+}
+
 /// The time the thrust ends: the first point of zero after the last point above it; infinity
 /// if it never ends.
 double burnout(const Series& thrust) {
@@ -300,6 +395,11 @@ double burnout(const Series& thrust) {
         }
     }
     return last == thrust.y.size() ? (thrust.single() ? 0.0 : thrust.x.front()) : thrust.x[last + 1];
+}
+
+/// A time for a warning's message: in seconds up to two minutes, then in minutes.
+std::string time_text(double seconds) {
+    return std::abs(seconds) < 120.0 ? short_number(seconds) + " s" : short_number(seconds / 60.0) + " min";
 }
 
 constexpr double standard_gravity = 9.80665;
@@ -577,6 +677,171 @@ WarningResult check_one(const TemplateWarning& w, const BuiltinWarning& builtin,
                                  ", after " + short_number(when / 60.0) + " min";
         if (*fastest > max) {
             warn(what + "; faster than " + short_number(max) + " m/s, it may be damaged, or do damage. A larger parachute helps");
+        } else {
+            r.message = what;
+        }
+    } else if (w.name == "wheel_axes") {
+        const TemplateList& list = warning_list(w, t);
+        const std::vector<std::string> wheels = member_names(t, v, list.name);
+        // The sum of a a^T over the wheels' unit axes, whose inverse shares the torque.
+        double m[3][3] = {};
+        for (const std::string& name : wheels) {
+            const double a[3] = {member_number(v, list, name, "axis_x", folder, files),
+                                 member_number(v, list, name, "axis_y", folder, files),
+                                 member_number(v, list, name, "axis_z", folder, files)};
+            const double norm2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+            if (!(norm2 > 0.0)) {
+                warn("the " + list.member + " " + name + " has no axis: its slots " + name + "_axis_x, " + name + "_axis_y and " +
+                     name + "_axis_z are all zero");
+                return r;
+            }
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    m[i][j] += a[i] * a[j] / norm2;
+                }
+            }
+        }
+        const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                           m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        const double min = w.settings.at("min").get<double>();
+        r.value = det;
+        const std::string count = std::to_string(wheels.size()) + " " + list.member + (wheels.size() == 1 ? "" : "s");
+        if (wheels.size() < 3) {
+            warn("the satellite has " + count + ": fewer than three cannot turn it about every axis, and the control gives "
+                 "them no torque. rigg add <vehicle file> " + list.member + " <name> adds one");
+        } else if (det < min) {
+            warn("the " + count + "' axes lie close to a plane: the determinant of the sum of a a^T over their axes is " +
+                 short_number(det) + ", less than " + short_number(min) +
+                 ". About the axis they miss they give little torque, and the control would ask too much of them. "
+                 "Turn their axes apart, or add a " + list.member);
+        } else {
+            r.message = "the " + count + "' axes span the body's: the determinant of the sum of a a^T over their axes is " +
+                        short_number(det);
+        }
+    } else if (w.name == "wheel_speed") {
+        const TemplateList& list = warning_list(w, t);
+        const double max = w.settings.at("max").get<double>();
+        const auto ran = flights_of(flukt_report);
+        if (ran.empty()) {
+            r.state = "not checked";
+            r.message = "rigg check --run flies the scenarios and checks it";
+            return r;
+        }
+        // The largest fraction of its top speed that any wheel reaches in any flight.
+        std::optional<double> most;
+        std::string what;
+        for (const std::string& name : member_names(t, v, list.name)) {
+            const double top = member_number(v, list, name, "max_speed", folder, files);
+            if (!(top > 0.0)) {
+                throw NotChecked{"the slot " + name + "_max_speed is not above zero"};
+            }
+            for (const auto& [scenario, flight] : ran) {
+                const json* noted = jsonc::lookup(*flight, "/maxima/" + jsonc::escape_token(name + ".speed"));
+                if (noted == nullptr || !noted->is_object()) {
+                    continue;
+                }
+                const double speed = noted->value("value", 0.0);
+                if (!most || speed / top > *most) {
+                    most = speed / top;
+                    what = "the " + list.member + " " + name + " turns at " + short_number(100.0 * *most) + "% of its top speed, at " +
+                           short_number(speed) + " rad/s" + in_scenario(scenario) + " after " + time_text(noted->value("time", 0.0));
+                }
+            }
+        }
+        if (!most) {
+            r.state = "not checked";
+            r.message = "no flight noted the speeds of the " + list.member + "s";
+            return r;
+        }
+        r.value = *most;
+        if (*most > max) {
+            warn(what + "; above " + short_number(100.0 * max) +
+                 "%, it may reach its top speed and give no more torque, and the pointing would be lost. Faster unloading "
+                 "(the slot unload_gain), wheels with more inertia, or gentler gains help");
+        } else {
+            r.message = what;
+        }
+    } else if (w.name == "detumble_time") {
+        const std::string phase = w.settings.at("phase").get<std::string>();
+        const double max_orbits = w.settings.at("max_orbits").get<double>();
+        const auto ran = flights_of(flukt_report);
+        if (ran.empty()) {
+            r.state = "not checked";
+            r.message = "rigg check --run flies the scenarios and checks it";
+            return r;
+        }
+        std::optional<double> longest;
+        std::string what;
+        for (const auto& [name, flight] : ran) {
+            const json* start = jsonc::lookup(*flight, "/phases/" + jsonc::escape_token(phase) + "/start");
+            const json* end = jsonc::lookup(*flight, "/phases/" + jsonc::escape_token(phase) + "/end");
+            const json* period = jsonc::lookup(*flight, "/orbit/period");
+            if (start == nullptr || !start->is_object() || period == nullptr || !period->is_number()) {
+                continue;
+            }
+            const double orbit = period->get<double>();
+            if (end == nullptr || !end->is_object()) {
+                const double time = flight->value("end_time", 0.0) - start->value("time", 0.0);
+                warn("the satellite has not left the phase " + phase + in_scenario(name) + " when the flight ends, after " +
+                     short_number(time / orbit) + " orbits: the torquers may not slow it enough. A larger bdot_gain, or "
+                     "stronger torquers, helps");
+                r.value = time / orbit;
+                return r;
+            }
+            const double orbits = (end->value("time", 0.0) - start->value("time", 0.0)) / orbit;
+            if (!longest || orbits > *longest) {
+                longest = orbits;
+                what = "the detumbling takes " + short_number(orbits) + " orbits" + in_scenario(name) + ", " +
+                       time_text(end->value("time", 0.0) - start->value("time", 0.0));
+            }
+        }
+        if (!longest) {
+            r.state = "not checked";
+            r.message = "no flight in orbit flew the phase " + phase;
+            return r;
+        }
+        r.value = *longest;
+        if (*longest > max_orbits) {
+            warn(what + "; longer than " + short_number(max_orbits) +
+                 " orbits. A larger bdot_gain, or stronger torquers, helps; so does a larger detumbled_rate");
+        } else {
+            r.message = what;
+        }
+    } else if (w.name == "pointing_error") {
+        const double max = w.settings.at("max").get<double>();
+        const double settle = w.settings.at("settle_time").get<double>();
+        const std::string phases = w.settings.at("phases").get<std::string>();
+        const auto ran = flights_of(flukt_report);
+        if (ran.empty()) {
+            r.state = "not checked";
+            r.message = "rigg check --run flies the scenarios and checks it";
+            return r;
+        }
+        std::optional<double> most;
+        std::string what;
+        for (const auto& [name, flight] : ran) {
+            const json* noted = jsonc::lookup(*flight, "/maxima/pointing_error");
+            if (noted == nullptr || !noted->is_object()) {
+                continue;
+            }
+            const double error = noted->value("value", 0.0) * 180.0 / std::numbers::pi;
+            if (!most || error > *most) {
+                most = error;
+                what = "the pointing error is at most " + short_number(error) + " deg" + in_scenario(name) + ", in the phase " +
+                       noted->value("phase", "") + " after " + time_text(noted->value("time", 0.0));
+            }
+        }
+        if (!most) {
+            r.state = "not checked";
+            r.message = "no flight flew the phases " + phases + " for longer than " + time_text(settle);
+            return r;
+        }
+        r.value = *most;
+        what += ", from " + time_text(settle) + " after each phase begins";
+        if (*most > max) {
+            warn(what + "; more than " + short_number(max) +
+                 " deg. Larger pointing gains help, unless the wheels reach their top speed; so does a smaller residual "
+                 "dipole");
         } else {
             r.message = what;
         }

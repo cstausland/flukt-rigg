@@ -20,56 +20,7 @@
 
 namespace rigg {
 
-using namespace detail;
-
-namespace {
-
-/// The quantities a sounding gives, with the headings Rigg knows them by, written in lower
-/// case with '_' for spaces.
-struct Quantity {
-    const char* name;
-    /// For messages: "the heights".
-    const char* title;
-    /// The unit Rigg converts to, and the one a column without a unit is in.
-    const char* unit;
-    std::vector<std::string> headings;
-};
-
-const std::array<Quantity, 7>& quantities() {
-    static const std::array<Quantity, 7> q{{
-        {"height", "the heights", "m",
-         {"height", "altitude", "alt", "hght", "z", "geopotential_height", "geometric_height", "gph"}},
-        {"pressure", "the pressure", "Pa", {"pressure", "pres", "press", "p"}},
-        {"temperature", "the temperature", "K", {"temperature", "temp", "tmp", "t", "air_temperature"}},
-        {"speed", "the wind's speed", "m/s", {"speed", "wind_speed", "windspeed", "wspd", "sknt", "ws"}},
-        {"direction", "the wind's direction", "deg", {"direction", "wind_direction", "winddirection", "drct", "wdir", "wd"}},
-        {"north", "the wind's north part", "m/s", {"north", "wind_north", "v", "v_wind", "vwind"}},
-        {"east", "the wind's east part", "m/s", {"east", "wind_east", "u", "u_wind", "uwind"}},
-    }};
-    return q;
-}
-
-const Quantity* find_quantity(const std::string& name) {
-    for (const Quantity& q : quantities()) {
-        if (name == q.name) {
-            return &q;
-        }
-    }
-    return nullptr;
-}
-
-const Quantity& known_quantity(const std::string& name, const std::string& what) {
-    if (const Quantity* q = find_quantity(name)) {
-        return *q;
-    }
-    std::vector<std::string> names;
-    for (const Quantity& q : quantities()) {
-        names.emplace_back(q.name);
-    }
-    const std::string close = flukt::closest_match(name, names);
-    throw Error(what + ": a sounding has no quantity \"" + name + "\"" + (close.empty() ? "" : "; did you mean \"" + close + "\"?") +
-                " Its quantities are " + join(names) + ".");
-}
+namespace detail {
 
 /// A heading as Rigg compares it: in lower case, with '_' for spaces and dashes.
 std::string heading_name(std::string_view text) {
@@ -125,13 +76,6 @@ std::string unit_alias(const std::string& unit) {
     return u;
 }
 
-/// A column's heading: its name, and the unit it gives in brackets ("pressure (hPa)",
-/// "pressure [hPa]"), if any.
-struct Heading {
-    std::string name;
-    std::string unit;
-};
-
 Heading read_heading(const std::string& cell) {
     std::string t = trim(cell);
     if (t.size() >= 2 && t.front() == '"' && t.back() == '"') {
@@ -147,6 +91,59 @@ Heading read_heading(const std::string& cell) {
     }
     h.name = t;
     return h;
+}
+
+} // namespace detail
+
+using namespace detail;
+
+namespace {
+
+/// The quantities a sounding gives, with the headings Rigg knows them by, written in lower
+/// case with '_' for spaces.
+struct Quantity {
+    const char* name;
+    /// For messages: "the heights".
+    const char* title;
+    /// The unit Rigg converts to, and the one a column without a unit is in.
+    const char* unit;
+    std::vector<std::string> headings;
+};
+
+const std::array<Quantity, 7>& quantities() {
+    static const std::array<Quantity, 7> q{{
+        {"height", "the heights", "m",
+         {"height", "altitude", "alt", "hght", "z", "geopotential_height", "geometric_height", "gph"}},
+        {"pressure", "the pressure", "Pa", {"pressure", "pres", "press", "p"}},
+        {"temperature", "the temperature", "K", {"temperature", "temp", "tmp", "t", "air_temperature"}},
+        {"speed", "the wind's speed", "m/s", {"speed", "wind_speed", "windspeed", "wspd", "sknt", "ws"}},
+        {"direction", "the wind's direction", "deg", {"direction", "wind_direction", "winddirection", "drct", "wdir", "wd"}},
+        {"north", "the wind's north part", "m/s", {"north", "wind_north", "v", "v_wind", "vwind"}},
+        {"east", "the wind's east part", "m/s", {"east", "wind_east", "u", "u_wind", "uwind"}},
+    }};
+    return q;
+}
+
+const Quantity* find_quantity(const std::string& name) {
+    for (const Quantity& q : quantities()) {
+        if (name == q.name) {
+            return &q;
+        }
+    }
+    return nullptr;
+}
+
+const Quantity& known_quantity(const std::string& name, const std::string& what) {
+    if (const Quantity* q = find_quantity(name)) {
+        return *q;
+    }
+    std::vector<std::string> names;
+    for (const Quantity& q : quantities()) {
+        names.emplace_back(q.name);
+    }
+    const std::string close = flukt::closest_match(name, names);
+    throw Error(what + ": a sounding has no quantity \"" + name + "\"" + (close.empty() ? "" : "; did you mean \"" + close + "\"?") +
+                " Its quantities are " + join(names) + ".");
 }
 
 /// Whether a heading names a quantity: by one of its headings, or by one followed by '_' and a

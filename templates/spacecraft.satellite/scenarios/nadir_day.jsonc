@@ -1,0 +1,54 @@
+// A starting scenario of the template spacecraft.satellite: a day of pointing at the Earth with
+// every disturbance. The satellite starts held in the local orbit frame, in the orbit of
+// deployment.jsonc; sunlight, the Earth's albedo and infrared and the thin air push on its plates,
+// gravity pulls on its mass unevenly, and the Earth's field on its residual dipole. The Sun and
+// the Moon pull on its orbit. The wheels hold the attitude and gather momentum, which the
+// torquers unload.
+//
+// Run it with:  flukt run scenarios/nadir_day.jsonc
+{
+  "format_version": 1,
+  "description": "A day of pointing at the Earth, with every disturbance",
+
+  // Already detumbled and pointing, so the detumbling and the Sun's phase end at once; the
+  // plates take the Earth's albedo and infrared too.
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "mission",
+               "inputs": { "nadir_time": 0 },
+               "changes": { "models": { "surfaces": { "earth_radiation": true, "earth_resolution": 0.35 },
+                                        "arrays": { "earth_radiation": true, "earth_resolution": 0.35 } } } },
+
+  "run": { "central_body": "earth", "epoch": "2026-06-21T00:00:00Z" },
+
+  "setup": {
+    "initial_state": {
+      "orbit": { "semi_major_axis": 6928137, "eccentricity": 0.001,
+                 "inclination": { "value": 97.59, "unit": "deg" },
+                 "right_ascension": { "value": 67.5, "unit": "deg" },
+                 "argument_of_periapsis": 0, "true_anomaly": 0 },
+      "attitude": { "lvlh": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "lvlh": [0, 0, 0] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "sun": { "type": "third_body", "body": "sun" },
+      "moon": { "type": "third_body", "body": "moon" },
+      "magnetic": { "type": "igrf" },
+      // NRLMSISE-00 at a moderate solar activity, given rather than read from a file.
+      "atmosphere": { "type": "nrlmsise00", "f107": 150, "f107a": 150, "ap": 15 }
+    },
+
+    "record": {
+      "pointing": {
+        "variables": ["time", "pointing_error", "body.lvlh_yaw", "body.lvlh_pitch", "body.lvlh_roll", "wheels_hx", "wheels_hy",
+                      "wheels_hz", "dipole_x", "dipole_y", "dipole_z", "surfaces.moment", "arrays.moment", "gradient.moment",
+                      "residual.moment", "sunlight.illumination"],
+        "every": 60,
+        "units": { "body.lvlh_yaw": "deg", "body.lvlh_pitch": "deg", "body.lvlh_roll": "deg" },
+        "file": "nadir_day.csv"
+      }
+    },
+
+    "stop": "time >= 86400"
+  }
+}

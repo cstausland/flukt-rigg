@@ -133,6 +133,29 @@ std::string phase_name(const json& phase) {
                                                                                          : std::string();
 }
 
+/// Sets each of the list's sums to the terms of the members the document has now, adding the
+/// places it changes to `places`.
+void update_sums(jsonc::Document& doc, const Template& t, const TemplateList& list, std::vector<std::string>& places) {
+    if (list.sums.empty()) {
+        return;
+    }
+    std::vector<std::pair<std::string, std::string>> ignored;
+    std::vector<std::string> names;
+    for (const ListMember& m : t.find_members(doc.value(), ignored)) {
+        if (m.list == list.name) {
+            names.push_back(m.name);
+        }
+    }
+    for (const ListSum& sum : list.sums) {
+        const json value = sum.value_for(names);
+        const json* now = jsonc::lookup(doc.value(), sum.at);
+        if (now == nullptr || *now != value) {
+            doc.set(sum.at, value);
+            places.push_back(sum.at);
+        }
+    }
+}
+
 } // namespace
 
 AddOptions AddOptions::from_json(const json& j) {
@@ -301,6 +324,7 @@ MemberResult add_member(const std::string& path, const std::string& member, cons
             r.places.push_back(element);
         }
     }
+    update_sums(d.doc, t, list, r.places);
     const std::vector<Problem> added = new_problems(before, check_fit(t, d.doc.value()));
     if (!added.empty()) {
         refuse("adding the " + list.member + " " + name + " would leave " + path + " not fitting its template", added);
@@ -357,6 +381,16 @@ MemberResult remove_member(const std::string& path, const std::string& member, c
             r.places.push_back(at);
         }
     }
+    // An object it leaves empty goes too, other than the list's own: Flukt takes no empty
+    // "rotors", for one.
+    for (const std::string& at : places) {
+        const std::string parent = parent_of(at);
+        const json* left = jsonc::lookup(d.doc.value(), parent);
+        if (parent != list.at && !parent.empty() && left != nullptr && left->is_object() && left->empty()) {
+            d.doc.remove(parent);
+            r.places.push_back(parent);
+        }
+    }
     // Its phases, from the last, so that the others keep their places.
     const std::vector<std::string> phases = kind->phase_names(name);
     for (const std::string& profile : kind->phases.profiles) {
@@ -373,6 +407,7 @@ MemberResult remove_member(const std::string& path, const std::string& member, c
             }
         }
     }
+    update_sums(d.doc, t, list, r.places);
     const std::vector<Problem> added = new_problems(before, check_fit(t, d.doc.value()));
     if (!added.empty()) {
         refuse("removing the " + list.member + " " + name + " would leave " + path + " not fitting its template", added);

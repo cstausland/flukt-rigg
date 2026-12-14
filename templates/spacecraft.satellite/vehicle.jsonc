@@ -1,0 +1,426 @@
+// A satellite, set up by Rigg from the template spacecraft.satellite: one rigid body in orbit
+// around the Earth whose attitude is controlled by reaction wheels and magnetorquers. The
+// template's slots are under "variables": fill them with your satellite's numbers with rigg fill.
+// The wheels are a list: rigg add vehicle.jsonc wheel <name> adds one, and rigg remove
+// vehicle.jsonc wheel <name> takes one out.
+// The surfaces are Flukt's plates, given directly under the models "surfaces" and "arrays". The
+// satellite that comes with the template is made up: a microsatellite of 50 kg with two solar
+// arrays that turn to follow the Sun, four wheels in a pyramid and torquers of 5 A m^2.
+//
+// It flies the phases of its profile "mission": the magnetorquers slow its tumble with the
+// B-dot law, then the wheels point it at the Sun, and from the scenario's nadir_time at the
+// Earth (or from inertial_time in a fixed direction in space). The pointing law is the feedback
+// on modified Rodrigues parameters of Schaub and Junkins, on the true attitude and rates; the
+// torquers unload the wheels' momentum meanwhile. The scenarios fly it in the inertial frame,
+// Flukt's default for orbits, which the pointing's directions are written in. Units are SI and
+// angles radians.
+//
+// Check it with:  rigg check vehicle.jsonc   or   flukt check vehicle.jsonc
+{
+  "format_version": 1,
+  "kind": "vehicle",
+
+  "name": "New satellite",
+  "description": "A microsatellite with reaction wheels, magnetorquers and solar arrays that follow the Sun",
+  "fidelity": "One rigid body of fixed mass in six degrees of freedom; reaction wheels with limits on their torque and speed and with friction, sharing the commanded torque by the minimum-norm inverse; magnetorquers with the B-dot law on a magnetometer's samples and the cross-product law unloading the wheels; pointing by feedback on modified Rodrigues parameters of the true attitude; flat plates pushed by sunlight, the Earth's albedo and infrared and the thin air; the gravity-gradient torque and a residual magnetic dipole",
+
+  "parameters": {
+    "inertia_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the inertia, which the control does not know",
+                        "uncertainty": { "normal": { "sd": 0.05 } } },
+    "torquer_factor": { "value": 1.0, "unit": "1", "range": [0.5, 1.5], "description": "Factor on the torquers' dipole, which the control does not know",
+                        "uncertainty": { "normal": { "sd": 0.05 } } },
+    "residual_factor": { "value": 1.0, "unit": "1", "range": [0.0, 2.0], "description": "Factor on the residual dipole",
+                         "uncertainty": { "truncated_normal": { "sd": 0.5, "min": -1.0, "max": 1.0 } } }
+  },
+  // What a scenario commands: the time to turn from the Sun to the Earth, or to a fixed attitude
+  // in space, given by its 3-2-1 angles relative to the inertial frame. Never, by default: after
+  // the detumbling the satellite points at the Sun until told otherwise.
+  "inputs": {
+    "nadir_time": { "unit": "s", "default": 1.0e9, "description": "Time from which the satellite points at the Earth" },
+    "inertial_time": { "unit": "s", "default": 1.0e9, "description": "Time from which the satellite holds a fixed attitude in space" },
+    "inertial_yaw": { "unit": "rad", "default": 0.0, "description": "Yaw of the fixed attitude, relative to the inertial frame" },
+    "inertial_pitch": { "unit": "rad", "default": 0.0, "description": "Pitch of the fixed attitude, relative to the inertial frame" },
+    "inertial_roll": { "unit": "rad", "default": 0.0, "description": "Roll of the fixed attitude, relative to the inertial frame" }
+  },
+  "outputs": {
+    "body_rate": "How fast the satellite turns, relative to inertial space",
+    "pointing_error": "Angle from the attitude to the target's, in the pointing phases",
+    "sigma_x": "Attitude error to the target, modified Rodrigues parameters, x",
+    "sigma_y": "Attitude error to the target, modified Rodrigues parameters, y",
+    "sigma_z": "Attitude error to the target, modified Rodrigues parameters, z",
+    "wheels_hx": "The wheels' angular momentum, body x",
+    "wheels_hy": "The wheels' angular momentum, body y",
+    "wheels_hz": "The wheels' angular momentum, body z",
+    "dipole_x": "The torquers' commanded dipole, body x",
+    "dipole_y": "The torquers' commanded dipole, body y",
+    "dipole_z": "The torquers' commanded dipole, body z"
+  },
+
+  "setup": {
+    "motion": "6dof",
+
+    "variables": {
+      // The template's slots: the mass properties, about the centre of mass in body axes, with
+      // the wheels' rotors as if locked. The products of inertia are the integrals of x y dm
+      // and so on; the tensor has minus them off its diagonal.
+      "mass": 50.0,
+      "ixx": 4.3,
+      "iyy": 2.5,
+      "izz": 3.9,
+      "ixy": 0.02,
+      "ixz": -0.03,
+      "iyz": 0.01,
+      "center_of_mass_x": 0.005,
+      "center_of_mass_y": -0.003,
+      "center_of_mass_z": 0.02,
+      // The magnetorquers, one along each body axis, and the residual dipole of the electronics.
+      "torquer_max_dipole": 5.0,
+      "residual_dipole_x": 0.05,
+      "residual_dipole_y": -0.03,
+      "residual_dipole_z": 0.08,
+      // The magnetometer's errors, on each axis.
+      "magnetometer_noise": 5.0e-9,
+      "magnetometer_bias": 1.0e-7,
+      "magnetometer_resolution": 1.0e-8,
+      // The control: the B-dot law, the pointing law, the unloading and the attitude at the Earth.
+      "bdot_gain": 3.0e6,
+      "detumbled_rate": 0.01,
+      "pointing_k": 0.0075,
+      "pointing_p": 0.18,
+      "pointing_ki": 0.0,
+      "unload_gain": 0.001,
+      "nadir_yaw": 0.0,
+      "nadir_pitch": 0.0,
+      "nadir_roll": 0.0,
+
+      // The wheel rw1's slots
+      "rw1_axis_x": 1.0,
+      "rw1_axis_y": 1.0,
+      "rw1_axis_z": 1.0,
+      "rw1_inertia": 2.5e-4,
+      "rw1_max_torque": 0.01,
+      "rw1_max_speed": 628.0,
+      "rw1_viscous_friction": 1.0e-8,
+      "rw1_coulomb_friction": 1.0e-6,
+      "rw1_ax": "rw1_axis_x / sqrt(rw1_axis_x^2 + rw1_axis_y^2 + rw1_axis_z^2)",
+      "rw1_ay": "rw1_axis_y / sqrt(rw1_axis_x^2 + rw1_axis_y^2 + rw1_axis_z^2)",
+      "rw1_az": "rw1_axis_z / sqrt(rw1_axis_x^2 + rw1_axis_y^2 + rw1_axis_z^2)",
+      "rw1_command": "-(rw1_ax * wheel_share_x + rw1_ay * wheel_share_y + rw1_az * wheel_share_z)",
+      // The wheel rw2's slots
+      "rw2_axis_x": -1.0,
+      "rw2_axis_y": 1.0,
+      "rw2_axis_z": 1.0,
+      "rw2_inertia": 2.5e-4,
+      "rw2_max_torque": 0.01,
+      "rw2_max_speed": 628.0,
+      "rw2_viscous_friction": 1.0e-8,
+      "rw2_coulomb_friction": 1.0e-6,
+      "rw2_ax": "rw2_axis_x / sqrt(rw2_axis_x^2 + rw2_axis_y^2 + rw2_axis_z^2)",
+      "rw2_ay": "rw2_axis_y / sqrt(rw2_axis_x^2 + rw2_axis_y^2 + rw2_axis_z^2)",
+      "rw2_az": "rw2_axis_z / sqrt(rw2_axis_x^2 + rw2_axis_y^2 + rw2_axis_z^2)",
+      "rw2_command": "-(rw2_ax * wheel_share_x + rw2_ay * wheel_share_y + rw2_az * wheel_share_z)",
+      // The wheel rw3's slots
+      "rw3_axis_x": -1.0,
+      "rw3_axis_y": -1.0,
+      "rw3_axis_z": 1.0,
+      "rw3_inertia": 2.5e-4,
+      "rw3_max_torque": 0.01,
+      "rw3_max_speed": 628.0,
+      "rw3_viscous_friction": 1.0e-8,
+      "rw3_coulomb_friction": 1.0e-6,
+      "rw3_ax": "rw3_axis_x / sqrt(rw3_axis_x^2 + rw3_axis_y^2 + rw3_axis_z^2)",
+      "rw3_ay": "rw3_axis_y / sqrt(rw3_axis_x^2 + rw3_axis_y^2 + rw3_axis_z^2)",
+      "rw3_az": "rw3_axis_z / sqrt(rw3_axis_x^2 + rw3_axis_y^2 + rw3_axis_z^2)",
+      "rw3_command": "-(rw3_ax * wheel_share_x + rw3_ay * wheel_share_y + rw3_az * wheel_share_z)",
+      // The wheel rw4's slots
+      "rw4_axis_x": 1.0,
+      "rw4_axis_y": -1.0,
+      "rw4_axis_z": 1.0,
+      "rw4_inertia": 2.5e-4,
+      "rw4_max_torque": 0.01,
+      "rw4_max_speed": 628.0,
+      "rw4_viscous_friction": 1.0e-8,
+      "rw4_coulomb_friction": 1.0e-6,
+      "rw4_ax": "rw4_axis_x / sqrt(rw4_axis_x^2 + rw4_axis_y^2 + rw4_axis_z^2)",
+      "rw4_ay": "rw4_axis_y / sqrt(rw4_axis_x^2 + rw4_axis_y^2 + rw4_axis_z^2)",
+      "rw4_az": "rw4_axis_z / sqrt(rw4_axis_x^2 + rw4_axis_y^2 + rw4_axis_z^2)",
+      "rw4_command": "-(rw4_ax * wheel_share_x + rw4_ay * wheel_share_y + rw4_az * wheel_share_z)",
+
+      // The template's layout. The sums of the wheels' axes times themselves, and of their
+      // angular momentum, a term for each wheel: rigg add and rigg remove keep them up to date.
+      "wheels_xx": "rw1_ax * rw1_ax + rw2_ax * rw2_ax + rw3_ax * rw3_ax + rw4_ax * rw4_ax",
+      "wheels_yy": "rw1_ay * rw1_ay + rw2_ay * rw2_ay + rw3_ay * rw3_ay + rw4_ay * rw4_ay",
+      "wheels_zz": "rw1_az * rw1_az + rw2_az * rw2_az + rw3_az * rw3_az + rw4_az * rw4_az",
+      "wheels_xy": "rw1_ax * rw1_ay + rw2_ax * rw2_ay + rw3_ax * rw3_ay + rw4_ax * rw4_ay",
+      "wheels_xz": "rw1_ax * rw1_az + rw2_ax * rw2_az + rw3_ax * rw3_az + rw4_ax * rw4_az",
+      "wheels_yz": "rw1_ay * rw1_az + rw2_ay * rw2_az + rw3_ay * rw3_az + rw4_ay * rw4_az",
+      "wheels_hx": "rw1_inertia * rw1.speed * rw1_ax + rw2_inertia * rw2.speed * rw2_ax + rw3_inertia * rw3.speed * rw3_ax + rw4_inertia * rw4.speed * rw4_ax",
+      "wheels_hy": "rw1_inertia * rw1.speed * rw1_ay + rw2_inertia * rw2.speed * rw2_ay + rw3_inertia * rw3.speed * rw3_ay + rw4_inertia * rw4.speed * rw4_ay",
+      "wheels_hz": "rw1_inertia * rw1.speed * rw1_az + rw2_inertia * rw2.speed * rw2_az + rw3_inertia * rw3.speed * rw3_az + rw4_inertia * rw4.speed * rw4_az",
+      // The control torque shared among the wheels by the minimum-norm inverse: each wheel's
+      // motor takes minus its axis dotted with (sum of a a^T)^-1 times the torque, written with
+      // the adjugate of the sum. Without wheels that span the three axes, none.
+      "wheels_det": "wheels_xx * (wheels_yy * wheels_zz - wheels_yz^2) - wheels_xy * (wheels_xy * wheels_zz - wheels_yz * wheels_xz) + wheels_xz * (wheels_xy * wheels_yz - wheels_yy * wheels_xz)",
+      "wheel_share_x": "if(wheels_det > 1e-9, ((wheels_yy * wheels_zz - wheels_yz^2) * control_x + (wheels_xz * wheels_yz - wheels_xy * wheels_zz) * control_y + (wheels_xy * wheels_yz - wheels_xz * wheels_yy) * control_z) / wheels_det, 0)",
+      "wheel_share_y": "if(wheels_det > 1e-9, ((wheels_xz * wheels_yz - wheels_xy * wheels_zz) * control_x + (wheels_xx * wheels_zz - wheels_xz^2) * control_y + (wheels_xy * wheels_xz - wheels_xx * wheels_yz) * control_z) / wheels_det, 0)",
+      "wheel_share_z": "if(wheels_det > 1e-9, ((wheels_xy * wheels_yz - wheels_xz * wheels_yy) * control_x + (wheels_xy * wheels_xz - wheels_xx * wheels_yz) * control_y + (wheels_xx * wheels_yy - wheels_xy^2) * control_z) / wheels_det, 0)",
+
+      // The commands, which the controllers assign: the torque on the body that the wheels are
+      // to give, and the torquers' dipole. The pointing phase: 1 the Sun, 2 the Earth, 3 a
+      // fixed attitude in space; 0 in the detumbling.
+      "control_x": { "initial": 0.0 },
+      "control_y": { "initial": 0.0 },
+      "control_z": { "initial": 0.0 },
+      "dipole_x": { "initial": 0.0 },
+      "dipole_y": { "initial": 0.0 },
+      "dipole_z": { "initial": 0.0 },
+      "pointing_mode": { "initial": 0 },
+      // Which laws the torquers follow: the B-dot law in the detumbling, the unloading after it.
+      "bdot_on": 1,
+      "unload_on": 0,
+      "body_rate": "sqrt(state.angular_velocity.x^2 + state.angular_velocity.y^2 + state.angular_velocity.z^2)",
+
+      // The unloading: the cross-product law, m = k (h x B) / |B|^2, on the magnetometer's field.
+      "field_squared": "mag.field.x^2 + mag.field.y^2 + mag.field.z^2",
+      "unload_x": "unload_on * unload_gain * (wheels_hy * mag.field.z - wheels_hz * mag.field.y) / field_squared",
+      "unload_y": "unload_on * unload_gain * (wheels_hz * mag.field.x - wheels_hx * mag.field.z) / field_squared",
+      "unload_z": "unload_on * unload_gain * (wheels_hx * mag.field.y - wheels_hy * mag.field.x) / field_squared",
+
+      // The targets, each as its axes in the integration frame. The Sun's: body -z at the Sun,
+      // where the arrays face at an angle of zero, and body y as near the inertial frame's z
+      // axis, the Earth's north, as it can be.
+      "sun_norm": "sqrt(max(1 - sunlight.direction.z^2, 1e-12))",
+      "sun_3x": "-sunlight.direction.x",
+      "sun_3y": "-sunlight.direction.y",
+      "sun_3z": "-sunlight.direction.z",
+      "sun_2x": "-sunlight.direction.z * sunlight.direction.x / sun_norm",
+      "sun_2y": "-sunlight.direction.z * sunlight.direction.y / sun_norm",
+      "sun_2z": "(1 - sunlight.direction.z^2) / sun_norm",
+      "sun_1x": "sun_2y * sun_3z - sun_2z * sun_3y",
+      "sun_1y": "sun_2z * sun_3x - sun_2x * sun_3z",
+      "sun_1z": "sun_2x * sun_3y - sun_2y * sun_3x",
+      // The Earth's: the local orbit frame, z at the Earth's centre and y against the orbit's
+      // angular momentum, turned by the slots nadir_yaw, nadir_pitch and nadir_roll.
+      "orbit_radius": "sqrt(state.position.x^2 + state.position.y^2 + state.position.z^2)",
+      "orbit_hx": "state.position.y * state.velocity.z - state.position.z * state.velocity.y",
+      "orbit_hy": "state.position.z * state.velocity.x - state.position.x * state.velocity.z",
+      "orbit_hz": "state.position.x * state.velocity.y - state.position.y * state.velocity.x",
+      "orbit_h": "sqrt(orbit_hx^2 + orbit_hy^2 + orbit_hz^2)",
+      "lvlh_zx": "-state.position.x / orbit_radius",
+      "lvlh_zy": "-state.position.y / orbit_radius",
+      "lvlh_zz": "-state.position.z / orbit_radius",
+      "lvlh_yx": "-orbit_hx / orbit_h",
+      "lvlh_yy": "-orbit_hy / orbit_h",
+      "lvlh_yz": "-orbit_hz / orbit_h",
+      "lvlh_xx": "lvlh_yy * lvlh_zz - lvlh_yz * lvlh_zy",
+      "lvlh_xy": "lvlh_yz * lvlh_zx - lvlh_yx * lvlh_zz",
+      "lvlh_xz": "lvlh_yx * lvlh_zy - lvlh_yy * lvlh_zx",
+      "nadir_11": "cos(nadir_pitch) * cos(nadir_yaw)",
+      "nadir_12": "cos(nadir_pitch) * sin(nadir_yaw)",
+      "nadir_13": "-sin(nadir_pitch)",
+      "nadir_21": "sin(nadir_roll) * sin(nadir_pitch) * cos(nadir_yaw) - cos(nadir_roll) * sin(nadir_yaw)",
+      "nadir_22": "sin(nadir_roll) * sin(nadir_pitch) * sin(nadir_yaw) + cos(nadir_roll) * cos(nadir_yaw)",
+      "nadir_23": "sin(nadir_roll) * cos(nadir_pitch)",
+      "nadir_31": "cos(nadir_roll) * sin(nadir_pitch) * cos(nadir_yaw) + sin(nadir_roll) * sin(nadir_yaw)",
+      "nadir_32": "cos(nadir_roll) * sin(nadir_pitch) * sin(nadir_yaw) - sin(nadir_roll) * cos(nadir_yaw)",
+      "nadir_33": "cos(nadir_roll) * cos(nadir_pitch)",
+      "nadir_1x": "nadir_11 * lvlh_xx + nadir_12 * lvlh_yx + nadir_13 * lvlh_zx",
+      "nadir_1y": "nadir_11 * lvlh_xy + nadir_12 * lvlh_yy + nadir_13 * lvlh_zy",
+      "nadir_1z": "nadir_11 * lvlh_xz + nadir_12 * lvlh_yz + nadir_13 * lvlh_zz",
+      "nadir_2x": "nadir_21 * lvlh_xx + nadir_22 * lvlh_yx + nadir_23 * lvlh_zx",
+      "nadir_2y": "nadir_21 * lvlh_xy + nadir_22 * lvlh_yy + nadir_23 * lvlh_zy",
+      "nadir_2z": "nadir_21 * lvlh_xz + nadir_22 * lvlh_yz + nadir_23 * lvlh_zz",
+      "nadir_3x": "nadir_31 * lvlh_xx + nadir_32 * lvlh_yx + nadir_33 * lvlh_zx",
+      "nadir_3y": "nadir_31 * lvlh_xy + nadir_32 * lvlh_yy + nadir_33 * lvlh_zy",
+      "nadir_3z": "nadir_31 * lvlh_xz + nadir_32 * lvlh_yz + nadir_33 * lvlh_zz",
+      // A fixed attitude in space, by its 3-2-1 angles relative to the inertial frame.
+      "inertial_1x": "cos(inertial_pitch) * cos(inertial_yaw)",
+      "inertial_1y": "cos(inertial_pitch) * sin(inertial_yaw)",
+      "inertial_1z": "-sin(inertial_pitch)",
+      "inertial_2x": "sin(inertial_roll) * sin(inertial_pitch) * cos(inertial_yaw) - cos(inertial_roll) * sin(inertial_yaw)",
+      "inertial_2y": "sin(inertial_roll) * sin(inertial_pitch) * sin(inertial_yaw) + cos(inertial_roll) * cos(inertial_yaw)",
+      "inertial_2z": "sin(inertial_roll) * cos(inertial_pitch)",
+      "inertial_3x": "cos(inertial_roll) * sin(inertial_pitch) * cos(inertial_yaw) + sin(inertial_roll) * sin(inertial_yaw)",
+      "inertial_3y": "cos(inertial_roll) * sin(inertial_pitch) * sin(inertial_yaw) - sin(inertial_roll) * cos(inertial_yaw)",
+      "inertial_3z": "cos(inertial_roll) * cos(inertial_pitch)",
+      // The target of the phase.
+      "target_1x": "if(pointing_mode == 1, sun_1x, if(pointing_mode == 2, nadir_1x, inertial_1x))",
+      "target_1y": "if(pointing_mode == 1, sun_1y, if(pointing_mode == 2, nadir_1y, inertial_1y))",
+      "target_1z": "if(pointing_mode == 1, sun_1z, if(pointing_mode == 2, nadir_1z, inertial_1z))",
+      "target_2x": "if(pointing_mode == 1, sun_2x, if(pointing_mode == 2, nadir_2x, inertial_2x))",
+      "target_2y": "if(pointing_mode == 1, sun_2y, if(pointing_mode == 2, nadir_2y, inertial_2y))",
+      "target_2z": "if(pointing_mode == 1, sun_2z, if(pointing_mode == 2, nadir_2z, inertial_2z))",
+      "target_3x": "if(pointing_mode == 1, sun_3x, if(pointing_mode == 2, nadir_3x, inertial_3x))",
+      "target_3y": "if(pointing_mode == 1, sun_3y, if(pointing_mode == 2, nadir_3y, inertial_3y))",
+      "target_3z": "if(pointing_mode == 1, sun_3z, if(pointing_mode == 2, nadir_3z, inertial_3z))",
+      // The target's angular velocity relative to inertial space, and its rate of change seen
+      // from inertial space, in body axes: the orbit's turning for the Earth's, h / r^2, which
+      // changes as -2 (r . v) / r^2 times it on an orbit of the central body's point mass;
+      // none for the others, the Sun's direction turning a degree a day.
+      "reference_rate_x": "if(pointing_mode == 2, (body.c_int_body.xx * orbit_hx + body.c_int_body.yx * orbit_hy + body.c_int_body.zx * orbit_hz) / orbit_radius^2, 0)",
+      "reference_rate_y": "if(pointing_mode == 2, (body.c_int_body.xy * orbit_hx + body.c_int_body.yy * orbit_hy + body.c_int_body.zy * orbit_hz) / orbit_radius^2, 0)",
+      "reference_rate_z": "if(pointing_mode == 2, (body.c_int_body.xz * orbit_hx + body.c_int_body.yz * orbit_hy + body.c_int_body.zz * orbit_hz) / orbit_radius^2, 0)",
+      "radial_rate": "(state.position.x * state.velocity.x + state.position.y * state.velocity.y + state.position.z * state.velocity.z) / orbit_radius^2",
+      "reference_acceleration_x": "-2 * radial_rate * reference_rate_x",
+      "reference_acceleration_y": "-2 * radial_rate * reference_rate_y",
+      "reference_acceleration_z": "-2 * radial_rate * reference_rate_z",
+
+      // The attitude error: the matrix from the target's axes to the body's, [BR], and from it
+      // the quaternion by Shepperd's method, and the modified Rodrigues parameters sigma, with
+      // the quaternion's scalar part kept positive so that |sigma| <= 1, the short way round.
+      "error_11": "body.c_int_body.xx * target_1x + body.c_int_body.yx * target_1y + body.c_int_body.zx * target_1z",
+      "error_12": "body.c_int_body.xx * target_2x + body.c_int_body.yx * target_2y + body.c_int_body.zx * target_2z",
+      "error_13": "body.c_int_body.xx * target_3x + body.c_int_body.yx * target_3y + body.c_int_body.zx * target_3z",
+      "error_21": "body.c_int_body.xy * target_1x + body.c_int_body.yy * target_1y + body.c_int_body.zy * target_1z",
+      "error_22": "body.c_int_body.xy * target_2x + body.c_int_body.yy * target_2y + body.c_int_body.zy * target_2z",
+      "error_23": "body.c_int_body.xy * target_3x + body.c_int_body.yy * target_3y + body.c_int_body.zy * target_3z",
+      "error_31": "body.c_int_body.xz * target_1x + body.c_int_body.yz * target_1y + body.c_int_body.zz * target_1z",
+      "error_32": "body.c_int_body.xz * target_2x + body.c_int_body.yz * target_2y + body.c_int_body.zz * target_2z",
+      "error_33": "body.c_int_body.xz * target_3x + body.c_int_body.yz * target_3y + body.c_int_body.zz * target_3z",
+      "error_trace": "error_11 + error_22 + error_33",
+      "error_q0s": "(1 + error_trace) / 4",
+      "error_q1s": "(1 + 2 * error_11 - error_trace) / 4",
+      "error_q2s": "(1 + 2 * error_22 - error_trace) / 4",
+      "error_q3s": "(1 + 2 * error_33 - error_trace) / 4",
+      "error_qmax": "max(max(error_q0s, error_q1s), max(error_q2s, error_q3s))",
+      "error_q0": "if(error_q0s >= error_qmax, sqrt(error_q0s), if(error_q1s >= error_qmax, (error_23 - error_32) / (4 * sqrt(error_q1s)), if(error_q2s >= error_qmax, (error_31 - error_13) / (4 * sqrt(error_q2s)), (error_12 - error_21) / (4 * sqrt(error_q3s)))))",
+      "error_q1": "if(error_q0s >= error_qmax, (error_23 - error_32) / (4 * sqrt(error_q0s)), if(error_q1s >= error_qmax, sqrt(error_q1s), if(error_q2s >= error_qmax, (error_12 + error_21) / (4 * sqrt(error_q2s)), (error_31 + error_13) / (4 * sqrt(error_q3s)))))",
+      "error_q2": "if(error_q0s >= error_qmax, (error_31 - error_13) / (4 * sqrt(error_q0s)), if(error_q1s >= error_qmax, (error_12 + error_21) / (4 * sqrt(error_q1s)), if(error_q2s >= error_qmax, sqrt(error_q2s), (error_23 + error_32) / (4 * sqrt(error_q3s)))))",
+      "error_q3": "if(error_q0s >= error_qmax, (error_12 - error_21) / (4 * sqrt(error_q0s)), if(error_q1s >= error_qmax, (error_31 + error_13) / (4 * sqrt(error_q1s)), if(error_q2s >= error_qmax, (error_23 + error_32) / (4 * sqrt(error_q2s)), sqrt(error_q3s))))",
+      "error_sign": "if(error_q0 < 0, -1, 1)",
+      "sigma_x": "error_sign * error_q1 / (1 + error_sign * error_q0)",
+      "sigma_y": "error_sign * error_q2 / (1 + error_sign * error_q0)",
+      "sigma_z": "error_sign * error_q3 / (1 + error_sign * error_q0)",
+      "pointing_error": "4 * atan(sqrt(sigma_x^2 + sigma_y^2 + sigma_z^2))",
+
+      // The pointing law: L = -K sigma - P (w - w_r) + w x (I w + h) + I (dw_r/dt - w x w_r),
+      // with the inertia the slots give. The PID controllers give -K sigma and the integral;
+      // this is the rest, their feedforward.
+      "rate_error_x": "state.angular_velocity.x - reference_rate_x",
+      "rate_error_y": "state.angular_velocity.y - reference_rate_y",
+      "rate_error_z": "state.angular_velocity.z - reference_rate_z",
+      "momentum_x": "ixx * state.angular_velocity.x - ixy * state.angular_velocity.y - ixz * state.angular_velocity.z + wheels_hx",
+      "momentum_y": "-ixy * state.angular_velocity.x + iyy * state.angular_velocity.y - iyz * state.angular_velocity.z + wheels_hy",
+      "momentum_z": "-ixz * state.angular_velocity.x - iyz * state.angular_velocity.y + izz * state.angular_velocity.z + wheels_hz",
+      "tracking_x": "reference_acceleration_x - (state.angular_velocity.y * reference_rate_z - state.angular_velocity.z * reference_rate_y)",
+      "tracking_y": "reference_acceleration_y - (state.angular_velocity.z * reference_rate_x - state.angular_velocity.x * reference_rate_z)",
+      "tracking_z": "reference_acceleration_z - (state.angular_velocity.x * reference_rate_y - state.angular_velocity.y * reference_rate_x)",
+      "feedforward_x": "-pointing_p * rate_error_x + state.angular_velocity.y * momentum_z - state.angular_velocity.z * momentum_y + ixx * tracking_x - ixy * tracking_y - ixz * tracking_z",
+      "feedforward_y": "-pointing_p * rate_error_y + state.angular_velocity.z * momentum_x - state.angular_velocity.x * momentum_z - ixy * tracking_x + iyy * tracking_y - iyz * tracking_z",
+      "feedforward_z": "-pointing_p * rate_error_z + state.angular_velocity.x * momentum_y - state.angular_velocity.y * momentum_x - ixz * tracking_x - iyz * tracking_y + izz * tracking_z",
+
+      // The angle the arrays turn by about body y to face the Sun.
+      "array_angle": "atan2(-sunlight.direction_body.x, -sunlight.direction_body.z)"
+    },
+
+    "vehicle": {
+      "mass": "mass",
+      "center_of_mass": ["center_of_mass_x", "center_of_mass_y", "center_of_mass_z"],
+      "inertia": ["inertia_factor * ixx", "-inertia_factor * ixy", "-inertia_factor * ixz",
+                  "-inertia_factor * ixy", "inertia_factor * iyy", "-inertia_factor * iyz",
+                  "-inertia_factor * ixz", "-inertia_factor * iyz", "inertia_factor * izz"],
+      "rotors": {
+        // The wheels' rotors, which rigg add and rigg remove add and take out.
+        "rw1": { "axis": ["rw1_axis_x", "rw1_axis_y", "rw1_axis_z"], "inertia": "rw1_inertia", "speed": "rw1.speed" },
+        "rw2": { "axis": ["rw2_axis_x", "rw2_axis_y", "rw2_axis_z"], "inertia": "rw2_inertia", "speed": "rw2.speed" },
+        "rw3": { "axis": ["rw3_axis_x", "rw3_axis_y", "rw3_axis_z"], "inertia": "rw3_inertia", "speed": "rw3.speed" },
+        "rw4": { "axis": ["rw4_axis_x", "rw4_axis_y", "rw4_axis_z"], "inertia": "rw4_inertia", "speed": "rw4.speed" }
+      }
+    },
+
+    "models": {
+      // Where the Sun is, for the plates and the pointing; it needs the scenario's epoch.
+      "sunlight": { "type": "sunlight" },
+      // The bus, a box of 0.5 by 0.5 by 0.6 m about the body's reference point: one plate for
+      // each face, with its area, outward normal, centre, the fractions of light it reflects
+      // like a mirror and diffusely, and its drag coefficient. rigg import --plates reads them
+      // from a CSV file.
+      "surfaces": { "type": "plates", "sunlight": "sunlight",
+                    "plates": [
+                      { "area": 0.3, "normal": [1, 0, 0], "position": [0.25, 0, 0], "specular": 0.1, "diffuse": 0.2, "drag_coefficient": 2.2 },
+                      { "area": 0.3, "normal": [-1, 0, 0], "position": [-0.25, 0, 0], "specular": 0.1, "diffuse": 0.2, "drag_coefficient": 2.2 },
+                      { "area": 0.3, "normal": [0, 1, 0], "position": [0, 0.25, 0], "specular": 0.1, "diffuse": 0.2, "drag_coefficient": 2.2 },
+                      { "area": 0.3, "normal": [0, -1, 0], "position": [0, -0.25, 0], "specular": 0.1, "diffuse": 0.2, "drag_coefficient": 2.2 },
+                      { "area": 0.25, "normal": [0, 0, 1], "position": [0, 0, 0.3], "specular": 0.1, "diffuse": 0.2, "drag_coefficient": 2.2 },
+                      { "area": 0.25, "normal": [0, 0, -1], "position": [0, 0, -0.3], "specular": 0.1, "diffuse": 0.2, "drag_coefficient": 2.2 }
+                    ] },
+      // The two solar arrays, 1.0 by 0.5 m on either side, each a plate of cells facing body -z
+      // at an angle of zero and its back, turning together about body y to face the Sun. A
+      // satellite without arrays that turn keeps one plate here, of zero area.
+      "arrays": { "type": "plates", "sunlight": "sunlight", "axis": [0, 1, 0], "angle": "array_angle",
+                  "plates": [
+                    { "area": 0.5, "normal": [0, 0, -1], "position": [0, 0.85, 0], "specular": 0.05, "diffuse": 0.1, "drag_coefficient": 2.2 },
+                    { "area": 0.5, "normal": [0, 0, 1], "position": [0, 0.85, 0], "specular": 0.1, "diffuse": 0.3, "drag_coefficient": 2.2 },
+                    { "area": 0.5, "normal": [0, 0, -1], "position": [0, -0.85, 0], "specular": 0.05, "diffuse": 0.1, "drag_coefficient": 2.2 },
+                    { "area": 0.5, "normal": [0, 0, 1], "position": [0, -0.85, 0], "specular": 0.1, "diffuse": 0.3, "drag_coefficient": 2.2 }
+                  ] },
+      "gradient": { "type": "gravity_gradient" },
+      // The magnetorquers' dipole, as commanded, and the residual dipole of the electronics.
+      "torquers": { "type": "magnetic_dipole", "dipole": ["torquer_factor * dipole_x", "torquer_factor * dipole_y", "torquer_factor * dipole_z"] },
+      "residual": { "type": "magnetic_dipole",
+                    "dipole": ["residual_factor * residual_dipole_x", "residual_factor * residual_dipole_y", "residual_factor * residual_dipole_z"] },
+      // rw1, a reaction wheel (rigg add wheel)
+      "rw1": { "type": "reaction_wheel", "rotor": "rw1", "torque": "rw1_command", "max_torque": "rw1_max_torque", "max_speed": "rw1_max_speed",
+               "viscous_friction": "rw1_viscous_friction", "coulomb_friction": "rw1_coulomb_friction" },
+      // rw2, a reaction wheel (rigg add wheel)
+      "rw2": { "type": "reaction_wheel", "rotor": "rw2", "torque": "rw2_command", "max_torque": "rw2_max_torque", "max_speed": "rw2_max_speed",
+               "viscous_friction": "rw2_viscous_friction", "coulomb_friction": "rw2_coulomb_friction" },
+      // rw3, a reaction wheel (rigg add wheel)
+      "rw3": { "type": "reaction_wheel", "rotor": "rw3", "torque": "rw3_command", "max_torque": "rw3_max_torque", "max_speed": "rw3_max_speed",
+               "viscous_friction": "rw3_viscous_friction", "coulomb_friction": "rw3_coulomb_friction" },
+      // rw4, a reaction wheel (rigg add wheel)
+      "rw4": { "type": "reaction_wheel", "rotor": "rw4", "torque": "rw4_command", "max_torque": "rw4_max_torque", "max_speed": "rw4_max_speed",
+               "viscous_friction": "rw4_viscous_friction", "coulomb_friction": "rw4_coulomb_friction" }
+    },
+
+    // The flight computer. Controllers due at the same time run in name order, so the
+    // magnetometer ("mag") samples before the others read it. Their rates are numbers: change
+    // them here.
+    "controllers": {
+      "mag": { "type": "magnetometer", "rate": 2,
+               "field_noise_density": ["magnetometer_noise", "magnetometer_noise", "magnetometer_noise"],
+               "field_bias_sd": ["magnetometer_bias", "magnetometer_bias", "magnetometer_bias"],
+               "field_resolution": "magnetometer_resolution" },
+      // The pointing law, one axis each, from the end of the detumbling.
+      "point_x": { "type": "pid", "rate": 1, "active": false, "measurement": "sigma_x", "kp": "pointing_k", "ki": "pointing_ki",
+                   "feedforward": "feedforward_x", "output": "control_x" },
+      "point_y": { "type": "pid", "rate": 1, "active": false, "measurement": "sigma_y", "kp": "pointing_k", "ki": "pointing_ki",
+                   "feedforward": "feedforward_y", "output": "control_y" },
+      "point_z": { "type": "pid", "rate": 1, "active": false, "measurement": "sigma_z", "kp": "pointing_k", "ki": "pointing_ki",
+                   "feedforward": "feedforward_z", "output": "control_z" },
+      // The torquers, one axis each: the B-dot law, m = -k dB/dt, a derivative gain on the
+      // magnetometer's field, in the detumbling; the unloading after it; within their
+      // saturation.
+      "torquer_x": { "type": "pid", "rate": 1, "measurement": "mag.field.x", "kd": "bdot_on * bdot_gain", "feedforward": "unload_x",
+                     "min": "-torquer_max_dipole", "max": "torquer_max_dipole", "output": "dipole_x" },
+      "torquer_y": { "type": "pid", "rate": 1, "measurement": "mag.field.y", "kd": "bdot_on * bdot_gain", "feedforward": "unload_y",
+                     "min": "-torquer_max_dipole", "max": "torquer_max_dipole", "output": "dipole_y" },
+      "torquer_z": { "type": "pid", "rate": 1, "measurement": "mag.field.z", "kd": "bdot_on * bdot_gain", "feedforward": "unload_z",
+                     "min": "-torquer_max_dipole", "max": "torquer_max_dipole", "output": "dipole_z" }
+    }
+  },
+
+  // The detumbling until the body turns slower than detumbled_rate; the Sun's pointing until
+  // the scenario's nadir_time or inertial_time; then the Earth's, or a fixed attitude in space.
+  "profiles": {
+    "mission": {
+      "description": "The detumbling, the Sun's pointing, then the Earth's or a fixed attitude in space",
+      "phases": [
+        { "name": "detumble", "until": "body_rate <= detumbled_rate" },
+        { "name": "sun",
+          "at_start": { "pointing_mode": 1 },
+          "variables": { "bdot_on": 0, "unload_on": 1 },
+          "controllers": { "point_x": { "active": true }, "point_y": { "active": true }, "point_z": { "active": true } },
+          "until": [ { "when": "time >= inertial_time", "next": "inertial" },
+                     { "when": "time >= nadir_time", "next": "nadir" } ] },
+        { "name": "nadir", "at_start": { "pointing_mode": 2 } },
+        { "name": "inertial", "at_start": { "pointing_mode": 3 } }
+      ]
+    }
+  },
+  "default_profile": "mission",
+
+  "extensions": {
+    "flukt.rigg": { "template": "spacecraft.satellite", "version": 1 }
+  }
+}

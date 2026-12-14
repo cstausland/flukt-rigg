@@ -13,6 +13,8 @@
 #include <flukt/sim/vehicle.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 
 namespace rigg {
 
@@ -327,11 +329,11 @@ json flight_point(const flukt::LogEntry& e) {
 }
 
 /// Sets a configuration up with Flukt, and runs it if asked. A run notes, for the warnings,
-/// the start and the end of each of the phases `phases` it flies ("phases"), and the state at
-/// its end ("end_state").
+/// the start and the end of each of the phases it is to note ("phases"), the largest magnitude
+/// of each variable it is to note ("maxima"), the period of the orbit it starts on ("orbit"),
+/// and the state at its end ("end_state").
 json flukt_setup(const json& config, const std::string& base_dir,
-                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run,
-                 const std::vector<std::string>& phases) {
+                 const std::shared_ptr<const flukt::FileProvider>& provider, bool run, const detail::RunNotes& notes) {
     try {
         const std::shared_ptr<const flukt::Model> model =
             flukt::build_model(config, base_dir, flukt::SetupOptions{.files = provider});
@@ -339,7 +341,7 @@ json flukt_setup(const json& config, const std::string& base_dir,
         if (run) {
             flukt::Simulation sim(model);
             bool snapshot = false;
-            if (!phases.empty()) {
+            if (!notes.phases.empty()) {
                 try {
                     sim.set_snapshot_variables({"geo.speed", "geo.altitude", "geo.velocity_ned.z"});
                     snapshot = true;
@@ -353,9 +355,74 @@ json flukt_setup(const json& config, const std::string& base_dir,
                 initial = {{"time", sim.time()}, {"speed", sim.get("geo.speed")}, {"altitude", sim.get("geo.altitude")},
                            {"vertical_speed", -sim.get("geo.velocity_ned.z")}};
             }
-            const flukt::RunStatus& status = sim.run();
+            if (notes.orbit) {
+                try {
+                    // The period from the orbit's energy, -mu / 2a, which gives the central body's mu.
+                    const double a = sim.get("orbit.semi_major_axis");
+                    const double mu = -2.0 * a * sim.get("orbit.specific_energy");
+                    if (a > 0.0 && mu > 0.0) {
+                        out["orbit"] = {{"semi_major_axis", a}, {"period", 2.0 * std::numbers::pi * std::sqrt(a * a * a / mu)}};
+                    }
+                } catch (const std::exception&) {
+                    // Not in orbit: nothing to note.
+                }
+            }
+            // The maxima: the flight goes a step at a time to note them.
+            struct Tracked {
+                const detail::RunNotes::Maximum* maximum;
+                flukt::VarRef ref;
+                double value = -1.0;
+                double time = 0.0;
+                std::string phase;
+            };
+            std::vector<Tracked> tracked;
+            if (model->can_end) {
+                for (const detail::RunNotes::Maximum& m : notes.maxima) {
+                    try {
+                        tracked.push_back({&m, sim.var(m.variable), -1.0, 0.0, {}});
+                    } catch (const std::exception&) {
+                        // Not a variable of this flight: nothing to note.
+                    }
+                }
+            }
+            if (tracked.empty()) {
+                sim.run();
+            } else {
+                std::string phase = sim.phase();
+                double phase_start = sim.time();
+                const auto note = [&] {
+                    for (Tracked& k : tracked) {
+                        const std::vector<std::string>& in = k.maximum->phases;
+                        if ((!in.empty() && std::find(in.begin(), in.end(), phase) == in.end()) ||
+                            sim.time() - phase_start < k.maximum->settle) {
+                            continue;
+                        }
+                        const double x = std::abs(sim.get(k.ref));
+                        if (x > k.value) {
+                            k.value = x;
+                            k.time = sim.time();
+                            k.phase = phase;
+                        }
+                    }
+                };
+                note();
+                while (sim.status().running()) {
+                    sim.step();
+                    if (sim.phase() != phase) {
+                        phase = sim.phase();
+                        phase_start = sim.time();
+                    }
+                    note();
+                }
+                for (const Tracked& k : tracked) {
+                    if (k.value >= 0.0) {
+                        out["maxima"][k.maximum->variable] = {{"value", k.value}, {"time", k.time}, {"phase", k.phase}};
+                    }
+                }
+            }
+            const flukt::RunStatus& status = sim.status();
             if (snapshot) {
-                for (const std::string& phase : phases) {
+                for (const std::string& phase : notes.phases) {
                     const std::string started = "phase '" + phase + "' started";
                     const std::string ended = "phase '" + phase + "' ended";
                     json noted = json::object();
@@ -403,12 +470,12 @@ json flukt_setup(const json& config, const std::string& base_dir,
 /// its check cases, and since a vehicle alone cannot be set up without a world to fly in, the
 /// template's starting scenarios are set up (and run) flying it.
 json flukt_check(const std::string& path, const std::string& kind, const std::string& text, const Files& files,
-                 const CheckOptions& options, const Template* t, const std::vector<std::string>& phases) {
+                 const CheckOptions& options, const Template* t, const detail::RunNotes& notes) {
     const std::shared_ptr<const flukt::FileProvider> provider = flukt_file_provider(files);
     const std::string folder = parent_folder(path);
     if (kind != "vehicle") {
         try {
-            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run, phases);
+            return flukt_setup(flukt::parse_json(text, path), folder, provider, options.run, notes);
         } catch (const flukt::ConfigError& e) {
             return {{"passed", false}, {"where", e.where()}, {"message", e.message()}};
         }
@@ -432,7 +499,7 @@ json flukt_check(const std::string& path, const std::string& kind, const std::st
             } else {
                 config["vehicle"] = vehicle;
             }
-            json result = flukt_setup(config, folder, provider, options.run, phases);
+            json result = flukt_setup(config, folder, provider, options.run, notes);
             result["name"] = s.name;
             if (!result.value("passed", false)) {
                 out["passed"] = false;
@@ -591,6 +658,35 @@ Fit check_fit(const Template& base, const json& vehicle) {
         }
     }
 
+    // The sums each member of a list adds a term to.
+    for (const TemplateList& list : base.lists) {
+        std::vector<std::string> names;
+        for (const ListMember& m : fit.members) {
+            if (m.list == list.name) {
+                names.push_back(m.name);
+            }
+        }
+        for (const ListSum& sum : list.sums) {
+            const auto check_sum = [&](const json* found, const std::string& at, bool in_override) {
+                if (in_override && found == nullptr) {
+                    return;
+                }
+                if (!sum.adds_up(found, names)) {
+                    fit.problems.push_back({at, std::string(found == nullptr ? "is missing: " : "") + "the template's layout has " +
+                                                    dump(sum.value_for(names)) + " here, a term for each " + list.member + " (" +
+                                                    lower_first(sum.title) + "), which rigg add and rigg remove keep up to date"});
+                }
+            };
+            check_sum(jsonc::lookup(vehicle, sum.at), sum.at, false);
+            if (under_setup(sum.at)) {
+                for (const Override& o : changes) {
+                    const std::string at = o.prefix + sum.at.substr(6);
+                    check_sum(jsonc::lookup(vehicle, at), at, true);
+                }
+            }
+        }
+    }
+
     for (const Slot& slot : t.slots) {
         if (const json* def = jsonc::lookup(vehicle, slot.at)) {
             classify(t, slot, *def, slot.at, "", vehicle, "", fit);
@@ -664,14 +760,16 @@ json check(const std::string& path, const Catalogue& catalogue, const Files& fil
     }
     const Template* t = extension && !extension->template_name.empty() ? catalogue.find(extension->template_name) : nullptr;
 
-    // The warnings, with the limits the extension gives them; a flight notes the speed
-    // leaving the rail for them.
+    // The warnings, with the limits the extension gives them; a flight notes what they read,
+    // such as the speed leaving the rail.
     std::vector<TemplateWarning> warnings;
+    detail::RunNotes run_notes;
     if (t != nullptr && extension) {
         warnings = detail::design_warnings(*t, extension->warnings, problems);
+        run_notes = detail::run_notes(warnings, *t, vehicle);
     }
     if (options.flukt) {
-        report["flukt"] = flukt_check(path, kind, *text, files, options, t, detail::warning_phases(warnings));
+        report["flukt"] = flukt_check(path, kind, *text, files, options, t, run_notes);
     }
 
     report["template"] = nullptr;

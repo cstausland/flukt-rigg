@@ -94,6 +94,22 @@ def test_sounding(tmp_path):
         rigg.import_sounding(scenario, sounding, place="here")
 
 
+def test_import_plates_into_a_satellite(tmp_path):
+    rigg.new(tmp_path / "sat", template="spacecraft.satellite")
+    plates = tmp_path / "bus.csv"
+    plates.write_text("name,area (cm^2),normal_x,normal_y,normal_z,position_x,position_z\n"
+                      "top,2500,0,0,1,250,600\nbottom,2500,0,0,-1,250,0\n", encoding="utf-8")
+    vehicle = tmp_path / "sat" / "vehicle.jsonc"
+    result = rigg.import_plates(vehicle, plates, unit="mm", origin=[-250, 0, -300])
+    assert result["plates"] == 2
+    assert result["area"] == pytest.approx(0.5)
+    doc = rigg.Document(vehicle.read_text(encoding="utf-8"))
+    assert doc.get("/setup/models/surfaces/plates")[0] == {"area": 0.25, "normal": [0, 0, 1], "position": [0, 0, 0.3]}
+    assert rigg.check(vehicle, flukt=False)["fits"]
+    with pytest.raises(rigg.Error, match='no plates model "wings"'):
+        rigg.import_plates(vehicle, plates, model="wings")
+
+
 def test_positions_from_another_origin(design, tmp_path):
     table = tmp_path / "cp.csv"
     table.write_text("mach,cp\n0,-400\n0.8,-420\n", encoding="utf-8")

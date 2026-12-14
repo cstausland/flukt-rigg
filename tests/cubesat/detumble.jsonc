@@ -1,0 +1,41 @@
+// Flukt's example cubesat_detumble.jsonc, flown by the template spacecraft.satellite: the
+// example's world, start and records, with the CubeSat of the design that
+// tests/unit/test_cubesat.cpp sets up in the template (tests/cubesat/README.md).
+{
+  "format_version": 1,
+  "description": "Flukt's example CubeSat detumbling, in the template spacecraft.satellite",
+
+  "vehicle": "../vehicle.jsonc",
+
+  "run": { "central_body": "earth", "epoch": "2026-03-01T00:00:00Z" },
+
+  "setup": {
+    "initial_state": {
+      "orbit": { "semi_major_axis": 6878137, "eccentricity": 0.001,
+                 "inclination": { "value": 97.4, "unit": "deg" },
+                 "right_ascension": { "value": 40, "unit": "deg" },
+                 "argument_of_periapsis": 0, "true_anomaly": 0 },
+      "attitude": { "lvlh": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "inertial": [0.10, -0.12, 0.08] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "magnetic": { "type": "igrf" }
+    },
+
+    "integrator": { "rtol": 1e-9, "atol": 1e-9 },
+
+    "stop": "time >= 10800",
+
+    "record": {
+      "detumble": {
+        "variables": ["time", "body_rate", "state.angular_velocity", "magnetic.field_body",
+                      "dipole_x", "dipole_y", "dipole_z", "geo.latitude", "geo.altitude"],
+        "every": 10,
+        "units": { "state.angular_velocity": "deg/s", "geo.latitude": "deg" },
+        "file": "example_detumble.csv"
+      }
+    }
+  }
+}

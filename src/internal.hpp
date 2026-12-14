@@ -87,6 +87,10 @@ struct Term {
     bool read = true;
 };
 
+/// An expression split at its additions outside brackets, as written: "a + b * (c + d)" gives
+/// "a " and " b * (c + d)".
+[[nodiscard]] std::vector<std::string> sum_terms(const std::string& expression);
+
 /// The terms of a sum: the expression split at its additions. "0" is a sum of no terms.
 [[nodiscard]] std::vector<Term> parse_sum(const std::string& expression, const Template& t);
 
@@ -103,6 +107,19 @@ struct CsvRow {
 /// The lines of a CSV file, as Flukt reads tables: without empty lines and comments (lines
 /// starting with '#'), and without empty cells at the ends of lines.
 [[nodiscard]] std::vector<CsvRow> csv_rows(const std::string& text);
+
+/// A heading of a CSV file's column as Rigg compares it: in lower case, with '_' for spaces and
+/// dashes.
+[[nodiscard]] std::string heading_name(std::string_view text);
+/// The unit Flukt writes for one that data files write in other ways: "C", "knots", "mb".
+[[nodiscard]] std::string unit_alias(const std::string& unit);
+/// A column's heading: its name, and the unit it gives in brackets ("pressure (hPa)",
+/// "pressure [hPa]"), if any.
+struct Heading {
+    std::string name;
+    std::string unit;
+};
+[[nodiscard]] Heading read_heading(const std::string& cell);
 
 /// Checks that an object of options from a front end has only known keys; rigg::Error, naming
 /// `what` and the closest key, for another.
@@ -239,9 +256,25 @@ struct BuiltinWarning {
 [[nodiscard]] std::vector<TemplateWarning> design_warnings(const Template& t, const json& extension_warnings,
                                                            std::vector<Problem>& problems);
 
-/// The phases whose start and end a flight is to note, for the warnings that read them: the
-/// speed leaving the rail, the rate of a balloon's ascent.
-[[nodiscard]] std::vector<std::string> warning_phases(const std::vector<TemplateWarning>& warnings);
+/// What a flight of rigg check --run notes for the warnings that read it.
+struct RunNotes {
+    /// The phases whose start and end it notes: the speed leaving the rail, the rate of a
+    /// balloon's ascent, the time a satellite takes to detumble.
+    std::vector<std::string> phases;
+    /// A variable whose largest magnitude it notes, in the phases given (in all, if none), from
+    /// `settle` seconds after each begins.
+    struct Maximum {
+        std::string variable;
+        std::vector<std::string> phases;
+        double settle = 0.0;
+    };
+    std::vector<Maximum> maxima;
+    /// Whether it notes the period of the orbit it starts on.
+    bool orbit = false;
+};
+
+/// What a flight is to note for `warnings`, for the vehicle `vehicle` made from `t`.
+[[nodiscard]] RunNotes run_notes(const std::vector<TemplateWarning>& warnings, const Template& t, const json& vehicle);
 
 /// What one warning found: "ok", "warning" or "not checked", and what it means.
 struct WarningResult {

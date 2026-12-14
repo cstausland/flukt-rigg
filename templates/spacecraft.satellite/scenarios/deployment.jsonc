@@ -1,0 +1,51 @@
+// A starting scenario of the template spacecraft.satellite: the satellite from its separation
+// from the launcher, tumbling at 5 degrees a second in a sun-synchronous orbit at 550 km, with
+// the local time 10:30 at the ascending node. Its magnetorquers slow it, its wheels then point
+// it at the Sun, and after two orbits at the Earth; four orbits in all.
+//
+// Run it with:  flukt run scenarios/deployment.jsonc
+{
+  "format_version": 1,
+  "description": "A tumbling satellite after its separation: the detumbling, the Sun's pointing and the Earth's",
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "mission",
+               "inputs": { "nadir_time": 11500 } },
+
+  "run": { "central_body": "earth", "epoch": "2026-06-21T00:00:00Z" },
+
+  "setup": {
+    "initial_state": {
+      // Sun-synchronous at 550 km: the inclination that turns the orbit with the Sun, and the
+      // ascending node 22.5 degrees west of the Sun at the June solstice.
+      "orbit": { "semi_major_axis": 6928137, "eccentricity": 0.001,
+                 "inclination": { "value": 97.59, "unit": "deg" },
+                 "right_ascension": { "value": 67.5, "unit": "deg" },
+                 "argument_of_periapsis": 0, "true_anomaly": 0 },
+      "attitude": { "lvlh": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      // About 5 degrees a second.
+      "angular_velocity": { "inertial": [0.05, -0.06, 0.04] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "magnetic": { "type": "igrf" },
+      // The air at a moderate solar activity, given rather than read from a file.
+      "atmosphere": { "type": "nrlmsise00", "f107": 150, "f107a": 150, "ap": 15 }
+    },
+
+    "record": {
+      "attitude": {
+        "variables": ["time", "body_rate", "pointing_error", "state.angular_velocity", "body.lvlh_yaw", "body.lvlh_pitch",
+                      "body.lvlh_roll", "wheels_hx", "wheels_hy", "wheels_hz", "dipole_x", "dipole_y", "dipole_z",
+                      "sunlight.illumination"],
+        "every": 10,
+        "units": { "state.angular_velocity": "deg/s", "body.lvlh_yaw": "deg",
+                   "body.lvlh_pitch": "deg", "body.lvlh_roll": "deg" },
+        "file": "deployment.csv"
+      }
+    },
+
+    // Four orbits.
+    "stop": "time >= 23000"
+  }
+}

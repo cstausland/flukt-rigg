@@ -8,6 +8,7 @@
 #include <rigg/jsonc.hpp>
 #include <rigg/lists.hpp>
 #include <rigg/methods.hpp>
+#include <rigg/plates.hpp>
 #include <rigg/slots.hpp>
 #include <rigg/sounding.hpp>
 #include <rigg/templates.hpp>

@@ -49,6 +49,8 @@ EMSCRIPTEN_DECLARE_VAL_TYPE(CheckReport)
 EMSCRIPTEN_DECLARE_VAL_TYPE(ImportResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(SoundingOptions)
 EMSCRIPTEN_DECLARE_VAL_TYPE(SoundingResult)
+EMSCRIPTEN_DECLARE_VAL_TYPE(PlatesOptions)
+EMSCRIPTEN_DECLARE_VAL_TYPE(PlatesResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(FillResult)
 EMSCRIPTEN_DECLARE_VAL_TYPE(AddOptions)
 EMSCRIPTEN_DECLARE_VAL_TYPE(MemberResult)
@@ -283,6 +285,19 @@ SoundingResult import_sounding_only(const std::string& scenario, const std::stri
     return import_sounding(scenario, sounding, files, SoundingOptions(val::undefined()));
 }
 
+PlatesResult import_plates(const std::string& vehicle, const std::string& plates, Files files, PlatesOptions options) {
+    return guarded([&] {
+        const json o = to_json(options);
+        JsFiles js(files);
+        const rigg::PlatesResult r = rigg::import_plates(vehicle, plates, js.files(), rigg::PlatesOptions::from_json(o));
+        js.write_back();
+        return PlatesResult(to_val(r.to_json()));
+    });
+}
+PlatesResult import_plates_only(const std::string& vehicle, const std::string& plates, Files files) {
+    return import_plates(vehicle, plates, files, PlatesOptions(val::undefined()));
+}
+
 /// The place to fill at: the options without "templates".
 json fill_place(const json& o) {
     json where = o;
@@ -503,6 +518,10 @@ EMSCRIPTEN_BINDINGS(rigg) {
         "{ id: string; points: number; bottom: number; top: number; wind: boolean; air: boolean; "
         "columns: Record<string, string>; variables: string[]; files: string[]; conversions: string[]; "
         "changes: string[]; notes: string[] }");
+    register_type<PlatesOptions>("{ model?: string; unit?: string; origin?: [number, number, number] } | undefined");
+    register_type<PlatesResult>(
+        "{ model: string; plates: number; area: number; columns: Record<string, string>; conversions: string[]; "
+        "notes: string[] }");
     register_type<FillResult>("{ places: string[]; changes: string[] }");
     register_type<AddOptions>("{ kind?: string; choices?: Record<string, string>; templates?: string[] } | undefined");
     register_type<MemberResult>("{ list: string; name: string; kind: string; places: string[]; slots: string[] }");
@@ -535,6 +554,8 @@ EMSCRIPTEN_BINDINGS(rigg) {
     function("importTable", &import_table);
     function("importSounding", &import_sounding);
     function("importSounding", &import_sounding_only);
+    function("importPlates", &import_plates);
+    function("importPlates", &import_plates_only);
     function("fill", &fill);
     function("fill", &fill_only);
     function("unfill", &unfill);

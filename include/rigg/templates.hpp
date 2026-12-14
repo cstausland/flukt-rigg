@@ -187,6 +187,27 @@ struct ListKind {
     [[nodiscard]] std::vector<std::string> phase_names(const std::string& name) const;
 };
 
+/// A variable that each member of a list adds a term to, such as the sum of a satellite's
+/// wheels' axes times themselves (docs/templates.md, "Lists"): `rigg add` and `rigg remove`
+/// keep it up to date.
+struct ListSum {
+    std::string name;
+    std::string title;
+    std::string description;
+    /// Each member's term, "{name}" standing for the member's name: "{name}_ax * {name}_ax".
+    std::string term;
+    /// Where it is in the vehicle file: "/setup/variables/<name>" unless the template says
+    /// otherwise.
+    std::string at;
+
+    /// Its value for members of these names, in order: their terms joined by " + ", or 0 for
+    /// none.
+    [[nodiscard]] json value_for(const std::vector<std::string>& members) const;
+    /// Whether `value` is the sum for these members: their terms added up, in any order and
+    /// with any spaces, and nothing else; 0 for none.
+    [[nodiscard]] bool adds_up(const json* value, const std::vector<std::string>& members) const;
+};
+
 /// A list: slots and rules repeated for each member a user adds, such as an aircraft's
 /// contact points (docs/templates.md, "Lists"). A member is an entry of the object at `at`
 /// whose key fits `key` and that has the values of `where`; its kind is its value at
@@ -210,6 +231,8 @@ struct TemplateList {
     std::vector<Slot> slots;
     std::vector<Rule> rules;
     std::vector<ListKind> kinds;
+    /// The variables each member adds a term to, in the template's order.
+    std::vector<ListSum> sums;
 
     [[nodiscard]] const ListKind* find_kind(std::string_view kind) const;
     /// The key of the member `name` at `at`.

@@ -370,6 +370,94 @@ The template lays out a sounding balloon as ASTRA and Flukt's example weather ba
 
 **What would remove it.** Two bodies joined by a line, which Flukt does not have.
 
+## spacecraft.satellite
+
+The template lays out a satellite whose attitude reaction wheels and magnetorquers control. The checks against Flukt's example CubeSat and against Basilisk are in `docs/validation.md`.
+
+### The pointing knows the attitude perfectly
+
+**What.** The pointing law reads the true attitude and body rates. There is no star tracker, gyroscope or attitude filter between them and the law, as `rocket.guided` steers by the true state. The detumbling ends on the true rate too. Only the detumbling's B-dot law reads a sensor, the magnetometer, with its noise, bias and resolution.
+
+**Effect.** A star tracker knows the attitude to some 10 arcseconds, 0.003 degrees, and a filter blends it with the gyroscopes' rates. The starting satellite points to within 0.1 to 0.6 degrees, set by its gains, its wheels and the disturbances, so the missing knowledge errors would add little to it. A satellite whose pointing must be held to arcseconds needs them.
+
+**Why acceptable.** The template is for the control's authority and the disturbances: whether the wheels and torquers can hold the attitude, and how fast they fill and unload. Sensors without the filter that flight software puts between them and the law would add their noise and nothing more realistic.
+
+**What would remove it.** A user's own filter, as a controller of theirs, reading Flukt's star tracker and gyroscope, whose output the pointing law reads in place of the true attitude.
+
+### One rigid body, without thrusters
+
+**What.** The satellite is one rigid body of fixed mass. Thrusters and their propellant, the slosh of the propellant, and the flexing of arrays and booms are left out. The arrays turn about one axis to face the Sun exactly, at once.
+
+**Effect.** A satellite without propulsion holds its mass. Flexible arrays ring after a slew, at a fraction of a hertz to a few hertz, and add to the pointing error for some tens of seconds; an array drive turns at a set rate, and lags the Sun by a little.
+
+**Why acceptable.** The microsatellites and CubeSats the template is for seldom carry propulsion, and their arrays are stiff next to the slow slews of the pointing law.
+
+**What would remove it.** Thrusters as a second list of the template, with their propellant, which `docs/design.md`, section 21, leaves to a later part. Flexible modes would need Flukt to have them.
+
+### The targets' own turning: the Sun's taken as none, the Earth's as on a Keplerian orbit
+
+**What.** The pointing law takes out the target's own turning, its rate and the rate's change. The Sun's direction is taken as fixed. Pointing at the Earth, the target turns with the orbit at `h / r^2`, from the true position and velocity; the rate's change is that of an orbit around the Earth's point mass, `-2 (r . v) / r^2` times the rate, without J2's part.
+
+**Effect.** The Sun's direction turns about a degree a day, 2e-7 rad/s. The rate gain of the starting satellite turns that into an error of about 0.001 degrees. J2 changes the orbit's turning by about a thousandth, and leaves out of its change a torque of the order of 1e-8 N m for the starting satellite, which the attitude gain turns into 0.0002 degrees.
+
+**Why acceptable.** Both are far below the error that the disturbances leave, and the attitude term of the law takes them out.
+
+**What would remove it.** The Sun's rate from two of the `sunlight` model's directions, and J2's part of the orbit's acceleration, written as expressions.
+
+### The pointing's directions are those of the integration frame
+
+**What.** The targets, the orbit's angular momentum and the body's attitude are written in the integration frame, which the scenarios leave at Flukt's default for orbits, the inertial frame. A scenario that flies in the Earth-fixed frame would hold the attitude fixed to the turning Earth instead of in space, and take the orbit's turning relative to it.
+
+**Effect.** None in the starting scenarios. In the Earth-fixed frame, a fixed attitude would turn with the Earth, 15 degrees an hour, and the Earth's pointing would be off by the Earth's turning, which is 7 % of the orbit's.
+
+**Why acceptable.** Orbits are integrated in the inertial frame, which is Flukt's default; the scenarios say so.
+
+**What would remove it.** The targets written from Flukt's inertial variables in every frame, if Flukt adds the attitude relative to the inertial frame as a variable.
+
+### The magnetorquers do not disturb the magnetometer
+
+**What.** The magnetometer measures the Earth's field alone. The torquers' own field at the magnetometer, which real satellites avoid by switching the torquers off while it samples, is left out, and the torquers work all the time.
+
+**Effect.** A satellite that measures for 20 % of each period and drives the torquers for the rest has 80 % of the template's authority in the detumbling, and detumbles about a quarter slower.
+
+**Why acceptable.** The B-dot gain and the torquers' dipole are slots: a user can take the duty cycle into the gain.
+
+**What would remove it.** The torquers' dipole held at zero over part of each period, which a controller of the user's can command.
+
+### The wheels' friction is not compensated
+
+**What.** The bearings' friction acts between each wheel and the body, and the control does not add it to the motors' torque. The pointing law meets it as a disturbance.
+
+**Effect.** For the starting wheels, the friction is up to some 4e-6 N m at their highest speeds in the starting scenarios, about as large as the residual dipole's torque. Without an integral gain, the law leaves an error of up to 0.1 degrees for it while the wheels turn fast after a slew, and some 0.03 degrees at the speeds of the Earth's pointing.
+
+**Why acceptable.** Flight software often does not compensate friction either, and the integral gain, a slot, takes it out.
+
+**What would remove it.** The friction's model in the commands, as Basilisk's `rwMotorTorque` can add it.
+
+### The surfaces are numbers
+
+**What.** The plates' areas, normals, positions and optical properties are numbers in the `plates` models, not slots, because Flukt takes them as numbers. A Monte Carlo study cannot vary them, and the plates do not shade one another, as Flukt's plates do not.
+
+**Effect.** The torques of sunlight, the Earth's radiation and the air have no spread in a Monte Carlo study, beyond the attitude and the orbit's. A body that shades its own arrays gets more torque from them than it should.
+
+**Why acceptable.** The residual dipole and the inertia have their uncertainties; the plates' optical properties are known better than the satellite's magnetic cleanliness.
+
+**What would remove it.** Plates whose properties are expressions, which is Flukt's to decide.
+
+## Importing plates
+
+`rigg import --plates` puts a CSV file of plates into a vehicle's `plates` model (`docs/templates.md`, "spacecraft.satellite").
+
+### The file's axes are the body's
+
+**What.** The file's positions and normals are taken in the body axes. Its origin may be anywhere, but its axes may not be turned from the body's, nor point the other way.
+
+**Effect.** A file from a CAD model whose axes differ from the body's gives wrong plates.
+
+**Why acceptable.** A satellite's body axes are usually its mechanical axes, which its CAD model uses.
+
+**What would remove it.** An option that turns the file's axes, as the tables' `--forward` turns the axis of positions.
+
 ## Importing a sounding
 
 `rigg import` puts a sounding's wind and air into a scenario (`docs/user_guide.md`, "Importing a sounding"). It is used for balloons, and can be used for any vehicle.

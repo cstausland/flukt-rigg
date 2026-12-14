@@ -354,3 +354,57 @@ TEST_CASE("lists: a list's key and phases are read with their mistakes named") {
     rigg::MemoryFiles keyed = files_with(legs_with(at, R"("at": "/setup/models", "key": "{name}", "where")"));
     CHECK(catalogue_of(keyed).get("x.legs").find_list("leg")->key_of("left") == "left");
 }
+
+TEST_CASE("lists: sums that each member adds a term to") {
+    // The legs' reach: each leg adds twice its length, and rigg add and rigg remove keep it.
+    const std::string summed = legs_with(R"("kinds": {)", R"("sums": { "reach": { "title": "Reach", "term": "2 * {name}_length" } },
+      "kinds": {)");
+    std::string with_reach = vehicle;
+    with_reach.replace(with_reach.find("\"left_grip\": 0.5\n"), 17, "\"left_grip\": 0.5,\n      \"reach\": \"2 * left_length\"\n");
+    rigg::MemoryFiles files = files_with(summed, with_reach);
+    const rigg::Catalogue c = catalogue_of(files);
+    const rigg::Template& t = c.get("x.legs");
+    REQUIRE(t.lists[0].sums.size() == 1);
+    const rigg::ListSum& reach = t.lists[0].sums[0];
+    CHECK(reach.at == "/setup/variables/reach");
+    CHECK(reach.value_for({}) == 0);
+    CHECK(reach.value_for({"a", "b"}) == "2 * a_length + 2 * b_length");
+    const json any_order = "2*b_length+ 2 * a_length";
+    CHECK(reach.adds_up(&any_order, {"a", "b"}));
+    const json missing_one = "2 * a_length";
+    CHECK_FALSE(reach.adds_up(&missing_one, {"a", "b"}));
+    const json zero = "0";
+    CHECK(reach.adds_up(&zero, {}));
+    CHECK_FALSE(reach.adds_up(nullptr, {}));
+    CHECK(t.describe()["lists"][0]["sums"][0]["term"] == "2 * {name}_length");
+    CHECK(rigg::check("d/vehicle.jsonc", c, files, {.flukt = false})["fits"] == true);
+
+    const rigg::MemberResult r = rigg::add_member("d/vehicle.jsonc", "leg", "right", c, files);
+    CHECK(r.places.back() == "/setup/variables/reach");
+    CHECK(design(files)["setup"]["variables"]["reach"] == "2 * left_length + 2 * right_length");
+    CHECK(rigg::check("d/vehicle.jsonc", c, files, {.flukt = false})["fits"] == true);
+    (void)rigg::remove_member("d/vehicle.jsonc", "leg", "left", c, files);
+    CHECK(design(files)["setup"]["variables"]["reach"] == "2 * right_length");
+    (void)rigg::remove_member("d/vehicle.jsonc", "leg", "right", c, files);
+    CHECK(design(files)["setup"]["variables"]["reach"] == 0);
+    CHECK(rigg::check("d/vehicle.jsonc", c, files, {.flukt = false})["fits"] == true);
+
+    // A sum that does not add up the members' terms does not fit.
+    std::string wrong = with_reach;
+    wrong.replace(wrong.find("\"2 * left_length\""), 17, "\"3 * left_length\"");
+    rigg::MemoryFiles wrong_files = files_with(summed, wrong);
+    const json w = rigg::check("d/vehicle.jsonc", c, wrong_files, {.flukt = false});
+    INFO(w.dump(2));
+    CHECK(w["fits"] == false);
+    CHECK(w.dump().find(R"(the template's layout has \"2 * left_length\" here, a term for each leg (reach))") != std::string::npos);
+
+    // A term must name the member, and be one term.
+    const auto mistake = [](const std::string& term) {
+        rigg::MemoryFiles bad = files_with(legs_with(R"("kinds": {)", R"("sums": { "reach": { "title": "Reach", "term": ")" + term +
+                                                                         R"(" } }, "kinds": {)"));
+        return error_of([&] { (void)catalogue_of(bad); });
+    };
+    CHECK(mistake("2 * length").find("{name}") != std::string::npos);
+    CHECK(mistake("{name}_length + 1").find("no '+' outside brackets") != std::string::npos);
+    CHECK(mistake("({name}_length + 1)").empty());
+}

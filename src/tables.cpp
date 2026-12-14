@@ -160,8 +160,7 @@ std::string inputs_problem(const json& table_inputs, const Slot& slot) {
     return {};
 }
 
-std::vector<Term> parse_sum(const std::string& expression, const Template& t) {
-    std::vector<Term> terms;
+std::vector<std::string> sum_terms(const std::string& expression) {
     // Split at the additions outside brackets, but not in a number's exponent ("1e+3").
     std::vector<std::string> parts;
     int depth = 0;
@@ -181,7 +180,12 @@ std::vector<Term> parse_sum(const std::string& expression, const Template& t) {
             }
         }
     }
-    for (const std::string& part : parts) {
+    return parts;
+}
+
+std::vector<Term> parse_sum(const std::string& expression, const Template& t) {
+    std::vector<Term> terms;
+    for (const std::string& part : sum_terms(expression)) {
         Term term;
         term.text = trim(part);
         double x = 0.0;

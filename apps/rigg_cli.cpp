@@ -86,6 +86,15 @@ void usage(std::FILE* out) {
                  "      east: --column names their columns where the headings do not say, --unit\n"
                  "      their units (speed=kt,pressure=hPa,temperature=degC). --geopotential: the\n"
                  "      heights are geopotential. See the user guide, \"Importing a sounding\".\n"
+                 "  rigg import <vehicle file> <plates file> --plates [--model <name>] [--unit <unit>]\n"
+                 "              [--origin <x>,<y>,<z>] [--json]\n"
+                 "      Puts a vehicle's surfaces (CSV, a plate a line) into a plates model,\n"
+                 "      \"surfaces\" or the one --model names, replacing its plates: each plate's\n"
+                 "      area, normal_x, normal_y and normal_z, and position_x, position_y,\n"
+                 "      position_z, specular, diffuse and drag_coefficient if given. --unit is\n"
+                 "      the positions' unit, and the areas' in its square, where the headings\n"
+                 "      give none (\"area (cm^2)\"); --origin where the file's positions are\n"
+                 "      measured from, in the body axes from the body's reference point.\n"
                  "  rigg fill <vehicle file> <slot> <table ID or number>\n"
                  "            [--phase <name> [--profile <name>] | --mode <name>]\n"
                  "  rigg fill <vehicle file> <slot> --reset (--phase <name> [--profile <name>] | --mode <name>)\n"
@@ -135,13 +144,13 @@ const std::vector<std::string_view> value_options{
     "--templates", "--template", "--name", "--slot", "--id", "--column", "--input-column", "--unit",
     "--input-unit", "--reference-area", "--reference-length", "--reference-span", "--reference-chord", "--per",
     "--origin", "--out-of-range", "--inputs", "--factor", "--negate",
-    "--phase", "--profile", "--mode", "--method", "--slots", "--kind", "--choose"};
+    "--phase", "--profile", "--mode", "--method", "--slots", "--kind", "--choose", "--model"};
 // Options that take a list, separated by commas, which may also be given more than once: each
 // time adds to the list. Any other option given twice is an error.
 const std::vector<std::string_view> list_options{"--inputs", "--input-unit", "--negate", "--method", "--slots", "--choose"};
 const std::vector<std::string_view> flag_options{"--json", "--run", "--no-flukt", "--overwrite", "--forward",
                                                  "--inline", "--file", "--fill", "--reset", "--example", "--force",
-                                                 "--geopotential"};
+                                                 "--geopotential", "--plates"};
 
 struct Args {
     std::string command;
@@ -443,7 +452,7 @@ int command_new(const Args& a, rigg::Files& files) {
         std::printf("  %s\n", path.c_str());
     }
     const std::string vehicle = rigg::join_path(folder, t.vehicle);
-    std::printf("\nFill the slots with your own tables (rigg template %s lists them), then:\n", t.name.c_str());
+    std::printf("\nFill the slots with your own numbers and tables (rigg template %s lists them), then:\n", t.name.c_str());
     std::printf("  rigg check %s\n", vehicle.c_str());
     for (const rigg::StartingScenario& s : t.scenarios) {
         std::printf("  flukt run %s\n", rigg::join_path(folder, s.file).c_str());
@@ -784,7 +793,52 @@ int command_import_sounding(const Args& a, rigg::Files& files) {
     return exit_ok;
 }
 
+int command_import_plates(const Args& a, rigg::Files& files) {
+    allow(a, {"--plates", "--model", "--unit", "--origin", "--json"}, 2);
+    rigg::PlatesOptions o;
+    if (a.has("--model")) {
+        o.model = a.value("--model");
+    }
+    o.unit = a.value("--unit");
+    if (a.has("--origin")) {
+        const std::vector<std::string> parts = names(a.value("--origin"));
+        const UsageError wrong("--origin takes three numbers, <x>,<y>,<z>, not \"" + a.value("--origin") + "\"");
+        if (parts.size() != 3) {
+            throw wrong;
+        }
+        for (std::size_t i = 0; i < 3; ++i) {
+            char* stop = nullptr;
+            o.origin[i] = std::strtod(parts[i].c_str(), &stop);
+            if (parts[i].empty() || stop != parts[i].c_str() + parts[i].size() || !std::isfinite(o.origin[i])) {
+                throw wrong;
+            }
+        }
+    }
+    const rigg::PlatesResult r = rigg::import_plates(a.positional[0], a.positional[1], files, o);
+    if (a.flag("--json")) {
+        std::printf("%s\n", r.to_json().dump(2).c_str());
+        return exit_ok;
+    }
+    std::printf("Imported %zu plate%s into the model %s, of %s m^2 in all.\n", r.plates, r.plates == 1 ? "" : "s", r.model.c_str(),
+                number(r.area).c_str());
+    std::string read;
+    for (const auto& [what, column] : r.columns) {
+        read += (read.empty() ? "" : ", ") + what + " from \"" + column + "\"";
+    }
+    std::printf("  read: %s\n", read.c_str());
+    for (const std::string& conversion : r.conversions) {
+        std::printf("  converted: %s\n", conversion.c_str());
+    }
+    for (const std::string& note : r.notes) {
+        std::printf("Note: %s\n", note.c_str());
+    }
+    return exit_ok;
+}
+
 int command_import(const Args& a, rigg::Files& files) {
+    if (a.flag("--plates")) {
+        return command_import_plates(a, files);
+    }
     // A sounding goes into a scenario, which needs no slot.
     if (!a.has("--slot") && a.positional.size() == 2) {
         const std::optional<std::string> text = files.read(a.positional[0]);

@@ -1,0 +1,58 @@
+// A starting scenario of the template spacecraft.satellite: a Monte Carlo study of how long the
+// detumbling of deployment.jsonc takes. Each run draws the tumble from this study's dispersions,
+// and the satellite's inertia, torquers and residual dipole from their uncertainties in the
+// vehicle file; the magnetometer's noise and bias are drawn anew too. A run ends when the
+// detumbling does, so its time at the end is the detumbling's.
+//
+// Run it with:  flukt monte-carlo scenarios/detumble_study.jsonc --out results
+{
+  "format_version": 1,
+  "description": "How long the detumbling takes: a Monte Carlo study",
+
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "mission" },
+  // The run ends with the detumbling.
+  "phases": { "detumble": { "until": { "when": "body_rate <= detumbled_rate", "next": "end" } } },
+
+  "run": { "central_body": "earth", "epoch": "2026-06-21T00:00:00Z" },
+
+  "setup": {
+    // The tumble after the separation, which the study draws.
+    "variables": {
+      "tumble_x": { "initial": 0.05 },
+      "tumble_y": { "initial": -0.06 },
+      "tumble_z": { "initial": 0.04 }
+    },
+
+    "initial_state": {
+      "orbit": { "semi_major_axis": 6928137, "eccentricity": 0.001,
+                 "inclination": { "value": 97.59, "unit": "deg" },
+                 "right_ascension": { "value": 67.5, "unit": "deg" },
+                 "argument_of_periapsis": 0, "true_anomaly": 0 },
+      "attitude": { "lvlh": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      "angular_velocity": { "inertial": ["tumble_x", "tumble_y", "tumble_z"] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      "magnetic": { "type": "igrf" },
+      "atmosphere": { "type": "nrlmsise00", "f107": 150, "f107a": 150, "ap": 15 }
+    },
+
+    // Three orbits at most.
+    "stop": "time >= 17300"
+  },
+
+  "monte_carlo": {
+    "runs": 100,
+    "seed": 2026,
+    // The satellite's own uncertainties: its inertia, torquers and residual dipole.
+    "vehicle_uncertainties": true,
+    "dispersions": {
+      "tumble_x": { "normal": { "mean": 0.0, "sd": 0.05 } },
+      "tumble_y": { "normal": { "mean": 0.0, "sd": 0.05 } },
+      "tumble_z": { "normal": { "mean": 0.0, "sd": 0.05 } }
+    },
+    // At the end of each run: the detumbling's time, and the rate it ended at.
+    "outputs": ["time", "body_rate"]
+  }
+}

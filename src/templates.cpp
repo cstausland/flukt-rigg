@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 
 namespace rigg {
 
@@ -281,7 +282,7 @@ TemplateList read_list(const std::string& name, const json& l, const nlohmann::o
         throw flukt::ConfigError(where, "expected an object, found " + flukt::describe_type(l));
     }
     flukt::check_keys(l, {"member", "title", "description", "at", "key", "where", "kind_key", "default_kind", "slots", "rules",
-                          "kinds"},
+                          "kinds", "sums"},
                       where);
     TemplateList list;
     list.name = name;
@@ -316,6 +317,32 @@ TemplateList read_list(const std::string& name, const json& l, const nlohmann::o
     }
     if (l.contains("rules")) {
         list.rules = read_rules(l.at("rules"), flukt::join_path(where, "rules"));
+    }
+    if (l.contains("sums")) {
+        const std::string sums_at = flukt::join_path(where, "sums");
+        if (!l.at("sums").is_object()) {
+            throw flukt::ConfigError(sums_at, "expected an object of the variables each member adds a term to, by name");
+        }
+        for (const std::string& sum_name : source.keys(pointer + "/sums")) {
+            const std::string at = flukt::join_path(sums_at, sum_name);
+            const json& s = l.at("sums").at(sum_name);
+            if (!lower_name(sum_name) || !s.is_object()) {
+                throw flukt::ConfigError(at, "expected a sum, with a lower-case name: {\"title\": ..., \"term\": \"{name}_x * {name}_x\"}");
+            }
+            flukt::check_keys(s, {"title", "description", "term", "at"}, at);
+            ListSum sum;
+            sum.name = sum_name;
+            sum.title = text(s, "title", at, true);
+            sum.description = text(s, "description", at, false);
+            sum.term = text(s, "term", at, true);
+            if (sum.term.find("{name}") == std::string::npos || detail::sum_terms(sum.term).size() != 1) {
+                throw flukt::ConfigError(flukt::join_path(at, "term"), "a member's term, with \"{name}\" in it and no '+' outside "
+                                                                      "brackets, such as \"{name}_x * {name}_x\"");
+            }
+            sum.at = s.contains("at") ? text(s, "at", at, true) : "/setup/variables/" + sum_name;
+            check_pointer(sum.at, flukt::join_path(at, "at"));
+            list.sums.push_back(std::move(sum));
+        }
     }
     if (!l.contains("kinds") || !l.at("kinds").is_object() || l.at("kinds").empty()) {
         throw flukt::ConfigError(flukt::join_path(where, "kinds"), "expected an object of the kinds of member, by name, each with "
@@ -618,6 +645,45 @@ std::vector<std::string> ListKind::phase_names(const std::string& member_name) c
     return out;
 }
 
+json ListSum::value_for(const std::vector<std::string>& members) const {
+    if (members.empty()) {
+        return 0;
+    }
+    std::string out;
+    for (const std::string& m : members) {
+        out += (out.empty() ? "" : " + ") + detail::with_name(term, m);
+    }
+    return out;
+}
+
+bool ListSum::adds_up(const json* value, const std::vector<std::string>& members) const {
+    const auto bare = [](const std::string& s) {
+        std::string out;
+        std::copy_if(s.begin(), s.end(), std::back_inserter(out), [](char c) { return c != ' ' && c != '\t'; });
+        return out;
+    };
+    if (value == nullptr) {
+        return false;
+    }
+    if (members.empty()) {
+        return (value->is_number() && value->get<double>() == 0.0) || (value->is_string() && bare(value->get<std::string>()) == "0");
+    }
+    if (!value->is_string()) {
+        return false;
+    }
+    std::vector<std::string> given;
+    for (const std::string& part : detail::sum_terms(value->get<std::string>())) {
+        given.push_back(bare(part));
+    }
+    std::vector<std::string> expected;
+    for (const std::string& m : members) {
+        expected.push_back(bare(detail::with_name(term, m)));
+    }
+    std::sort(given.begin(), given.end());
+    std::sort(expected.begin(), expected.end());
+    return given == expected;
+}
+
 const TemplateList* Template::find_list(std::string_view member) const {
     for (const TemplateList& l : lists) {
         if (l.member == member || l.name == member) {
@@ -751,6 +817,12 @@ json Template::describe() const {
                      {"slots", json::array()}, {"kinds", json::array()}};
         for (const Slot& s : l.slots) {
             list["slots"].push_back(describe_slot(s));
+        }
+        if (!l.sums.empty()) {
+            list["sums"] = json::array();
+            for (const ListSum& s : l.sums) {
+                list["sums"].push_back({{"name", s.name}, {"title", s.title}, {"description", s.description}, {"term", s.term}, {"at", s.at}});
+            }
         }
         for (const ListKind& k : l.kinds) {
             json kind = {{"name", k.name}, {"title", k.title}, {"slots", json::array()}, {"options", json::array()},
@@ -1235,7 +1307,13 @@ Template read_template(const std::map<std::string, std::string>& files, const st
                 if (given == false) {
                     continue;
                 }
-                t.warnings.push_back({name, detail::warning_settings(*builtin, given, json::object(), where)});
+                json settings = detail::warning_settings(*builtin, given, json::object(), where);
+                if (settings.contains("list") && t.find_list(settings.at("list").get<std::string>()) == nullptr) {
+                    throw flukt::ConfigError(flukt::join_path(where, "list"),
+                                             "the warning " + name + " reads the list " + settings.at("list").get<std::string>() +
+                                                 ", which the template does not have");
+                }
+                t.warnings.push_back({name, std::move(settings)});
             }
         }
     } catch (const flukt::ConfigError& e) {

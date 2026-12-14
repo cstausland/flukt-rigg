@@ -107,6 +107,17 @@ test("a sounding into a balloon's scenario", () => {
         /unknown option "colour"/);
 });
 
+test("plates into a satellite", () => {
+    const files = {};
+    rigg.create("spacecraft.satellite", "sat", files);
+    files["bus.csv"] = "area,normal_x,normal_y,normal_z\n0,1,0,0\n";
+    const r = rigg.importPlates("sat/vehicle.jsonc", "bus.csv", files, { model: "arrays" });
+    assert.equal(r.plates, 1);
+    const doc = new rigg.Document(files["sat/vehicle.jsonc"], "vehicle.jsonc");
+    assert.deepEqual(doc.get("/setup/models/arrays/plates"), [{ area: 0, normal: [1, 0, 0] }]);
+    assert.throws(() => rigg.importPlates("sat/vehicle.jsonc", "bus.csv", files, { origin: [1, 2] }), /"origin" is three numbers/);
+});
+
 test("an aircraft: terms of sums, and tables of several inputs", () => {
     const files = {};
     rigg.create("aircraft.tables", "jet", files);

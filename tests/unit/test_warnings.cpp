@@ -208,3 +208,101 @@ TEST_CASE("warnings: a balloon's free lift, ascent and landing") {
     CHECK(floats.at("message").get<std::string>().find("has not left the phase ascent") != std::string::npos);
     CHECK(warning(report, "landing_speed").at("state") == "not checked");
 }
+
+TEST_CASE("warnings: a satellite's wheels, detumbling and pointing") {
+    rigg::MemoryFiles files;
+    (void)rigg::create(catalogue().get("spacecraft.satellite"), "sat", files);
+    const auto set = [&](const std::string& file, const std::string& pointer, const json& value) {
+        rigg::jsonc::Document doc(*files.read("sat/" + file));
+        doc.set(pointer, value);
+        files.write("sat/" + file, doc.text());
+    };
+    // The deployment to half an hour after the detumbling, which ends at 4224 s.
+    set("scenarios/deployment.jsonc", "/setup/stop", "time >= 6000");
+    const auto flown = [&] {
+        return rigg::check("sat/scenarios/deployment.jsonc", catalogue(), files, {.flukt = true, .run = true});
+    };
+
+    // Four wheels in a pyramid, each axis at 54.7 deg to body z: the sum of a a^T is 4/3 times
+    // the identity.
+    json report = rigg::check("sat/vehicle.jsonc", catalogue(), files, {.flukt = false});
+    CHECK(warning(report, "wheel_axes").at("state") == "ok");
+    CHECK(warning(report, "wheel_axes").at("value").get<double>() == doctest::Approx(64.0 / 27.0).epsilon(1e-12));
+    CHECK(warning(report, "wheel_speed").at("state") == "not checked");
+    CHECK(warning(report, "detumble_time").at("state") == "not checked");
+    CHECK(warning(report, "pointing_error").at("state") == "not checked");
+
+    report = flown();
+    CHECK(report.at("flukt").at("passed") == true);
+    const json& flight = report.at("flukt");
+    // An orbit of 6928 km takes 95.7 min; the detumbling ends at 4224 s.
+    CHECK(flight.at("orbit").at("period").get<double>() == doctest::Approx(5740.0).epsilon(2e-3));
+    CHECK(flight.at("phases").at("detumble").at("end").at("time").get<double>() == doctest::Approx(4223.8).epsilon(1e-4));
+    const json detumble = warning(report, "detumble_time");
+    CAPTURE(detumble.dump());
+    CHECK(detumble.at("state") == "ok");
+    CHECK(detumble.at("value").get<double>() == doctest::Approx(0.736).epsilon(5e-3));
+    // The pointing at the Sun from ten minutes after it begins, to within a degree.
+    const json& noted = flight.at("maxima").at("pointing_error");
+    CHECK(noted.at("phase") == "sun");
+    CHECK(noted.at("time").get<double>() >= 4223.8 + 600.0);
+    const json pointing = warning(report, "pointing_error");
+    CAPTURE(pointing.dump());
+    CHECK(pointing.at("state") == "ok");
+    CHECK(pointing.at("value").get<double>() > 0.0);
+    CHECK(pointing.at("value").get<double>() < 1.0);
+    CHECK(flight.at("maxima").contains("rw1.speed"));
+    const json speed = warning(report, "wheel_speed");
+    CAPTURE(speed.dump());
+    CHECK(speed.at("state") == "ok");
+    CHECK(speed.at("value").get<double>() > 0.1);
+    CHECK(speed.at("value").get<double>() < 0.8);
+
+    // Stricter limits.
+    set("vehicle.jsonc", "/extensions/flukt.rigg/warnings",
+        json{{"wheel_speed", {{"max", 0.1}}}, {"detumble_time", {{"max_orbits", 0.5}}}, {"pointing_error", {{"max", "0.01 deg"}}}});
+    report = flown();
+    CHECK(warning(report, "wheel_speed").at("state") == "warning");
+    CHECK(warning(report, "wheel_speed").at("message").get<std::string>().find("; above 10%") != std::string::npos);
+    CHECK(warning(report, "detumble_time").at("state") == "warning");
+    CHECK(warning(report, "pointing_error").at("state") == "warning");
+    CHECK(warning(report, "pointing_error").at("message").get<std::string>().find("; more than 0.01 deg") != std::string::npos);
+    // Pointing that has not settled when the flight ends.
+    set("vehicle.jsonc", "/extensions/flukt.rigg/warnings", json{{"pointing_error", {{"settle_time", 3000}}}});
+    report = flown();
+    CHECK(warning(report, "pointing_error").at("state") == "not checked");
+    CHECK(warning(report, "pointing_error").at("message") == "no flight flew the phases sun nadir inertial for longer than 50 min");
+
+    // Torquers too weak to detumble it in the flight.
+    set("vehicle.jsonc", "/setup/variables/bdot_gain", 1.0e4);
+    report = flown();
+    const json slow = warning(report, "detumble_time");
+    CAPTURE(slow.dump());
+    CHECK(slow.at("state") == "warning");
+    CHECK(slow.at("message").get<std::string>().starts_with("the satellite has not left the phase detumble when the flight ends"));
+
+    // Wheels whose axes lie in a plane; and two wheels.
+    set("vehicle.jsonc", "/setup/variables/rw1_axis_z", 0.0);
+    set("vehicle.jsonc", "/setup/variables/rw2_axis_z", 0.0);
+    set("vehicle.jsonc", "/setup/variables/rw3_axis_z", 0.0);
+    set("vehicle.jsonc", "/setup/variables/rw4_axis_z", 0.0);
+    report = rigg::check("sat/vehicle.jsonc", catalogue(), files, {.flukt = false});
+    CHECK(warning(report, "wheel_axes").at("state") == "warning");
+    CHECK(warning(report, "wheel_axes").at("message").get<std::string>().starts_with("the 4 wheels' axes lie close to a plane"));
+    (void)rigg::remove_member("sat/vehicle.jsonc", "wheel", "rw3", catalogue(), files);
+    (void)rigg::remove_member("sat/vehicle.jsonc", "wheel", "rw4", catalogue(), files);
+    report = rigg::check("sat/vehicle.jsonc", catalogue(), files, {.flukt = false});
+    CHECK(warning(report, "wheel_axes").at("message").get<std::string>().starts_with(
+        "the satellite has 2 wheels: fewer than three cannot turn it about every axis"));
+}
+
+TEST_CASE("warnings: a warning's list is the template's") {
+    std::map<std::string, std::string> folder;
+    folder["template.jsonc"] =
+        R"({ "format_version": 1, "kind": "rigg.template", "name": "t.x", "version": 1, "title": "X",
+             "vehicle": "vehicle.jsonc", "slots": { "mass": { "title": "Mass", "unit": "kg" } },
+             "warnings": { "wheel_axes": true } })";
+    folder["vehicle.jsonc"] = "{}";
+    CHECK_THROWS_WITH((void)rigg::read_template(folder, "mine/t.x"),
+                      doctest::Contains("the warning wheel_axes reads the list wheels, which the template does not have"));
+}

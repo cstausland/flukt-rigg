@@ -53,6 +53,7 @@ TEST_CASE("design: every built-in template's starting files fit it, pass Flukt a
         const auto written = rigg::create(t, "design", files);
         CHECK(written.size() == t.files.size() - t.example_files.size());
 
+        // Checking the vehicle file flies each starting scenario once; none warns.
         const json vehicle = rigg::check("design/" + t.vehicle, catalogue, files, {.flukt = true, .run = true});
         INFO(vehicle.dump(2));
         CHECK(vehicle["passed"] == true);
@@ -60,13 +61,22 @@ TEST_CASE("design: every built-in template's starting files fit it, pass Flukt a
         CHECK(vehicle["flukt"]["passed"] == true);
         CHECK(vehicle["template"]["name"] == t.name);
         CHECK(vehicle["notes"].empty());
+        REQUIRE(vehicle["flukt"]["scenarios"].size() == t.scenarios.size());
+        for (const json& flight : vehicle["flukt"]["scenarios"]) {
+            CHECK(flight["ran"] == true);
+            CHECK(flight["passed"] == true);
+        }
+        for (const json& w : vehicle.value("warnings", json::array())) {
+            CAPTURE(w.dump());
+            CHECK(w.at("state") != "warning");
+        }
 
         for (const rigg::StartingScenario& s : t.scenarios) {
-            const json scenario = rigg::check("design/" + s.file, catalogue, files, {.flukt = true, .run = true});
+            const json scenario = rigg::check("design/" + s.file, catalogue, files, {.flukt = true});
             INFO(scenario.dump(2));
             CHECK(scenario["passed"] == true);
             CHECK(scenario["vehicle_file"] == "design/" + t.vehicle);
-            CHECK(scenario["flukt"]["ran"] == true);
+            CHECK(scenario["flukt"]["passed"] == true);
             CHECK(scenario["fits"] == true);
         }
     }

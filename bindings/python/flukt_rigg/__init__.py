@@ -31,7 +31,7 @@ from ._flukt_rigg import Document, Error, __version__, flukt_version  # noqa: F4
 from . import _flukt_rigg as _core
 
 __all__ = ["Document", "Error", "__version__", "flukt_version", "templates", "template", "new", "check",
-           "adopt", "update", "import_table", "import_sounding", "fill", "unfill", "add", "remove", "inputs", "example_inputs",
+           "adopt", "update", "import_table", "import_sounding", "import_plates", "fill", "unfill", "add", "remove", "inputs", "example_inputs",
            "generate"]
 
 
@@ -160,6 +160,26 @@ def import_sounding(scenario, sounding, *, id=None, columns=None, units=None, ge
     options = {"id": id, "columns": columns, "units": units, "geopotential": geopotential, "place": place,
                "overwrite": overwrite}
     return _core.import_sounding(_os.fspath(scenario), _os.fspath(sounding), options)
+
+
+def import_plates(vehicle, plates, *, model="surfaces", unit=None, origin=None):
+    """Puts the plates in the CSV file `plates` into the vehicle file's plates model, replacing
+    its plates: a vehicle's surfaces, as Flukt's plates model takes them (docs/templates.md,
+    "spacecraft.satellite"). The file has a line of headings and a line for each plate: its
+    area, its outward normal (normal_x, normal_y, normal_z) and, if given, its position
+    (position_x, position_y, position_z), the fractions of light it reflects like a mirror
+    (specular) and diffusely (diffuse), and its drag coefficient (drag_coefficient). A heading
+    may give its unit, as "area (cm^2)".
+
+    - `model`: the plates model the plates go into.
+    - `unit`: the positions' unit, and the areas' in its square, as Flukt writes units ("mm"),
+      where the headings give none. Otherwise metres.
+    - `origin`: where the file's positions are measured from, [x, y, z] in `unit`, in the body
+      axes from the body's reference point.
+
+    Returns {"model", "plates", "area", "columns", "conversions", "notes"}."""
+    options = {"model": model, "unit": unit, "origin": None if origin is None else [float(x) for x in origin]}
+    return _core.import_plates(_os.fspath(vehicle), _os.fspath(plates), options)
 
 
 def fill(vehicle, slot, value, *, phase=None, profile=None, mode=None, templates=None):
