@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 8 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 8 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it. Section 21 proposes part 9, the template `spacecraft.satellite`, for review.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -192,6 +192,8 @@ Decided on 27 November 2026: all as recommended.
 **Part 7:** the template `rocket.guided` (section 19). *Done on 6 December 2026, checked against Flukt's example launcher and against JSBSim.*
 
 **Part 8:** the template `aerostat.balloon` (section 20). *Done on 13 December 2026, with the import of soundings, checked against Flukt's example weather balloon and against ASTRA.*
+
+**Part 9:** the template `spacecraft.satellite` (section 21). *Proposed on 14 December 2026.*
 
 **Later:** more templates, and the GUI.
 
@@ -623,3 +625,128 @@ The checks:
 - **The ASTRA check** (`tests/astra/README.md`) is as decided, with these choices. It flies over Flukt's flat Earth, since ASTRA's drift is in metres over a flat Earth. It fills the gas constant with Flukt's gas constant of air times ASTRA's ratio of the molar masses, which gives ASTRA's mass of gas for the free lift. Its one change by hand is ASTRA's viscosity, which differs from the template's. The sounding is made up, a summer's day with a jet and easterlies above, and ASTRA's air and wind come from ASTRA's own splines of it, which smooth it by up to 6 hPa and 4.8 K; `rigg import` puts them in. The altitudes agree to 16 m in 33 km, and the landings to 541 m in 63 km, 25 m when Flukt bursts where ASTRA's flight turns.
 - **Found in ASTRA** (not Flukt's, and not changed). ASTRA bursts its balloon inside the function its integrator calls for the rate of change, the first time the integrator tries a moment past the burst, and goes on from the last moment it kept: its flight turns 263 m below the burst diameter, and it reports the altitude it tried, 360 m above where its flight turns. Its descent's weight counts the envelope's remains as a fraction of the payload, its mass as a fraction of the balloon. Right after the burst its parachute pulls the payload up for half a second.
 - **Found in Flukt, for Flukt.** Nothing new. Rigg is still built against Flukt 0.2.0. Flukt's main branch is at 0.5.0, with changes to the format, such as the buoyancy model's `center` renamed `center_of_buoyancy` in 0.4.0, so moving to it is a decision of its own.
+
+## 21. Part 9: the template `spacecraft.satellite`
+
+Proposed on 14 December 2026, with the decisions below for review. Of the templates in section 2 not yet built, the satellite covers what no other template does: an orbit, and an attitude held by control rather than by fins or by its own weight. `aerostat.airship` is close to the balloon, and can follow. The decisions draw on:
+
+- Flukt 0.5.1, which part 9 builds on:
+  - the `plates`, `reaction_wheel`, `magnetic_dipole`, `gravity_gradient` and `sunlight` models, the vehicle's rotors, and the `magnetometer` and `pid` controllers (Flukt's `docs/spacecraft.md`, `docs/orbits.md`, `docs/sensors.md`);
+  - its attitudes and rates relative to the local orbit frame, new in 0.4.0;
+  - its example `cubesat_detumble.jsonc`;
+- Basilisk, the astrodynamics framework of the University of Colorado Boulder's AVS Laboratory, open source under the ISC licence, with wheels for Windows on PyPI (`bsk`):
+  - its flight software for pointing: `hillPoint`, `inertial3D`, `mrpFeedback` and `rwMotorTorque`;
+  - its reaction wheels and torque rods;
+- Schaub and Junkins, *Analytical Mechanics of Space Systems*, chapter 8, on attitude control with modified Rodrigues parameters.
+
+**What it covers.** A satellite in orbit around the Earth, from a CubeSat to a small satellite of a few hundred kilograms, whose attitude is the question:
+
+- after it leaves the launcher, tumbling, its magnetorquers slow it down;
+- reaction wheels then point it at the Sun, at the Earth or in a fixed direction in space, and hold it there against the push of sunlight and air and the pull of gravity;
+- the magnetorquers unload the momentum the wheels gather.
+
+The orbit is the scenario's: Flukt's gravity fields, atmospheres, the Sun and the Moon, which Flukt's own validation checks against Orekit. The questions are usually how long the detumbling takes, how well the satellite points, and whether the wheels saturate.
+
+**1. Attitude control, without propulsion.** Several things are left for a later version:
+
+- thrusters, for manoeuvres, station-keeping and attitude control. Many small satellites have none, and they bring propellant, plumes and a mass that changes; a later `spacecraft.propelled` can add them;
+- flexible arrays and antennas, fuel slosh, and the wheels' imbalance and jitter;
+- passive stabilisation by spin, a gravity-gradient boom or a permanent magnet.
+
+A satellite with magnetorquers and no wheels flies the detumbling and nothing after it. *Recommended.* The other way, thrusters now as a second list, would make the part twice as large for satellites that are the smaller share.
+
+**2. One rigid body of fixed mass.** The slots `mass`, `inertia` (three moments and three products, about the centre of mass, in the body axes) and `center_of_mass` (from the body's reference point, the centre of the bus). The rotors of the wheels are part of the inertia, as Flukt takes them. *Recommended.*
+
+**3. The surfaces, as Flukt's plates, given directly.** Sunlight, the Earth's albedo and infrared, and drag push on the satellite's surfaces. Their moments are the disturbances that the control holds against and that fill the wheels with momentum. Flukt's `plates` model gives all three, with their moments:
+
+- a plate's area, normal, position and optical properties are numbers in the model's list, not definitions, so they cannot be slots. The surfaces are the plates themselves, under the model `surfaces`;
+- the starting satellite's bus is a box of six plates, and its arrays two plates back to back;
+- the arrays may turn about an axis, by an angle that follows the Sun: an expression of the Sun's direction in the body axes, which the template writes;
+- `rigg import --plates` reads a CSV file of plates, one row each, in the units and from the origin given, as for positions in other tables;
+- the rules ask for the model `surfaces`, linked to the `sunlight` model.
+
+Since the plates are numbers, a Monte Carlo study cannot vary them. A later version of Flukt could let a plate's properties be expressions; that is Flukt's to decide, and part 9 does not ask for it. *Recommended.* The other way would be a method that writes the plates from a box's sizes and its arrays, as part 4's methods write tables. That puts a layer between the user's numbers and the file, for shapes that are seldom a single box.
+
+**4. Reaction wheels as a list.** `rigg add <vehicle file> wheel <name>` adds a wheel. It is a rotor of the vehicle, with a `reaction_wheel` model, and these slots:
+
+- its axis in the body frame;
+- its inertia;
+- its largest torque and its top speed;
+- its viscous and Coulomb friction.
+
+The control's torque is shared among the wheels by the minimum-norm inverse, as Basilisk's `rwMotorTorque` shares it. Each wheel takes `a_i^T (sum of a_j a_j^T)^-1 T`, with `a_i` its axis. The sum is a matrix of the wheels' axes, and the template writes its inverse as expressions. Lists gain **sums**: variables that each member adds a term to, which `rigg add` and `rigg remove` keep up to date. That covers three wheels along the axes, four in a pyramid, or any other set that spans the three axes. *Recommended.* The other way, the layouts as fixed choices of three or four wheels, is simpler but shuts out the others, and the sums serve later lists too.
+
+**5. Magnetorquers.** Three torquers along the body axes, one `magnetic_dipole` model, with the slot `torquer_max_dipole` (A m^2). A second `magnetic_dipole` model carries the residual dipole of the electronics, the slot `residual_dipole`. *Recommended.*
+
+**6. What the control knows.** The two laws know the attitude differently:
+
+- **The detumbling** reads Flukt's `magnetometer`, as real satellites and Flukt's example do. Its errors are slots: rate, noise density, bias and resolution.
+- **The pointing** reads the true attitude and rates, without a star tracker, gyroscopes or a filter. This is as `rocket.guided` steers by the true state. A filter is the user's own, as a controller of theirs.
+
+`docs/simplifications.md` will say what perfect knowledge leaves out. *Recommended.* The other way, the pointing on the star tracker's and the gyroscopes' samples, adds their noise without the filter that real flight software puts between them and the control, so it is not more realistic.
+
+**7. The modes, as phases.** One profile, `mission`, with these phases:
+
+- **`detumble`**: the B-dot law, `m = -k dB/dt`, on the magnetometer's samples, within the torquers' saturation. As in Flukt's example, it is a `pid` controller with only a derivative gain on each axis. The wheels are idle. It ends when the body's rate falls below the slot `detumbled_rate`.
+- **`sun`**: the arrays' normal at the Sun, for power, until the scenario's time `nadir_time`. The rotation about the Sun's direction is held by a second axis.
+- **`nadir`**: body z at the Earth's centre and body y against the orbit's angular momentum, which is Flukt's local orbit frame. Three angles of the slot `nadir_offset` turn it.
+
+A scenario may give a fixed attitude in space instead, the phase `inertial`, by three angles.
+
+The pointing law in each pointing phase is the MRP feedback of Schaub and Junkins, which Basilisk's `mrpFeedback` implements: `L = -K sigma - P delta_omega + omega x (I omega + h)`, with terms for the target's own turning. Here:
+
+- `sigma` is the attitude's error to the target as modified Rodrigues parameters, written as expressions from the body's attitude matrix and the target's, by Shepperd's method;
+- `delta_omega` is the rate's error;
+- `h` is the wheels' momentum.
+
+The gains `K` and `P` and the flight computer's rate are slots, with an integral term as an option. One `pid` controller per axis gives the torque, with `sigma` as its measurement and the rest as its feedforward.
+
+The magnetorquers unload the wheels at the same time, by the cross-product law `m = k (h x B) / |B|^2`, with the slot `unload_gain`.
+
+*Recommended.* The other way, a controller on the three Euler angles to the target, is simpler. But it fails far from the target and is not what flight software does.
+
+**8. Starting files.** The starting satellite is made up: a microsatellite of 50 kg in a sun-synchronous orbit at 550 km. It has:
+
+- a bus of 0.5 by 0.5 by 0.6 m;
+- two arrays of 0.5 m^2 each, which turn about body y to follow the Sun;
+- four wheels in a pyramid, and torquers of 5 A m^2.
+
+It has three starting scenarios:
+
+- **`deployment`**: from separation, tumbling at 5 deg/s, through the detumbling and the Sun's pointing to the Earth's, over four orbits;
+- **`nadir_day`**: a day of pointing at the Earth with every disturbance: NRLMSISE-00 with a given solar flux, so that it needs no file; the Sun and the Moon; the plates; the gravity gradient and the residual dipole. It shows the error and the wheels' momentum, which the torquers keep down;
+- **`detumble_study`**: a Monte Carlo study of the detumbling time, over the tumble, the inertia, the torquers and the residual dipole.
+
+**9. Warnings**, with limits that the extension's `warnings` can change:
+
+- `wheel_axes`: the wheels do not span the three axes, by the determinant of the sum of `a a^T`;
+- with `rigg check --run`, `wheel_speed`: a wheel faster than 80 % of its top speed;
+- with `rigg check --run`, `detumble_time`: the detumbling longer than three orbits, or never ending;
+- with `rigg check --run`, `pointing_error`: an error above 1 degree in a pointing phase, after its first `settle_time` (10 minutes by default).
+
+*Recommended.*
+
+**10. Checks.**
+
+- **Flukt's example `cubesat_detumble.jsonc`.** It is set up in the template by `rigg fill`, with no wheels and plates of no area, and flown in its scenario against Flukt's flight of the example, to 1e-6, as parts 6 to 8 checked theirs. The flight stays in the phase `detumble`.
+- **Basilisk** flies the starting satellite from `deployment`, from the tumble to pointing at the Earth:
+  - with Basilisk's own spacecraft, reaction wheels, torque rods, gravity gradient, and facets for sunlight and drag;
+  - with Basilisk's own flight software for the pointing: the target from `hillPoint` (or `inertial3D`), the law from `mrpFeedback` and the wheels' share from `rwMotorTorque`, so that the law is checked against another implementation as well;
+  - with the B-dot law and the unloading written as Python modules of Basilisk's, since Basilisk has neither in the same form.
+
+  The environment is the same where both have it:
+  - gravity: a point mass with J2;
+  - the magnetic field: a dipole along the Earth's axis in both, so that the field does not depend on how each program turns the Earth;
+  - the air: an exponential atmosphere, in Flukt as a `custom` one;
+  - the Sun, with its shadow.
+
+  Basilisk runs in an environment of its own, and its results are kept with the tests, so that the tests need neither Basilisk nor Python. Where the two differ, the check finds out why, as the earlier checks did.
+
+*Recommended.*
+
+**What Rigg gains for it:**
+
+- lists whose members add terms to the template's sums;
+- `rigg import --plates`, for surfaces in other units and from another origin;
+- attitude errors as modified Rodrigues parameters, written as expressions;
+- the warnings of the wheels' axes and speed, the detumbling time and the pointing error.
