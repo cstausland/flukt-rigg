@@ -38,7 +38,7 @@ Issues = "https://github.com/cstausland/flukt-rigg/issues"
 
 [project.optional-dependencies]
 # Flukt's own package, to fly designs from Python.
-flukt = ["flukt>=0.1"]
+flukt = ["flukt>=0.5.1"]
 test = ["pytest"]
 
 [tool.scikit-build]
