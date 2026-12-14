@@ -186,6 +186,24 @@ What Rigg writes:
 
 The wind then changes with height only, not with place or time; `docs/simplifications.md`, "Importing a sounding", says what that and the rest leave out. `tests/astra/README.md` flies a balloon through a sounding put in this way, against ASTRA.
 
+## Importing plates
+
+A satellite's surfaces are Flukt's plates, each with an area, a normal, a position and how it reflects light. `rigg import --plates` puts a CSV file of them into a vehicle file's plates model, in the units and from the origin given:
+
+```
+rigg import my_satellite/vehicle.jsonc bus_plates.csv --plates --unit mm --origin 0,0,-300
+```
+
+```
+Imported 6 plates into the model surfaces, of 1.7 m^2 in all.
+  read: area from "area (cm^2)", diffuse from "diffuse", drag_coefficient from "cd", normal_x from "normal_x", ...
+  converted: the areas from cm^2 to m^2
+  converted: the positions from mm to m
+  converted: the positions from the file's origin, at (0, 0, -300) mm from the body's reference point
+```
+
+The plates replace those of the model `surfaces`, or of the one `--model` names. `docs/templates.md`, "spacecraft.satellite", gives the columns and the options.
+
 ## Checking a file
 
 `rigg check` opens a vehicle file or a scenario and says what Rigg understands of it:
@@ -270,6 +288,17 @@ Warnings never fail a check: the design is still valid, and Flukt flies it as it
 | `ascent_rate` | The mean rate of the ascent, from the start of the phase `phase` to its end, from the flights of `rigg check --run`; the slowest and the fastest of them. Too slow, the balloon may float instead of bursting; too fast, it bursts lower. A flight that ends before the phase does, as one that floats, is a warning too | `min` 3 m/s, `max` 8 m/s, `phase` `"ascent"` |
 | `landing_speed` | The speed of the descent when the flight ends on the ground, from the flights of `rigg check --run`; the fastest of them | `max` 6 m/s |
 
+`spacecraft.satellite` has these:
+
+| Warning | What it checks | Limits, by default |
+|---|---|---|
+| `wheel_axes` | The wheels' axes span the body's three: the determinant of the sum of a a^T over the wheels' unit axes is above `min`. With fewer than three wheels, or axes close to a plane, the control cannot turn the satellite about every axis. `list` is the template's list of wheels | `min` 0.01, `list` `"wheels"` |
+| `wheel_speed` | The largest speed of any wheel, as a fraction of its top speed, from the flights of `rigg check --run`. Near its top speed a wheel gives no more torque, and the pointing is lost | `max` 0.8 |
+| `detumble_time` | How long the phase `phase` takes, in orbits, from the flights of `rigg check --run`; the longest of them. A flight that ends in the phase is a warning too | `max_orbits` 3, `phase` `"detumble"` |
+| `pointing_error` | The largest pointing error in the phases `phases`, from `settle_time` after each begins, from the flights of `rigg check --run` | `max` 1 deg, `settle_time` 600 s, `phases` `"sun nadir inertial"` |
+
+The warnings from the flights read what Rigg notes as Flukt flies each, a step at a time: the largest size of a variable in the phases a warning names, the phases' starts and ends, and the period of the orbit the flight starts on.
+
 The vehicle file's extension changes the limits, or turns warnings off, under `warnings` (`docs/templates.md`, "The extension"):
 
 ```jsonc
@@ -292,7 +321,7 @@ A limit with a unit is a number in the unit of the table above, a value with a u
 | `file` | The file checked |
 | `kind` | `"vehicle"` or `"configuration"` |
 | `vehicle_file` | The file that holds the vehicle: the same file, or the vehicle file a scenario flies |
-| `flukt` | Flukt's check: `passed`; `where` and `message` if it failed; for a vehicle file, its `checks` (as `flukt check` reports them) and the template's `scenarios`, each with `name`, `passed`, and `where` and `message` if it failed; with `--run`, `ran`, `end_time`, `end`, the reason the run ended, `end_state`, the flight's `time`, `speed`, `altitude`, `height_above_terrain` and `vertical_speed` (up) at its end, and `phases`: for each phase the warnings read, its `start` and `end`, each with the `time`, `speed`, `altitude` and `vertical_speed` |
+| `flukt` | Flukt's check: `passed`; `where` and `message` if it failed; for a vehicle file, its `checks` (as `flukt check` reports them) and the template's `scenarios`, each with `name`, `passed`, and `where` and `message` if it failed; with `--run`, `ran`, `end_time`, `end`, the reason the run ended, `end_state`, the flight's `time`, `speed`, `altitude`, `height_above_terrain` and `vertical_speed` (up) at its end, `phases`: for each phase the warnings read, its `start` and `end`, each with the `time`, `speed`, `altitude` and `vertical_speed`; `maxima`: for each variable the warnings read, its largest size, with the `value`, `time` and `phase`; and `orbit`, the `semi_major_axis` and `period` of the orbit the flight starts on |
 | `template` | `name`, `version` (the file's), `title` and `latest_version`; null for a file without the extension |
 | `fits` | Whether the vehicle fits its template; only for a file with the extension |
 | `fitting_templates` | For a file without the extension: the templates it fits |

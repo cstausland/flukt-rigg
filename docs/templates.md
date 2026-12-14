@@ -83,7 +83,7 @@ A folder beside the templates that has no `template.jsonc` is not a template. It
 | `rules` | What a vehicle file must meet to fit the template (below) |
 | `updates` | How `rigg update` brings files made with older versions up to this one (below, "Versions") |
 | `methods` | The methods that can compute slots from the inputs, by name (below, "Methods") |
-| `warnings` | The warnings `rigg check` gives, by name, each `true` for Rigg's limits or an object of the template's: `{"static_margin": {"min": 1.0}}` (`docs/user_guide.md`, "Warnings"). The names are those of Rigg's built-in warnings, which read slots of fixed names: `thrust`, `mass`, `xcp`, `xcg`, `reference_length`. A template without those slots cannot have them |
+| `warnings` | The warnings `rigg check` gives, by name, each `true` for Rigg's limits or an object of the template's: `{"static_margin": {"min": 1.0}}` (`docs/user_guide.md`, "Warnings"). The names are those of Rigg's built-in warnings, which read slots of fixed names: `thrust`, `mass`, `xcp`, `xcg`, `reference_length`, `free_lift`. A template without those slots cannot have them. `wheel_axes` and `wheel_speed` read the members of the list their `list` names, `wheels` by default, and their slots `axis_x`, `axis_y`, `axis_z` and `max_speed`; the list must be one of the template's |
 | `example_inputs` | The inputs `rigg inputs --example` writes: `inputs`, as they go into the extension, and `files`, the files they name, in the template's folder, which are copied beside the vehicle file (and which `rigg new` does not write) |
 
 As in Flukt, a key Rigg does not know is an error, with the closest key it does know.
@@ -168,7 +168,7 @@ setup.models.aerodynamics.cn: the template's layout has "cn_factor * cna * aero.
 
 ### Lists
 
-Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels and skids, a launcher's stages. A **list** holds such parts. Each **member** is a Flukt model, or another place in the vehicle file, under a name of the user's, with slots of its own named after it. `rigg add` adds a member with its slots and their starting values, and `rigg remove` takes one out (`docs/user_guide.md`). `aircraft.propeller`'s contact points are a list:
+Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels and skids, a launcher's stages, a satellite's reaction wheels. A **list** holds such parts. Each **member** is a Flukt model, or another place in the vehicle file, under a name of the user's, with slots of its own named after it. `rigg add` adds a member with its slots and their starting values, and `rigg remove` takes one out (`docs/user_guide.md`). `aircraft.propeller`'s contact points are a list:
 
 ```jsonc
 "lists": {
@@ -209,10 +209,11 @@ Some parts of a vehicle come in numbers the user chooses: an aircraft's wheels a
 | `default_kind` | The kind of a member without the `kind_key`, and the kind `rigg add` adds without `--kind` |
 | `slots`, `rules` | The slots and the rules of every member |
 | `kinds` | Required: the kinds of member, by name. Each has a `title`, required; its own `slots` and `rules`; `add`, required, the places adding one writes; its `options`; and its `phases` |
+| `sums` | Variables that each member adds a term to, by name (below) |
 
 In a list's slots, rules and places, `{name}` stands for the member's name. A member's slot is named after it: the slot `stiffness` of the member `nose` is `nose_stiffness`, at `/setup/variables/nose_stiffness` unless the slot's `at` says otherwise. A member's name is therefore lower case: letters, digits and `_`, starting with a letter.
 
-**Adding and removing.** `add` gives the places to write, in order, each a JSON pointer and its value: first the member itself, then usually its slots' starting values among the variables. Each option is a choice the user makes when adding one (`--choose brake=left`), with a `title`, its `default` choice, and the places each choice writes, after those of `add`. Adding writes a comment above the member, such as `nose, a wheel on a strut that rolls, brakes and steers (rigg add contact)`, and one above its first place in each other object it writes into, named after the object: `The stage third's slots` among the variables, `The stage third's parts` among the vehicle's parts. Removing takes out the places adding writes and the member's slots, and those comments with them. Neither writes anything if the vehicle file would then break a rule it kept before.
+**Adding and removing.** `add` gives the places to write, in order, each a JSON pointer and its value: first the member itself, then usually its slots' starting values among the variables. Each option is a choice the user makes when adding one (`--choose brake=left`), with a `title`, its `default` choice, and the places each choice writes, after those of `add`. Adding writes a comment above the member, such as `nose, a wheel on a strut that rolls, brakes and steers (rigg add contact)`, and one above its first place in each other object it writes into, named after the object: `The stage third's slots` among the variables, `The stage third's parts` among the vehicle's parts. Removing takes out the places adding writes and the member's slots, and those comments with them. An object that removing leaves empty, such as the vehicle's rotors once the last wheel is gone, goes with it. Neither writes anything if the vehicle file would then break a rule it kept before.
 
 **Phases.** A kind's `phases` are the phases a member brings to the vehicle's profiles, as a stage brings its ignition, burn, coast and separation:
 
@@ -229,6 +230,17 @@ In a list's slots, rules and places, `{name}` stands for the member's name. A me
 ```
 
 `profiles` names the profiles that get them; a profile the vehicle file does not have is left alone. `before` is the phase they go before, by name, so that the members' phases come in the order the members were added; without it, or in a profile without that phase, they go at the end. `add` holds the phases, in order, each with a `name` that has `{name}` in it, as Flukt writes them. Adding a member writes its phases into each profile, with a comment above the first, `The stage third's phases`; removing it takes them out.
+
+**Sums.** A list's `sums` are variables that each member adds a term to, such as the angular momentum of a satellite's wheels:
+
+```jsonc
+"sums": {
+  "wheels_hx": { "title": "The wheels' angular momentum, x", "term": "{name}_inertia * {name}.speed * {name}_ax" },
+  ...
+}
+```
+
+The sum is at `/setup/variables/<name>`, unless its `at` says otherwise. Its `term` has `{name}` in it and no `+` outside brackets. With the wheels `rw1` and `rw2` the sum is `"rw1_inertia * rw1.speed * rw1_ax + rw2_inertia * rw2.speed * rw2_ax"`, and with none it is `0`. `rigg add` and `rigg remove` keep the sums up to date. `rigg check` says so if a sum has other terms than its members', in any order. The layout can then read the sum without knowing how many members there are.
 
 `rigg check` finds the members, gives each its slots and rules, and lists them. A member of a kind the template does not know, or one whose slots would take a name the template has already, is a problem it names.
 
@@ -768,3 +780,184 @@ The descents drop mass through the stored variables `envelope_left` and `gas_lef
 **Warnings.** `rigg check` warns of a free lift too small for the balloon to rise. With `--run` it also warns of a mean rate of ascent outside 3 to 8 m/s, and of a landing faster than 6 m/s (`docs/user_guide.md`, "Warnings").
 
 **The starting files** are a made-up 1000 g balloon of helium lifting a 1.5 kg payload, with a free lift of 0.8 kg. Its drag coefficient falls from 0.45 to 0.25 across the drag crisis (`data/cd.csv`). Its scenario `flight` flies it from 200 m at 61 degrees north through a made-up wind from the west, strongest at 11 km, and from the east above 23 km. It rises at 5.0 m/s to burst at 31.4 km after 104 minutes, and its payload lands at 4.9 m/s after 151 minutes. `landing_area` is a Monte Carlo study of the same flight, 200 runs over the parameters' uncertainties and the wind's strength, which varies by 15 %, for the area where the payload lands. `rigg import` puts a sounding's wind and air into either scenario (`docs/user_guide.md`, "Importing a sounding"). `docs/simplifications.md` lists what the template leaves out.
+
+## spacecraft.satellite
+
+A satellite in orbit around the Earth, whose attitude is the question. It is one rigid body of fixed mass, from a CubeSat to a small satellite of a few hundred kilograms. After the separation, its magnetorquers slow its tumble by the B-dot law on a magnetometer's samples. Its reaction wheels then point it at the Sun, at the Earth or in a fixed direction in space, by feedback on modified Rodrigues parameters, while the torquers unload them. Its surfaces are Flukt's flat plates, which sunlight, the Earth's albedo and infrared and the thin air push on; gravity and the Earth's field turn it too. The wheels are a list: `rigg add wheel` and `rigg remove wheel` add and take out one. It has no propulsion, flexible parts or slosh (`docs/design.md`, section 21). `tests/cubesat/README.md` checks it against Flukt's example CubeSat, and `tests/basilisk/README.md` against Basilisk, from the tumble to pointing at the Earth.
+
+### Conventions
+
+- **Units:** SI, angles in radians.
+- **The body axes** are the satellite's own, from its reference point, the centre of the bus in the starting satellite. Positions and directions are in them.
+- **The inertia** is about the centre of mass, with the wheels' rotors as if locked, as Flukt takes them. The products of inertia are the integrals of x y dm and so on; the tensor has minus them off its diagonal.
+- **The frame:** the scenarios fly in the inertial frame, Flukt's default for orbits. The layout writes the targets' directions in it.
+- **The wheels' speeds** are relative to the body. A wheel's motor turns the wheel one way about its axis and the body the other.
+- **The local orbit frame** is Flukt's: z at the Earth's centre, y against the orbit's angular momentum, and x completing them, along the velocity on a circular orbit.
+
+### Slots
+
+| Slot | Unit | Convention |
+|---|---|---|
+| `mass` | kg | The satellite, its wheels included |
+| `ixx`, `iyy`, `izz` | kg m^2 | The moments of inertia about the body axes through the centre of mass |
+| `ixy`, `ixz`, `iyz` | kg m^2 | The products of inertia |
+| `center_of_mass_x`, `center_of_mass_y`, `center_of_mass_z` | m | The centre of mass, from the reference point |
+| `torquer_max_dipole` | A m^2 | The largest dipole of each magnetorquer, one along each body axis |
+| `residual_dipole_x`, `residual_dipole_y`, `residual_dipole_z` | A m^2 | The magnetic dipole of the electronics |
+| `magnetometer_noise` | T/sqrt(Hz) | The magnetometer's white noise density on each axis; each sample averages it over the time between samples |
+| `magnetometer_bias` | T | The standard deviation of the magnetometer's bias on each axis, drawn once in each run |
+| `magnetometer_resolution` | T | The magnetometer's step; zero for none |
+| `bdot_gain` | A m^2 s/T | The B-dot law's dipole per tesla a second of the field's change in body axes, against it |
+| `detumbled_rate` | rad/s | The detumbling ends when the satellite turns slower than this, relative to inertial space |
+| `pointing_k` | N m | The pointing's torque per unit of the attitude error as modified Rodrigues parameters, against it: about a quarter of the angle, for small angles |
+| `pointing_p` | N m s/rad | The pointing's torque per rad/s of the body's rate relative to the target's, against it |
+| `pointing_ki` | N m/s | The pointing's torque per second of the integral of the attitude error; zero for none |
+| `unload_gain` | 1/s | The rate at which the torquers take out the wheels' momentum across the field |
+| `nadir_yaw`, `nadir_pitch`, `nadir_roll` | rad | The attitude at the Earth, turned from the local orbit frame by these 3-2-1 angles |
+
+Each wheel has these slots, named after it (`rw1_inertia`):
+
+| Slot | Unit | Convention |
+|---|---|---|
+| `axis_x`, `axis_y`, `axis_z` | 1 | The wheel's spin axis in the body axes; the layout makes it a unit vector |
+| `inertia` | kg m^2 | The rotor's moment of inertia about its axis |
+| `max_torque` | N m | The largest torque of the wheel's motor |
+| `max_speed` | rad/s | The speed beyond which the motor can drive the wheel no faster |
+| `viscous_friction` | N m s | The bearing's friction torque per rad/s of the wheel's speed |
+| `coulomb_friction` | N m | The bearing's friction torque that does not depend on the speed, fading in below 0.1 rad/s |
+
+The pointing is the vehicle's inputs, which a scenario gives: `nadir_time`, the time from which the satellite points at the Earth, and `inertial_time`, the time from which it holds a fixed attitude in space, given by `inertial_yaw`, `inertial_pitch` and `inertial_roll` from the inertial frame. Neither happens by default: after the detumbling the satellite points at the Sun until told otherwise.
+
+### The wheels
+
+```
+rigg add vehicle.jsonc wheel rw5
+rigg remove vehicle.jsonc wheel rw4
+```
+
+A wheel is found by its model, of type `reaction_wheel`. Adding one writes the model, its rotor among the vehicle's `rotors`, its slots at made-up values with its axis along body x, and its axis as a unit vector and its command among the variables. It also adds a term for the wheel to each of the list's sums (above, "Lists"): `wheels_xx` to `wheels_yz`, the sum of a a^T over the wheels' axes, and `wheels_hx` to `wheels_hz`, their angular momentum. Removing it takes all of these out. So the wheels may be three along the axes, four in a pyramid, or any other set that spans the three axes; the warning `wheel_axes` says whether they do. The starting satellite has four wheels in a pyramid, `rw1` to `rw4`.
+
+### The surfaces
+
+Sunlight, the Earth's albedo and infrared, and drag push on the satellite's surfaces, and their moments are the disturbances that the control holds the attitude against. The surfaces are Flukt's `plates` models: each plate has an area, an outward normal, a position and optical properties. These are numbers in the model's list of plates, not variables, so they cannot be slots, and a Monte Carlo study cannot vary them. They are given directly, in two models:
+
+- `surfaces`, the plates fixed to the body: in the starting satellite, a box of six plates;
+- `arrays`, the plates that turn about body y by `array_angle` to face the Sun: in the starting satellite, two arrays of 0.5 m^2, each a plate of cells and its back. A satellite without arrays that turn keeps one plate of zero area here.
+
+`rigg import --plates` puts a CSV file of plates into a plates model, `surfaces` or the one `--model` names, replacing its plates:
+
+```
+rigg import my_satellite/vehicle.jsonc bus_plates.csv --plates --unit mm --origin 0,0,-300
+```
+
+```
+Imported 6 plates into the model surfaces, of 1.7 m^2 in all.
+  read: area from "area (cm^2)", diffuse from "diffuse", drag_coefficient from "cd", normal_x from "normal_x", ...
+  converted: the areas from cm^2 to m^2
+  converted: the positions from mm to m
+  converted: the positions from the file's origin, at (0, 0, -300) mm from the body's reference point
+```
+
+The file has a line of headings and a line for each plate. Rigg finds the columns by their headings, in any case:
+
+| Column | Headings | Needed |
+|---|---|---|
+| `area` | `area`, `a` | yes |
+| `normal_x`, `normal_y`, `normal_z` | `normal_x`, `nx`, `n_x`, and so on | yes |
+| `position_x`, `position_y`, `position_z` | `position_x`, `x`, `px`, `pos_x`, and so on | no: without them, the plates' forces act at the reference point |
+| `specular`, `diffuse` | `specular`, `specular_fraction`, `rho_s`; `diffuse`, `diffuse_fraction`, `rho_d` | no: Flukt's defaults |
+| `drag_coefficient` | `drag_coefficient`, `cd`, `c_d` | no: Flukt's default |
+
+A column headed `name`, `plate`, `label`, `description` or `surface` names the plate, and Rigg reads past it. A heading may give its unit: `area (cm^2)`, `x [mm]`. The specular and diffuse fractions are each from 0 to 1, and together at most 1.
+
+| Option | Meaning |
+|---|---|
+| `--model <name>` | The plates model the plates go into; `surfaces` if not given |
+| `--unit <unit>` | The positions' unit, and the areas' in its square, where the headings give none: `--unit mm` |
+| `--origin <x>,<y>,<z>` | Where the file's positions are measured from: that point's position in the body axes, from the reference point, in `--unit` |
+| `--json` | Print what was done as JSON |
+
+For a model that turns its plates, such as `arrays`, the normals and positions are those at an angle of zero.
+
+### Layout
+
+```jsonc
+"variables": {
+  "wheels_xx": "rw1_ax * rw1_ax + rw2_ax * rw2_ax + ...",   // the sums, a term for each wheel
+  "wheels_hx": "rw1_inertia * rw1.speed * rw1_ax + ...",
+  "wheel_share_x": "if(wheels_det > 1e-9, (... * control_x + ... * control_y + ... * control_z) / wheels_det, 0)",
+  "rw1_command": "-(rw1_ax * wheel_share_x + rw1_ay * wheel_share_y + rw1_az * wheel_share_z)",
+  "unload_x": "unload_on * unload_gain * (wheels_hy * mag.field.z - wheels_hz * mag.field.y) / field_squared",
+  "sigma_x": "error_sign * error_q1 / (1 + error_sign * error_q0)",
+  "pointing_error": "4 * atan(sqrt(sigma_x^2 + sigma_y^2 + sigma_z^2))",
+  "feedforward_x": "-pointing_p * rate_error_x + state.angular_velocity.y * momentum_z - state.angular_velocity.z * momentum_y + ...",
+  "array_angle": "atan2(-sunlight.direction_body.x, -sunlight.direction_body.z)",
+  ...
+},
+"vehicle": {
+  "mass": "mass", "center_of_mass": ["center_of_mass_x", "center_of_mass_y", "center_of_mass_z"],
+  "inertia": ["inertia_factor * ixx", "-inertia_factor * ixy", ...],
+  "rotors": { "rw1": { "axis": ["rw1_axis_x", "rw1_axis_y", "rw1_axis_z"], "inertia": "rw1_inertia", "speed": "rw1.speed" }, ... }
+},
+"models": {
+  "sunlight": { "type": "sunlight" },
+  "surfaces": { "type": "plates", "sunlight": "sunlight", "plates": [ ... ] },
+  "arrays": { "type": "plates", "sunlight": "sunlight", "axis": [0, 1, 0], "angle": "array_angle", "plates": [ ... ] },
+  "gradient": { "type": "gravity_gradient" },
+  "torquers": { "type": "magnetic_dipole", "dipole": ["torquer_factor * dipole_x", ...] },
+  "residual": { "type": "magnetic_dipole", "dipole": ["residual_factor * residual_dipole_x", ...] },
+  "rw1": { "type": "reaction_wheel", "rotor": "rw1", "torque": "rw1_command", "max_torque": "rw1_max_torque", ... },
+  ...
+},
+"controllers": {
+  "mag": { "type": "magnetometer", "rate": 2, "field_noise_density": ["magnetometer_noise", ...], ... },
+  "point_x": { "type": "pid", "rate": 1, "active": false, "measurement": "sigma_x", "kp": "pointing_k", "ki": "pointing_ki",
+               "feedforward": "feedforward_x", "output": "control_x" },
+  "torquer_x": { "type": "pid", "rate": 1, "measurement": "mag.field.x", "kd": "bdot_on * bdot_gain", "feedforward": "unload_x",
+                 "min": "-torquer_max_dipole", "max": "torquer_max_dipole", "output": "dipole_x" },
+  ...
+}
+```
+
+**Mass.** One rigid body of the slots' mass, centre of mass and inertia, the inertia times `inertia_factor`. The wheels' rotors are Flukt's rotors, whose angular momentum Flukt adds to the body's.
+
+**The wheels** are Flukt's `reaction_wheel` models: each motor's torque is its command, within `max_torque`, and it drives the wheel no faster than `max_speed`, against the bearing's friction. The control asks for a torque on the body, `control_x`, `control_y` and `control_z`, and the wheels share it by the minimum-norm inverse, as Basilisk's `rwMotorTorque` does: each wheel's motor takes minus its axis dotted with (sum of a a^T)^-1 times the torque. The layout writes the inverse with the adjugate of the sum. Wheels that do not span the three axes, whose sum has a determinant of 1e-9 or less, get no torque.
+
+**The magnetorquers** are one `magnetic_dipole` model of the commanded dipole, `dipole_x`, `dipole_y` and `dipole_z`, times `torquer_factor`. The residual dipole of the electronics is a second, times `residual_factor`.
+
+**The flight computer** is Flukt's controllers. The magnetometer `mag` samples twice a second, with the slots' errors; the torquers and the pointing law run once a second. The rates are numbers in the vehicle file: change them there. A controller reads the sensors as they were before the controllers due at that moment ran, so the torquers read the magnetometer's sample of half a second before.
+
+**The detumbling.** Each torquer is a `pid` controller with only a derivative gain, `bdot_gain`, on the magnetometer's field along its axis: `m = -k dB/dt`, the change between the samples it reads, within `torquer_max_dipole`. At its first run it has no change to go on, and gives none. The wheels are idle.
+
+**The pointing.** The attitude error is that from the target's axes to the body's, as modified Rodrigues parameters `sigma_x`, `sigma_y` and `sigma_z`. The layout writes it from the body's attitude matrix and the target's axes, by Shepperd's method, the short way round; `pointing_error` is its angle. The law is the MRP feedback of Schaub and Junkins, which Basilisk's `mrpFeedback` implements:
+
+L = -K sigma - P (w - w_r) + w x (I w + h) + I (dw_r/dt - w x w_r)
+
+Here w is the body's rate, w_r the target's, h the wheels' momentum and I the slots' inertia, without `inertia_factor`, which the control does not know. One `pid` controller per axis gives it: `pointing_k` on sigma, the integral `pointing_ki`, and the rest as the feedforward. The law reads the true attitude and rates, without a star tracker, gyroscopes or a filter, as `rocket.guided` steers by the true state. The targets are:
+
+- **the Sun:** body -z at the Sun, where the arrays' cells face at an angle of zero, and body y as near the inertial frame's z axis, the Earth's north, as it can be. The Sun's direction turns a degree a day, and the law takes the target as still;
+- **the Earth:** the local orbit frame, turned by `nadir_yaw`, `nadir_pitch` and `nadir_roll`. Its rate is the orbit's, h / r^2, which changes as -2 (r . v) / r^2 times it on an orbit about a point mass;
+- **a fixed attitude** in space, by the inputs `inertial_yaw`, `inertial_pitch` and `inertial_roll`.
+
+**The unloading.** While the wheels point the satellite, the torquers take their momentum out by the cross-product law, `m = k (h x B) / |B|^2`, with `unload_gain` and the magnetometer's field, within `torquer_max_dipole`. It is the torquers' feedforward, with the B-dot law's gain set to zero. The torque it makes is across the field and against the wheels' momentum, and the wheels give it back as they hold the attitude, which slows them.
+
+**The arrays** turn about body y by `array_angle`, so that their cells face the Sun as nearly as that axis allows.
+
+**The sequence.** The profile `mission` is:
+
+- `detumble`: the B-dot law, until the satellite turns slower than `detumbled_rate`;
+- `sun`: the pointing at the Sun, with the unloading, until `nadir_time` or `inertial_time`;
+- `nadir`: the pointing at the Earth, to the end;
+- `inertial`: the fixed attitude, to the end.
+
+**Parameters and outputs.** `inertia_factor` and `torquer_factor` have uncertainties of 5 % for Monte Carlo studies, and `residual_factor` one of 50 %. The control does not know them. The outputs are `body_rate`, `pointing_error`, the attitude error `sigma_x`, `sigma_y` and `sigma_z`, the wheels' momentum `wheels_hx`, `wheels_hy` and `wheels_hz`, and the torquers' dipole `dipole_x`, `dipole_y` and `dipole_z`.
+
+**Warnings.** `rigg check` warns of wheels whose axes do not span the three axes. With `--run` it also warns of a wheel faster than 80 % of its top speed, of a detumbling longer than three orbits, and of a pointing error above 1 degree from 10 minutes after each pointing phase begins (`docs/user_guide.md`, "Warnings").
+
+**The starting files** are a made-up microsatellite of 50 kg in a sun-synchronous orbit at 550 km. It has a bus of 0.5 by 0.5 by 0.6 m, two arrays of 0.5 m^2 that turn about body y, four wheels in a pyramid of 2.5e-4 kg m^2, 0.01 N m and 628 rad/s each, torquers of 5 A m^2, and a magnetometer that samples twice a second. Its scenarios:
+
+- `deployment` flies it from the separation, tumbling at 5 degrees a second, in IGRF's field and NRLMSISE-00's air. It detumbles in 70 minutes, 0.74 orbits. It then points at the Sun to within 0.57 degrees, and from 11500 s at the Earth, over four orbits. Its wheels reach 41 % of their top speed.
+- `nadir_day` is a day of pointing at the Earth with every disturbance: the plates with the Earth's albedo and infrared, the gravity gradient, the residual dipole, and the Sun and the Moon on the orbit. The error stays within 0.15 degrees while the torquers unload the wheels.
+- `detumble_study` is a Monte Carlo study of how long the detumbling takes: 100 runs over the tumble, 0.05 rad/s on each axis, and the parameters' uncertainties. The detumbling takes 66 minutes on average and at most 112.
+
+`docs/simplifications.md` lists what the template leaves out.

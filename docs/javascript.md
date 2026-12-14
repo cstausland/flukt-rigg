@@ -31,6 +31,7 @@ A page has no disk, so every function that reads or writes files takes them as a
 | `update(path, files, options?)` | Updates a vehicle file made with an older version of its template | `{ from, to, changes }` |
 | `importTable(vehicle, table, files, options)` | Converts a table and adds it to the vehicle file; the options of `rigg import` | `{ id, file, points, input, input_min, input_max, inputs, term, conversions, filled }` |
 | `importSounding(scenario, sounding, files, options?)` | Puts a sounding's wind and air into a scenario; options `id`, `columns`, `units`, `geopotential`, `place`, `overwrite`, as the Python package's `import_sounding` | `{ id, points, bottom, top, wind, air, columns, variables, files, conversions, changes, notes }` |
+| `importPlates(vehicle, plates, files, options?)` | Puts a CSV file of plates into a vehicle file's plates model, replacing its plates; options `model`, `unit`, `origin` (`[x, y, z]`), as the Python package's `import_plates` | `{ model, plates, area, columns, conversions, notes }` |
 | `fill(vehicle, slot, value, files, options?)` | Fills a slot; options `phase`, `profile`, `mode` | `{ places, changes }` |
 | `unfill(vehicle, slot, files, options)` | Removes a phase's or a mode's own filling | `{ places, changes }` |
 | `add(vehicle, member, name, files, options?)` | Adds a member to one of the template's lists, as `rigg add`; options `kind`, and `choices`, an object of its kind's choices: `{ brake: "left" }` | `{ list, name, kind, places, slots }` |

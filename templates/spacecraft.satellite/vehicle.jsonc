@@ -373,9 +373,9 @@
                "viscous_friction": "rw4_viscous_friction", "coulomb_friction": "rw4_coulomb_friction" }
     },
 
-    // The flight computer. Controllers due at the same time run in name order, so the
-    // magnetometer ("mag") samples before the others read it. Their rates are numbers: change
-    // them here.
+    // The flight computer. A controller reads the sensors as they were before the controllers
+    // due at that moment ran: the torquers, once a second, read the magnetometer's sample of
+    // half a second before. The rates are numbers: change them here.
     "controllers": {
       "mag": { "type": "magnetometer", "rate": 2,
                "field_noise_density": ["magnetometer_noise", "magnetometer_noise", "magnetometer_noise"],

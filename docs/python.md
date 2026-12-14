@@ -26,13 +26,14 @@ The package has Rigg and Flukt's library inside it, to check and run what it wri
 | Function | What it does | Returns |
 |---|---|---|
 | `templates(templates=None)` | Lists the templates | `[{"name", "version", "title", "origin"}]` |
-| `template(name, templates=None)` | What a template asks for | Its name, version, title, description, starting scenarios, slots (title, description, unit, inputs, place, kind, required), the files it includes, its terms' inputs, its lists (with their keys, kinds, slots, options and phases), methods, warnings and rules |
+| `template(name, templates=None)` | What a template asks for | Its name, version, title, description, starting scenarios, slots (title, description, unit, inputs, place, kind, required), the files it includes, its terms' inputs, its lists (with their keys, kinds, slots, options, phases and sums), methods, warnings and rules |
 | `new(folder, template, name=None, overwrite=False, templates=None)` | Writes the template's starting files into the folder | The paths written |
 | `check(path, run=False, flukt=True, templates=None)` | Checks a vehicle file or a scenario, as `rigg check` | The report (`docs/user_guide.md`, "The report as JSON") |
 | `adopt(path, template, templates=None)` | Marks a vehicle file written by hand as made from a template | None |
 | `update(path, templates=None)` | Updates a vehicle file made with an older version of its template, as `rigg update` | `{"from", "to", "changes"}` |
 | `import_table(vehicle, table, slot, **options)` | Converts a table and adds it to the vehicle file, as `rigg import` | `{"id", "file", "points", "input", "input_min", "input_max", "inputs", "term", "conversions", "filled"}` |
 | `import_sounding(scenario, sounding, **options)` | Puts a sounding's wind and air into a scenario, as `rigg import` of a sounding (`docs/user_guide.md`, "Importing a sounding") | `{"id", "points", "bottom", "top", "wind", "air", "columns", "variables", "files", "conversions", "changes", "notes"}` |
+| `import_plates(vehicle, plates, model="surfaces", unit=None, origin=None)` | Puts a CSV file of plates into a vehicle file's plates model, replacing its plates, as `rigg import --plates` (`docs/templates.md`, "spacecraft.satellite") | `{"model", "plates", "area", "columns", "conversions", "notes"}` |
 | `fill(vehicle, slot, value, phase=None, profile=None, mode=None, templates=None)` | Fills a slot with a table's ID, a variable's name or a number | `{"places", "changes"}` |
 | `unfill(vehicle, slot, phase=None, profile=None, mode=None, templates=None)` | Removes a phase's or a mode's own filling | `{"places", "changes"}` |
 | `add(vehicle, member, name, kind=None, choices=None, templates=None)` | Adds a member to one of the template's lists, as `rigg add`: `add("vehicle.jsonc", "contact", "tail_bumper", kind="skid")`; `choices` makes its kind's choices, `{"brake": "left"}` | `{"list", "name", "kind", "places", "slots"}` |
@@ -48,6 +49,8 @@ The options of `import_table` are those of `rigg import`, by keyword: `inputs` (
 A value for `fill` is a table's ID, a variable's name, a number, or a number with a unit: `{"value": 177, "unit": "cm^2"}`.
 
 The options of `import_sounding` are those of `rigg import` for a sounding, by keyword: `id`, `columns` and `units` (dicts of each quantity's column and unit: `{"height": "Z"}`, `{"pressure": "hPa"}`; the quantities are `height`, `pressure`, `temperature`, `speed`, `direction`, `north` and `east`), `geopotential`, `place` and `overwrite`. The result's `bottom` and `top` are the sounding's lowest and highest altitudes in m, `wind` and `air` whether it had them, `columns` the column each quantity was read from, and `notes` what Rigg noted.
+
+The options of `import_plates`: `model`, the plates model the plates go into; `unit`, the positions' unit and the areas' in its square where the headings give none, as Flukt writes units (`"mm"`); and `origin`, where the file's positions are measured from, `[x, y, z]` in `unit`, in the body axes from the reference point. The result's `plates` is how many were read and `area` their area in all, in m^2.
 
 ## Editing Flukt's files
 

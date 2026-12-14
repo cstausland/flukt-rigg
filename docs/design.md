@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 8 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it. Section 21 proposes part 9, the template `spacecraft.satellite`, for review.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 9 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it. Section 21 holds the decisions for part 9, the template `spacecraft.satellite`, decided on 14 December 2026 as recommended, and what was decided while building it.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -193,7 +193,7 @@ Decided on 27 November 2026: all as recommended.
 
 **Part 8:** the template `aerostat.balloon` (section 20). *Done on 13 December 2026, with the import of soundings, checked against Flukt's example weather balloon and against ASTRA.*
 
-**Part 9:** the template `spacecraft.satellite` (section 21). *Proposed on 14 December 2026.*
+**Part 9:** the template `spacecraft.satellite` (section 21). *Done on 14 December 2026, with the import of plates, checked against Flukt's example CubeSat and against Basilisk.*
 
 **Later:** more templates, and the GUI.
 
@@ -628,7 +628,7 @@ The checks:
 
 ## 21. Part 9: the template `spacecraft.satellite`
 
-Proposed on 14 December 2026, with the decisions below for review. Of the templates in section 2 not yet built, the satellite covers what no other template does: an orbit, and an attitude held by control rather than by fins or by its own weight. `aerostat.airship` is close to the balloon, and can follow. The decisions draw on:
+Proposed on 14 December 2026, with the decisions below for review, and decided the same day: all as recommended. Of the templates in section 2 not yet built, the satellite covers what no other template does: an orbit, and an attitude held by control rather than by fins or by its own weight. `aerostat.airship` is close to the balloon, and can follow. The decisions draw on:
 
 - Flukt 0.5.1, which part 9 builds on:
   - the `plates`, `reaction_wheel`, `magnetic_dipole`, `gravity_gradient` and `sunlight` models, the vehicle's rotors, and the `magnetometer` and `pid` controllers (Flukt's `docs/spacecraft.md`, `docs/orbits.md`, `docs/sensors.md`);
@@ -750,3 +750,20 @@ It has three starting scenarios:
 - `rigg import --plates`, for surfaces in other units and from another origin;
 - attitude errors as modified Rodrigues parameters, written as expressions;
 - the warnings of the wheels' axes and speed, the detumbling time and the pointing error.
+
+**As built (14 December 2026).** Choices made while building, within the decisions above, and where they differ from them:
+
+- **The rates of the flight computer are numbers.** A Flukt controller's rate is a number, not an expression, so the magnetometer's rate and the flight computer's are numbers in the vehicle file, twice a second and once, not slots. The rules ask only that they are numbers.
+- **The magnetometer is the controller `mag`.** A Flukt controller reads the sensors as they were before the controllers due at that moment ran, so the torquers, once a second, read the magnetometer's sample of half a second before. The B-dot law's change is that between the samples the torquers read.
+- **The unloading reads the magnetometer** too, not the true field. It is the torquers' feedforward, `m = k (h x B) / |B|^2`, with the B-dot law's gain set to zero by the variable `bdot_on` in the pointing phases.
+- **The wheels' momentum is a sum** of the list of wheels, `wheels_hx`, `wheels_hy` and `wheels_hz`, beside the six sums of a a^T. A list's `sums` are variables of a term for each member, `0` with none, which `rigg add` and `rigg remove` keep up to date and `rigg check` checks. The pointing law, the unloading and the records read the sums, so the recorders of the starting scenarios name no wheel, and stay valid when wheels are added or taken out.
+- **The attitude at the Earth** is the local orbit frame turned by three slots, `nadir_yaw`, `nadir_pitch` and `nadir_roll`, 3-2-1 angles. The fixed attitude in space is three inputs, `inertial_yaw`, `inertial_pitch` and `inertial_roll`, from the time `inertial_time`.
+- **The Sun's target** is body -z at the Sun, where the arrays' cells face at an angle of zero, and body y as near the inertial frame's z axis as it can be. The arrays turn about body y by `array_angle`, from the Sun's direction in body axes.
+- **The plates** are two models, both linked to `sunlight`: `surfaces`, fixed to the body, and `arrays`, which turn. The rules ask for both. A satellite without arrays that turn keeps one plate of zero area in `arrays`, since Flukt's plates model needs one plate.
+- **An object left empty goes.** Removing the last wheel leaves the vehicle's `rotors` empty, which Flukt does not take, so `rigg remove` takes out an object it leaves empty, other than the list's own.
+- **The pointing law's inertia** is the slots', without `inertia_factor`: the factor's spread in a Monte Carlo study is the inertia the control does not know.
+- **`nadir_day`** takes the Earth's albedo and infrared on its plates, on Flukt's grid of the Earth at 20 degrees (`earth_resolution` 0.35 rad), which keeps the day's flight quick.
+- **The warnings** read the flights through new parts of the report of `rigg check --run`: `maxima`, the largest size of each variable a warning names, in the phases it names, noted a step at a time; and `orbit`, the period of the orbit the flight starts on. A warning's `list` names the template's list of wheels, which `rigg` checks is one of the template's.
+- **The CubeSat check** (`tests/cubesat/README.md`) is as decided. Set up by `rigg remove`, `rigg fill` and `rigg import --plates`, the design detumbles as Flukt's example to 1.2e-12 of each quantity. The test allows 1e-6.
+- **The Basilisk check** (`tests/basilisk/README.md`) is as decided, with these choices. It flies from the tumble to the Earth's pointing in 10000 s, the detumbling ending at 4000 s, a whole second where Basilisk's flight software runs, rather than at the detumbled rate. Flukt's Earth turns about the inertial z axis at a constant rate (`run.earth_orientation: "simple"`), along which Basilisk's dipole and J2 lie. The arrays have no area, the magnetometer is perfect, and the wheels have no friction: Basilisk's viscous friction acts on another speed than Flukt's once Basilisk flies Flukt's equation for the wheels. The Sun is where Flukt's ephemeris puts it. With Flukt's equation for the wheels, the two agree to 2.3e-5 of the rates in the tumble, all of it Basilisk's step, and to 1.3e-9 rad/s at the Earth. With Basilisk's own wheels, the tumble differs by a percent, which the pointing takes out.
+- **Found in Flukt, for Flukt** (not changed here). Flukt's `reaction_wheel` turns a wheel by `Js dW/dt = T - friction`, with W its speed relative to the body, and leaves out the body's angular acceleration about its axis, `-Js a . dw/dt`. So the wheel turns with the body when the body's rate about its axis changes, as if its motor held it, and the body answers the motor as if its inertia about the wheel's axis were larger by the wheel's: 8.5e-5 of the starting satellite's about z. The Basilisk check shows what it does to a flight, and `docs/simplifications.md` says so.

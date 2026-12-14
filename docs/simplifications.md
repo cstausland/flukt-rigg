@@ -376,7 +376,7 @@ The template lays out a satellite whose attitude reaction wheels and magnetorque
 
 ### The pointing knows the attitude perfectly
 
-**What.** The pointing law reads the true attitude and body rates. There is no star tracker, gyroscope or attitude filter between them and the law, as `rocket.guided` steers by the true state. The detumbling ends on the true rate too. Only the detumbling's B-dot law reads a sensor, the magnetometer, with its noise, bias and resolution.
+**What.** The pointing law reads the true attitude and body rates. There is no star tracker, gyroscope or attitude filter between them and the law, as `rocket.guided` steers by the true state. The detumbling ends on the true rate too. Only the torquers read a sensor: the B-dot law and the unloading read the magnetometer, with its noise, bias and resolution.
 
 **Effect.** A star tracker knows the attitude to some 10 arcseconds, 0.003 degrees, and a filter blends it with the gyroscopes' rates. The starting satellite points to within 0.1 to 0.6 degrees, set by its gains, its wheels and the disturbances, so the missing knowledge errors would add little to it. A satellite whose pointing must be held to arcseconds needs them.
 
@@ -433,6 +433,16 @@ The template lays out a satellite whose attitude reaction wheels and magnetorque
 **Why acceptable.** Flight software often does not compensate friction either, and the integral gain, a slot, takes it out.
 
 **What would remove it.** The friction's model in the commands, as Basilisk's `rwMotorTorque` can add it.
+
+### Flukt's wheels turn with the body
+
+**What.** Flukt's `reaction_wheel` turns a wheel by its motor's torque less its friction, `Js dW/dt = T - friction`, with W its speed relative to the body. The full equation also has the body's angular acceleration about the wheel's axis: `Js (dW/dt + a . dw/dt)` on the left. So when the body's rate about a wheel's axis changes, the wheel turns with the body, as if its motor held it. When the motor drives the wheel, the body answers as if its inertia about the wheel's axis were larger by the wheel's. This is Flukt's, not the template's.
+
+**Effect.** The starting satellite's wheels have 8.5e-5 of its inertia about z. In a tumble, idle wheels turn with the body as if locked, where real ones spin on. Over the 4000 s of the Basilisk check's detumbling, the rates come a percent apart, and the Sun's pointing starts 0.83 degrees apart. The pointing takes the difference out: at the Earth the two agree to 0.0014 degrees in the turn, and to 5e-9 rad/s once it is over (`tests/basilisk/README.md`).
+
+**Why acceptable.** The detumbling's time depends far more on the tumble, the orbit and the field than on a percent of the rates. The pointing's error is set by the disturbances, not by the wheels' inertia.
+
+**What would remove it.** The missing term in Flukt's equation, which is Flukt's to change (`docs/design.md`, section 21).
 
 ### The surfaces are numbers
 

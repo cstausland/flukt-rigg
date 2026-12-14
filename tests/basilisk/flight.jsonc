@@ -1,0 +1,73 @@
+// The Basilisk check of spacecraft.satellite (tests/basilisk/README.md): the starting satellite
+// in the orbit of deployment.jsonc, tumbling at 5 degrees a second after its separation. The
+// torquers slow it by the B-dot law until 4000 s; the wheels then point it at the Sun, and from
+// 7000 s at the Earth. The environment is one that Basilisk has too: a round Earth with J2 that
+// turns about its axis at a constant rate, a magnetic dipole along that axis, an exponential
+// atmosphere turning with the Earth, and the Sun with its shadow. tests/basilisk/fly_basilisk.py
+// flies the same in Basilisk, with the Sun where the recorder "sun" says that Flukt's ephemeris
+// puts it.
+{
+  "format_version": 1,
+  "description": "The starting satellite from its tumble to pointing at the Sun and at the Earth, as Basilisk flies it",
+
+  // A perfect magnetometer, and wheels without friction: Basilisk's Coulomb friction fades in, and
+  // its viscous friction acts on a speed other than Flukt's when the check takes Flukt's equation
+  // of the wheels (README.md). The arrays have no area: Basilisk's facets would turn otherwise.
+  "vehicle": { "file": "../vehicle.jsonc", "profile": "mission",
+               "inputs": { "nadir_time": 7000 },
+               "changes": { "variables": { "magnetometer_noise": 0, "magnetometer_bias": 0, "magnetometer_resolution": 0,
+                                           "rw1_coulomb_friction": 0, "rw2_coulomb_friction": 0,
+                                           "rw3_coulomb_friction": 0, "rw4_coulomb_friction": 0,
+                                           "rw1_viscous_friction": 0, "rw2_viscous_friction": 0,
+                                           "rw3_viscous_friction": 0, "rw4_viscous_friction": 0 },
+                            "models": { "arrays": { "plates": [ { "area": 0, "normal": [1, 0, 0] } ] } } } },
+
+  // The detumbling ends at a whole second, where Basilisk's flight software runs, rather than
+  // when the rate falls below detumbled_rate (at 3861.3 s): the pointing law starts with it.
+  "phases": { "detumble": { "until": "time >= 4000" } },
+
+  // The Earth round, as Basilisk's atmosphere takes it, and turning about the inertial frame's z
+  // axis: Basilisk's dipole and J2 are along that axis.
+  "run": { "central_body": { "name": "earth", "flattening": 0 }, "epoch": "2026-06-21T00:00:00Z",
+           "earth_orientation": "simple" },
+
+  "setup": {
+    "initial_state": {
+      "orbit": { "semi_major_axis": 6928137, "eccentricity": 0.001,
+                 "inclination": { "value": 97.59, "unit": "deg" },
+                 "right_ascension": { "value": 67.5, "unit": "deg" },
+                 "argument_of_periapsis": 0, "true_anomaly": 0 },
+      "attitude": { "lvlh": { "yaw": 0, "pitch": 0, "roll": 0 } },
+      // About 5 degrees a second, relative to inertial space, in body axes.
+      "angular_velocity": { "inertial": [0.05, -0.06, 0.04] }
+    },
+
+    "models": {
+      "gravity": { "type": "j2" },
+      // A dipole of -30000 nT at the equator's surface (g10), along the Earth's axis.
+      "magnetic": { "type": "dipole", "dipole": [0, 0, -7.783999245973578e22] },
+      // 6e-13 kg/m^3 at 550 km, falling by a factor e in 65 km.
+      "atmosphere": { "type": "exponential", "surface_density": 2.835e-9, "scale_height": 65000 }
+    },
+
+    "integrator": { "rtol": 1e-10, "atol": 1e-10 },
+
+    "record": {
+      "flight": {
+        "variables": ["time", "sigma_x", "sigma_y", "sigma_z", "pointing_error", "state.angular_velocity",
+                      "rw1.speed", "rw2.speed", "rw3.speed", "rw4.speed", "dipole_x", "dipole_y", "dipole_z",
+                      "state.position", "sunlight.illumination", "mag.field"],
+        "every": 10,
+        "file": "flight.csv"
+      },
+      // Where the Sun is: its distance and direction from the satellite, and the satellite's place.
+      "sun": {
+        "variables": ["time", "state.position", "sunlight.direction", "sunlight.distance"],
+        "every": 60,
+        "file": "sun.csv"
+      }
+    },
+
+    "stop": "time >= 10000"
+  }
+}

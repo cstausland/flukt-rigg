@@ -17,8 +17,10 @@ What Rigg's templates fly, Flukt computes, and Flukt's `docs/validation.md` comp
 | [JSBSim, the guided launcher](#jsbsim-the-guided-launcher) | `rocket.guided`'s starting launcher against JSBSim 1.3.3 with its own rocket engines, nozzles and tanks, and the guidance and autopilot as JSBSim systems: from the pad into orbit through a wind, with six degrees of freedom, 400 s | 21 m in height after 1200 km, 0.068 m/s of 7392 m/s, 0.0023 degrees of attitude; JSBSim's step, magnified by the gravity turn: a fifth to a tenth of that against JSBSim extrapolated to a zero step |
 | [Flukt's weather balloon](#flukts-weather-balloon) | `aerostat.balloon`, with Flukt's example weather balloon set up in it by `rigg fill` alone, against Flukt's own flight of the example, from the launch through the burst at 32 km to the landing, 7574 s | 1.5e-11 of each quantity's largest value: 4e-8 m in height, 8e-9 s in the landing's time |
 | [ASTRA](#astra) | `aerostat.balloon`, filled with a TA1000 balloon by `rigg fill`, with ASTRA's drag by `rigg import` and its viscosity by hand, against ASTRA's flight of the same balloon through ASTRA's air and wind, imported by `rigg import` from a made-up sounding, to 33 km | The altitude to 16 m; the landing 541 m apart in a drift of 63 km, since ASTRA bursts its balloon 263 m early; 25 m apart bursting where ASTRA's flight turns |
+| [Flukt's example CubeSat](#flukts-example-cubesat) | `spacecraft.satellite`, with Flukt's example CubeSat set up in it by `rigg remove`, `rigg fill` and `rigg import --plates`, against Flukt's own flight of the example, detumbling for three hours | 1.2e-12 of each quantity's largest value; the magnetometer's samples and the torquers' dipoles the same to the last bit |
+| [Basilisk](#basilisk) | `spacecraft.satellite`'s starting satellite against Basilisk 2.12.2 with its own spacecraft, wheels, torque rods, gravity gradient and facets, and its own flight software for the pointing: from the tumble through the detumbling and the Sun's pointing to the Earth's, 10000 s | With Flukt's equation for the wheels, 2.3e-5 of the rates in the tumble, Basilisk's step, and 1.3e-9 rad/s pointing at the Earth; with Basilisk's, a percent in the tumble, which the pointing takes out to 0.0014 degrees |
 
-The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"`, `-tc="F-16*"`, `-tc="JSBSim*"`, `-tc="light aircraft*"`, `-tc="example launcher*"`, `-tc="weather balloon*"` and `-tc="ASTRA*"`), and print their largest differences.
+The checks run with the other tests (`ctest --preset clang`, or `build/<preset>/tests/rigg_tests -tc="RocketPy*"`, `-tc="OpenRocket*"`, `-tc="F-16*"`, `-tc="JSBSim*"`, `-tc="light aircraft*"`, `-tc="example launcher*"`, `-tc="weather balloon*"`, `-tc="ASTRA*"`, `-tc="cubesat*"` and `-tc="Basilisk*"`), and print their largest differences.
 
 ## OpenRocket
 
@@ -131,3 +133,32 @@ Three things make the differences:
 - **The ascent.** The altitudes agree to 16 m in 33 km at every moment. ASTRA's air is 0.017 % lighter than Flukt's for the same pressure and temperature, and Flukt's balloon meets the air at a slight angle as it lags behind the wind.
 
 Bursting where ASTRA's flight turns, Flukt lands 25 m from ASTRA, in a drift of 63 km. The check also found two quirks of ASTRA, beside the burst. In its descent the weight counts the remains of the envelope as a fraction of the payload, and the mass counts them as a fraction of the balloon; the check makes the two equal so that this does not matter. Right after the burst, while the payload still rises, ASTRA's parachute pulls it up for half a second. ASTRA's results are kept with the test, which needs neither ASTRA nor Python. `tests/astra/README.md` has the details, and how to run ASTRA again in an environment of its own.
+
+## Flukt's example CubeSat
+
+Flukt comes with an example of a CubeSat that detumbles, `examples/cubesat_detumble.jsonc`: a 3U CubeSat of 4 kg tumbling at 10 degrees a second at 500 km, slowed by the B-dot law on a noisy magnetometer's samples, with torquers of 0.2 A m^2, in IGRF-14's field. The test sets it up in `spacecraft.satellite` as a user would. It takes out the template's four wheels with `rigg remove`, fills the slots with the example's numbers with `rigg fill`, and puts one plate of no area into the template's plates models with `rigg import --plates`, since the example has no surfaces. Nothing in the vehicle file is written by hand.
+
+Flown through the example's flight at the integrator's tolerances of 1e-12, the two agree row by row through three hours, as the rate falls from 10.1 to 0.15 degrees a second: the rates to 9.4e-12 deg/s, the field in body axes to 1.7e-15 T, the altitude to 3.8e-8 m, each within 1.2e-12 of its largest value. The magnetometer draws the same noise in both, and its samples and the dipoles they give are the same to the last bit. `tests/cubesat/README.md` has the details.
+
+## Basilisk
+
+Basilisk (AVS Laboratory, University of Colorado Boulder; ISC licence) is an astrodynamics framework that missions fly their flight software in. The check flies the template's starting satellite in both programs, from its tumble at 5 degrees a second through the B-dot law's detumbling to 4000 s, the pointing at the Sun to 7000 s and the pointing at the Earth to 10000 s. Basilisk flies it with its own spacecraft, reaction wheels, torque rods, gravity gradient and facets for sunlight and drag. Its own flight software points it: `hillPoint`, `attTrackingError`, `mrpFeedback` and `rwMotorTorque`. The B-dot law, the unloading and the Sun's target are Python modules of the template's laws, as Basilisk has none of them in the same form. The environment is one both have: a round Earth with J2, a dipole field along its axis, an exponential atmosphere turning with it, and the Sun where Flukt's ephemeris puts it. The magnetometer is perfect and the wheels have no friction, which the two programs would treat differently.
+
+The check found that Flukt's reaction wheels turn with the body: their equation leaves out the body's angular acceleration about their axes, so the body answers their motors as if its inertia about their axes were larger by theirs. That is Flukt's, and is reported to it rather than changed. So Basilisk flies the satellite twice, with its own wheels and with Flukt's equation for them.
+
+| | With Flukt's equation for the wheels | With Basilisk's wheels |
+|---|---|---|
+| Rates in the tumble | 1.7e-6 rad/s of 0.073 | 9.0e-4 rad/s |
+| Rates pointing at the Earth | 1.3e-9 rad/s | 5.8e-7 rad/s, in the turn |
+| Attitude pointing at the Earth | 9e-6 degrees | 0.0014 degrees |
+| Wheels' speeds | 0.0093 rad/s of 174 | 2.2 rad/s at the Sun, 0.022 at the Earth |
+| Torquers' dipoles in the tumble | 5.5e-4 A m^2 of 5 | 0.088 A m^2 |
+| Position after 10000 s | 4 mm | 2 cm |
+
+Three things make the differences:
+
+- **Flukt's wheels.** In the tumble the wheels are idle. Flukt's turn with the body, as if locked, where Basilisk's spin on, and the tumbles come a percent apart. The Sun's pointing starts 0.83 degrees apart and takes the difference out, to 4e-9 rad/s by 7000 s.
+- **Basilisk's step.** With Flukt's equation for the wheels, the tumble differs by 2.3e-5 of the rates and 1e-4 of the dipoles. Basilisk holds the field, the air and the shadow over each step of 0.01 s, and the B-dot law, which acts on the field's change, magnifies that. Each halving of the step halves the differences; extrapolated to a zero step, Basilisk comes 50 to 100 times closer.
+- **The Sun's size.** Basilisk's Sun is 0.1 % smaller, so the visible fractions differ by up to 3.1e-4 in the penumbra.
+
+In both programs the satellite points at the Sun to within 0.57 degrees and at the Earth to within 0.15 degrees, from 600 s after each turn. Basilisk's results are kept with the test, which needs neither Basilisk nor Python. `tests/basilisk/README.md` has the details, and how to run Basilisk again in an environment of its own.
