@@ -1,6 +1,6 @@
 # Rigg, a setup tool with templates: design
 
-Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 9 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it. Section 21 holds the decisions for part 9, the template `spacecraft.satellite`, decided on 14 December 2026 as recommended, and what was decided while building it.
+Status: agreed on 27 November 2026, with all the recommendations of section 11. Moved here from the Flukt repository (`docs/design/setup_tool.md`) the same day. Parts 1 to 9 of the plan (section 12) are built; sections 13 to 16 record what was decided while building parts 1 to 4, and section 17 the decisions for part 5, the template `aircraft.tables`, and what was decided while building it. Sections 18 and 19 hold the decisions for parts 6 and 7, the templates `aircraft.propeller` and `rocket.guided`, decided on 6 December 2026 as recommended, and what was decided while building them. Section 20 holds the decisions for part 8, the template `aerostat.balloon`, decided on 13 December 2026 as recommended, and what was decided while building it. Section 21 holds the decisions for part 9, the template `spacecraft.satellite`, decided on 14 December 2026 as recommended, and what was decided while building it. Section 22 holds the decisions proposed for part 10, the template `aerostat.airship`, for review.
 
 **Rigg** (a working name, from the Norwegian *rigge*, to rig or set up) makes Flukt easier to use for one kind of vehicle at a time: a small rocket, a propeller aircraft, a balloon, a satellite. The user picks a **template**, fills in what the template asks for (the rocket's aerodynamic tables, its mass and motor, where it launches), and the tool writes ordinary Flukt files: a vehicle file and one or more scenarios. Those files are all there is. Flukt runs them without the tool, and the tool can open them again later, even after someone has edited them by hand.
 
@@ -194,6 +194,8 @@ Decided on 27 November 2026: all as recommended.
 **Part 8:** the template `aerostat.balloon` (section 20). *Done on 13 December 2026, with the import of soundings, checked against Flukt's example weather balloon and against ASTRA.*
 
 **Part 9:** the template `spacecraft.satellite` (section 21). *Done on 14 December 2026, with the import of plates, checked against Flukt's example CubeSat and against Basilisk.*
+
+**Part 10:** the template `aerostat.airship` (section 22). *Proposed on 15 December 2026, for review.*
 
 **Later:** more templates, and the GUI.
 
@@ -767,3 +769,148 @@ It has three starting scenarios:
 - **The CubeSat check** (`tests/cubesat/README.md`) is as decided. Set up by `rigg remove`, `rigg fill` and `rigg import --plates`, the design detumbles as Flukt's example to 1.2e-12 of each quantity. The test allows 1e-6.
 - **The Basilisk check** (`tests/basilisk/README.md`) is as decided, with these choices. It flies from the tumble to the Earth's pointing in 10000 s, the detumbling ending at 4000 s, a whole second where Basilisk's flight software runs, rather than at the detumbled rate. Flukt's Earth turns about the inertial z axis at a constant rate (`run.earth_orientation: "simple"`), along which Basilisk's dipole and J2 lie. The arrays have no area, the magnetometer is perfect, and the wheels have no friction: Basilisk's viscous friction acts on another speed than Flukt's once Basilisk flies Flukt's equation for the wheels. The Sun is where Flukt's ephemeris puts it. With Flukt's equation for the wheels, the two agree to 2.3e-5 of the rates in the tumble, all of it Basilisk's step, and to 1.3e-9 rad/s at the Earth. With Basilisk's own wheels, the tumble differs by a percent, which the pointing takes out.
 - **Found in Flukt, for Flukt** (not changed here). Flukt's `reaction_wheel` turns a wheel by `Js dW/dt = T - friction`, with W its speed relative to the body, and leaves out the body's angular acceleration about its axis, `-Js a . dw/dt`. So the wheel turns with the body when the body's rate about its axis changes, as if its motor held it, and the body answers the motor as if its inertia about the wheel's axis were larger by the wheel's: 8.5e-5 of the starting satellite's about z. The Basilisk check shows what it does to a flight, and `docs/simplifications.md` says so.
+
+## 22. Part 10: the template `aerostat.airship`
+
+Proposed on 15 December 2026, with the decisions below for review. It is the last template of section 2's first set, and close to the balloon of part 8: buoyancy and the air the hull carries along, now with a hull that has a shape, fins and engines. The decisions draw on:
+
+- Flukt 0.5.1:
+  - its `buoyancy`, `added_mass`, `coefficients`, `propeller` and `moment` models, and its rotors, whose axes may be expressions (Flukt's `docs/vehicle_physics.md`);
+  - its example `airship.jsonc`;
+- the templates `aircraft.tables` and `aircraft.propeller`: their shared airframe, their propeller and engine, and Rigg's lists;
+- Lamb, *Hydrodynamics*: the added mass of a prolate spheroid, and the motion of a liquid that fills an ellipsoidal vessel;
+- Munk, "Aerodynamic forces on airship hulls" (NACA Report 184, 1924), on the moment of the added mass;
+- Fossen, *Handbook of Marine Craft Hydrodynamics and Motion Control* (2021), and his Python Vehicle Simulator, open source under the MIT licence, which writes the same equations for ships and underwater vehicles;
+- JSBSim's airships, the Zeppelin NT and the Submarine Scout, with their gas cells, their ballonets and Anders Gidenstam's model of the added mass.
+
+**What it covers.** A powered airship, non-rigid or semi-rigid: an envelope of helium or hydrogen with ballonets of air inside it, fins with an elevator and a rudder, and a gondola with engines whose propellers may tilt. It weighs about as much as the air it displaces, so four things that hardly matter for an aeroplane set its flight:
+
+- the buoyancy carries almost all of its weight. It flies a little heavy, and the hull's lift carries the rest;
+- the air the hull sets moving is a large part of its inertia. It also turns the hull broadside to the flow, by Munk's moment, which the fins must overcome;
+- the centre of mass hangs below the centre of buoyancy, which rights it in pitch and roll like a pendulum;
+- as it climbs, its gas expands and its ballonets blow air out, up to the pressure height, where they are empty.
+
+The questions are usually how it trims and turns, how high it may go, and how far and how long it flies on its fuel.
+
+**1. Non-rigid and semi-rigid airships, in the air.** Several things are left for a later version:
+
+- the ground: mooring to a mast, and landing and taking off on the gondola's wheel. A later version can take the contact points of `aircraft.propeller`;
+- valving gas above the pressure height, and dropping ballast. The template warns when a flight climbs past the pressure height instead (item 9);
+- gas warmer than the air in sunshine (superheat), as for the balloon (section 20);
+- rigid airships with many gas cells, and envelopes that bend.
+
+A hybrid airship, whose hull lifts like a wing, fits as far as its tables describe it. Gusts are left out too. Flukt's buoyancy and added mass take the air as steady, so in a gust they leave out the push of the accelerating air on the hull: 0.1 g of the displaced air for a gust that grows by 1 m/s in a second (Flukt's `docs/simplifications.md`). The template's scenarios fly in steady winds, and `docs/simplifications.md` will say so. Adding the air's acceleration would be Flukt's to decide. *Recommended.* The other way, the gas a given number of degrees warmer than the air, adds a slot whose value changes through the day.
+
+**2. The masses, from the shared airframe.** The template includes the airframe that `aircraft.tables` and `aircraft.propeller` share (section 18):
+
+- the empty airship, with its mass, centre and inertia: the envelope, the gondola, the fins, the engines, the crew and the load, without the gas, the ballonets' air and the fuel;
+- its fuel, which the engines burn.
+
+Three more parts are the template's own:
+
+- **the gas**, at the centre of buoyancy. In translation it moves with the hull. In rotation it does not turn as a solid would. A fluid that fills an ellipsoid resists turning about a transverse axis with `((a^2 - b^2) / (a^2 + b^2))^2` times a solid's inertia, with `a` and `b` its half length and half diameter, and not at all about the axis of a round hull (Lamb). For a hull 3.7 times as long as it is wide, that is three quarters;
+- **the ballonets' air** (item 3);
+- **the ballast** (item 4).
+
+*Recommended.* The other way, the user's inertia with the gas in it, leaves the user to work out a fluid's inertia, and gives the ballonets' air none.
+
+**3. The ballonets keep the envelope full.** The envelope's volume is a slot, `envelope_volume`. The buoyancy is the weight of the air it displaces, at the centre of buoyancy, the slots `buoyancy_station` and `buoyancy_waterline`. The gas's volume follows the gas law at the air's temperature and pressure, `V_gas = m_gas R_gas T / p`. The ballonets hold the rest of the envelope, with air at the air's density: `m_air = rho (V_envelope - V_gas)`.
+
+There are two ballonets, fore and aft, with their centres as slots. An input, `ballonet_trim`, gives the share of the air in the forward one, which trims the pitch as pilots do.
+
+Since `rho V_gas = m_gas R_gas / R_air` whatever the weather, the airship's static heaviness stays the same as it climbs, until the ballonets are empty at the pressure height. Above it the template keeps the ballonets empty and all the gas in the envelope, without valving any; the warning `pressure_height` says so. The envelope's pressure above the air's, a few hundred pascals, is left out.
+
+*Recommended.* The other way, a fixed mass, as Flukt's example has, is right at one height only.
+
+**4. The gas by its pressure height, the ballast by the heaviness.** These are the numbers a crew works with. Three slots:
+
+- `gas_constant`: helium's 2077.1 J/(kg K) by default, or hydrogen's 4124.2;
+- `pressure_height`: the height where the ballonets would be empty, in the US Standard Atmosphere 1976. Crews fill the envelope to it. The gas's mass follows: the envelope's volume of gas at that height's pressure and temperature;
+- `heaviness`: the weight beyond the buoyancy at the start, in kilograms, positive when heavy. Crews weigh off to it with ballast.
+
+Below the pressure height the heaviness does not depend on the weather (item 3). So the ballast follows from the slots alone: `ballast = heaviness - empty - fuel + m_gas (R_gas / R_air - 1)`. As the fuel burns, the airship grows lighter by its mass.
+
+*Recommended.* The other way, the gas's mass and the ballast as slots, leaves the user to find the heaviness and the pressure height.
+
+**5. The added mass, by Lamb's coefficients.** Flukt's `added_mass`, about the centre of buoyancy, with the displaced air `rho V`:
+
+- along the hull `k1 rho V`, across it `k2 rho V`, and in pitch and yaw `k' rho V (a^2 + b^2) / 5`. Here `a` and `b` are half the slots `hull_length` and `hull_diameter`;
+- the coefficients are slots, `added_mass_axial`, `added_mass_transverse` and `added_mass_rotational`. By default they are Lamb's for a prolate spheroid of the hull's length and diameter, written as expressions. For Flukt's example, 50 m long and 12.5 m wide, they are its 0.082, 0.860 and 0.608;
+- there is none in roll, and none for the fins, as in Flukt's example.
+
+*Recommended.* The other way, the whole six-by-six matrix as slots, suits an added mass from a panel code, which few users have; the coefficients take such numbers too.
+
+**6. The aerodynamics, from the shared airframe, without Munk's moment.** The coefficients are the airframe's sums of terms:
+
+- drag, side force and lift in the wind axes, and the moments in the body axes, with JSBSim's signs;
+- `rigg import` and `rigg fill` work as for the aircraft;
+- the reference area is the volume to the power 2/3, and the reference span and chord are the hull's length, as is usual for airships;
+- the controls are an elevator and a rudder. The four surfaces of an X tail mix into them through the terms.
+
+Munk's moment comes from the added mass (item 5), so the tables must leave it out, as Flukt's example's do. Tables from a wind tunnel hold it, because the tunnel measures the steady moment of the whole hull. A slot, `tables_include_munk`, says which kind the tables are. At 1, a `moment` model takes the steady Munk moment back out, with the added mass's own coefficients: `dCm = -2 (k2 - k1) V / (S c) sin(alpha) cos(alpha) cos(beta)^2`, and the yawing moment likewise.
+
+Damping terms measured by oscillating a model hold some of the added mass too. The template takes them as the hull's viscous damping and the fins', as Flukt's example does, and `docs/templates.md` will say so.
+
+*Recommended.* The other way, leaving it to the user, doubles a destabilising moment whenever a tunnel's tables go in unchanged.
+
+**7. Engines as a list.** `rigg add <vehicle file> engine <name>` adds an engine, on a rotor at its position, drawing on the shared fuel. It has:
+
+- the propeller of `aircraft.propeller`: thrust and power coefficients over the advance ratio and the blade pitch, at a fixed pitch or with JSBSim's constant-speed governor;
+- its engine: the power and the fuel flow as tables of the speed, the altitude and the throttle.
+
+There are two kinds:
+
+- **`fixed`**: the propeller pulls along a fixed axis;
+- **`vectored`**: the propeller turns about the body's y axis by a vector angle, from forward to up, as many airships' engines do. The rotor's axis is then an expression of the angle, which Flukt takes (tried on its example).
+
+Each engine's throttle and vector angle are slots of its own, filled with the shared inputs `throttle` and `vector_angle`, so that a scenario may also move one engine alone. The engines sit on the gondola, away from the tail, so the propeller's slipstream over the fins is left out.
+
+*Recommended.* The other way, a fixed set of two engines, shuts out a third at the stern, as on the Zeppelin NT.
+
+**8. Starting files.** The starting airship is made up:
+
+- an envelope 52 m long and 14 m wide, holding about 5300 m^3, filled with helium to a pressure height of 1500 m;
+- two ballonets, and four fins in a cross;
+- a gondola below with two vectored engines;
+- about 100 kg heavy at the start, cruising at about 18 m/s.
+
+It has two starting scenarios:
+
+- **`flight`**: trimmed in level flight at 500 m; a turn on the rudder; a climb to 1200 m with the engines tilted up, below the pressure height, the ballonets blowing air out; and back down;
+- **`patrol`**: a Monte Carlo study of a patrol that holds its height and heading in a steady wind, by PID controllers on the elevator and the rudder, until the fuel is down to a reserve. It shows how far and how long the airship flies, over the drag, the heaviness, the fuel flow and the wind.
+
+**9. Warnings**, with limits that the extension's `warnings` can change:
+
+- `pendulum`: the centre of mass not below the centre of buoyancy at the start, which leaves the airship without its righting moment;
+- `ballast`: a ballast below zero, when the airship is heavier than the heaviness asked for even without ballast;
+- with `rigg check --run`, `pressure_height`: a flight above the pressure height, where the ballonets are empty and gas would be valved;
+- with `rigg check --run`, `dynamic_pressure`: a dynamic pressure above the envelope's pressure, the slot `envelope_pressure`, 400 Pa by default, where the nose would dent.
+
+*Recommended.*
+
+**10. Checks.**
+
+- **Flukt's example `airship.jsonc`.** It is set up in the template by `rigg fill`, and flown against Flukt's flight of the example, to 1e-6, as parts 6 to 9 checked theirs. Two things need care:
+  - the example's coefficients are in the stability axes, so the check fills the wind axes' slots with them turned through the sideslip, which is exact;
+  - the example has no ballonets and lumps its masses together. So the check fills the gas to a pressure height below the flight, and gives the empty airship the example's mass and inertia less the gas's.
+- **Fossen's Python Vehicle Simulator** flies the starting airship from the trimmed cruise of `flight` through its turn:
+  - its `m2c` gives the forces of the rigid body's and the added mass's motion, Munk's moment among them, with every term kept. (Its REMUS 100 drops some of them, which can destabilise a model without enough damping.) Its `gvect` gives the weight and the buoyancy, its `Hmtrx` moves the mass matrices to the centre of buoyancy, and Lamb's coefficients come from the hull's length and diameter as in its REMUS 100;
+  - the aerodynamics and the propellers are forces from the same tables, written in Python, at each step;
+  - it flies in Fossen's world: still air of one density over a flat Earth that does not turn, with one gravity. Flukt flies that too, as in the ASTRA check. The fuel's flow and the ballonets' air are held, since Fossen's masses are fixed.
+
+  Fossen steps forward by Euler's method. The check integrates his equations with SciPy instead, to a tolerance that leaves the comparison to the models. His simulator is not on PyPI, so the check installs it from GitHub into an environment of its own. Its results are kept with the tests, so that the tests need neither it nor Python.
+
+*Recommended.* The other way is JSBSim, which flies airships with its own gas cells and ballonets. Its added mass, Gidenstam's model in a system file, is simpler than Flukt's:
+- it takes the accelerations of the step before;
+- it leaves out the coupling of the rotation with the flow;
+- it puts Munk's moment in the aerodynamics.
+
+A check against it would measure those choices more than the template, and JSBSim's propellers were checked in part 6. It could follow as a second check, flown both with Gidenstam's model and with Flukt's terms written for JSBSim, as the Basilisk check flew both kinds of wheel.
+
+**What Rigg gains for it:**
+
+- engines as list members of two kinds, with thrust that tilts;
+- the ballonets' air, the ballast and the gas's inertia as a fluid's, written as expressions;
+- Lamb's coefficients as defaults;
+- the correction for Munk's moment in tables that hold it;
+- the warnings of the pendulum, the ballast, the pressure height and the dynamic pressure.
